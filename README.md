@@ -41,6 +41,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - **Badges, emotes and profile pictures** from every platform, including animated GIF emotes.
 - **Triggers**: when chat types a word enough times (e.g. `shot`), RetChat presses a key or mouse button in your game. Points per role, thresholds, cooldowns and groups (e.g. *CS GO*, *Valorant*).
 - **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it).
+- **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
 - **Works in games**: keys are sent as hardware scan codes, which games actually read.
 - **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes, glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
@@ -73,7 +74,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - **New message: Slide in from its side**, **Glow on trigger messages** and **Emoji rain** make chat reactions visible to viewers.
 - Trigger **progress bars** appear at the top of the overlay and glow when a trigger fires.
 - **Emoji rain over the whole screen**: tick **Appearance → Emoji rain → Also rain over the whole screen**, so emoji fall over your game, not only over the chat.
-- **Emoji rain on stream**: add the OBS **Rain only** link as its own Browser source at full canvas size, so the rain covers the whole stream (see [OBS](#obs)).
+- **Emoji rain and media on stream**: add the OBS **Rain + media** link as its own Browser source at full canvas size, so the rain and trigger pictures / videos cover the whole stream (see [OBS](#obs)).
 
 <a id="privacy"></a>
 ## Privacy: RetChat does not send your data anywhere
@@ -130,7 +131,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 
 ### Triggers tab
 
-A **trigger** does something when chat types a word enough times: press a key, block keys / the keyboard / the mouse for a few seconds, or shut down the PC. Every matching message adds points depending on the sender's role (moderator, subscriber, VIP, regular). When the points reach the threshold, the action happens and the counter starts again.
+A **trigger** does something when chat types a word enough times: press a key, block keys / the keyboard / the mouse for a few seconds, show a picture / GIF / video, or shut down the PC. Every matching message adds points depending on the sender's role (moderator, subscriber, VIP, regular). When the points reach the threshold, the action happens and the counter starts again.
 
 | Item | What it does |
 |---|---|
@@ -154,7 +155,8 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **…then** | What happens when the trigger fires (see *Actions* below). |
 | **Key** | For *Press a key*: the key, key combination or mouse button. Click **⏺ Record** and press it, or type it (e.g. `Ctrl+F1`, `Space`, `MouseLeft`). For *Block keys*: one or more keys separated by commas (e.g. `W, A, S, D` or `MouseLeft`). |
 | **Hold for / Repeat** | For *Press a key*: how long the key is held (games often need 50–150 ms) and how many times it's pressed. |
-| **For / Shut down after** | For blocking: how many seconds the block lasts. For *Shut down*: the delay before Windows shuts down (at least 10 s). |
+| **For / Show for / Shut down after** | For blocking: how many seconds the block lasts. For media: how long it shows (**until it ends** = play a GIF / video once; a picture stays 5 s). For *Shut down*: the delay before Windows shuts down (at least 10 s). |
+| **Media settings** | For *Show a picture / GIF / video*: the file (**Browse…**), **Size** (% of the screen), **Position** (center, top, bottom, corners or whole screen), **Sound** (video volume), and where it shows: **On my screen** and/or **On stream** (the OBS *Rain + media* page). |
 | **▶ Test in 3 s** | Runs the action after 3 seconds so you can test it in your game (not available for *Shut down*). |
 | **Who counts, and how much** | Which roles may trigger it, and how many points each role's message gives. |
 | **Fire when points reach** | The threshold. |
@@ -170,6 +172,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Block keys** | The listed keys / mouse buttons stop working for the set time, e.g. block `W, A, S, D` so you can't walk for 5 seconds. |
 | **Block the whole keyboard** | Every key stops working for the set time. Keys that RetChat itself presses for other triggers still work. |
 | **Block the mouse** | Mouse movement, buttons and wheel stop working for the set time. |
+| **Show a picture / GIF / video on screen** | Shows the file on top of everything (clicks go through it) and/or on your stream, with a fade in and out. Pictures: png, jpg, webp, bmp. GIFs. Videos with sound: mp4, webm, mov, mkv, avi. A short video repeats until the time is up. If several fire at once, they play one after another. |
 | **Shut down the PC** | Windows shuts the PC down after the delay. RetChat shows a window with **Cancel shut down**. Unsaved work is lost, so use a high threshold. |
 
 > **Blocks always end by themselves** (at most 10 minutes). **Emergency: press Esc 5 times quickly** to unblock everything. Ctrl+Alt+Del always works too. If the game runs as administrator, click **Run as admin** so Windows lets RetChat block its input.
@@ -192,7 +195,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Show …** | Viewer name colours, platform icons, badges, time, older messages, bot messages, profile pictures. |
 | **Glow on messages that count toward a trigger** | Those messages glow in the trigger's colour. |
 | **Special effects** | Per site, give **Subscribers**, **VIPs** and **OG** users an effect on their messages: Glow, Pulse, Rainbow glow, Rainbow border or Shine (or none). |
-| **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain only* page always rains). |
+| **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain + media* page always rains). |
 | **Bot names** | Names treated as bots. |
 | **Progress bars** | Bar height and text size. |
 | **OBS browser source** | See [OBS](#obs). |
@@ -212,10 +215,10 @@ A **trigger** does something when chat types a word enough times: press a key, b
 ### OBS
 
 1. **Appearance → OBS browser source**: tick **Serve chat as a web page**.
-2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only** or **Rain only**.
+2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only** or **Rain + media**.
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
-**Rain only** shows nothing but the emoji rain. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so the rain covers the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*.
+**Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer).
 
 **OBS on another PC**: tick **Allow other PCs on my network**, pick this PC's address (usually `192.168.x.x`) and use that link on the OBS PC. If it doesn't load, click **Open firewall** and make sure both PCs are on the same network.
 
@@ -232,7 +235,7 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 | A word is counted twice | Keep **Bot messages count toward triggers** off. |
 | Keyboard or mouse is still blocked | Press **Esc 5 times quickly**. Blocks also end by themselves after the set time. |
 | Blocking doesn't work in the game | Click **Run as admin** if the game runs as administrator. |
-| Rain over the whole screen isn't visible in the game | Run the game in **borderless** or **windowed** mode; exclusive fullscreen draws over every window. |
+| Rain or trigger media isn't visible in the game | Run the game in **borderless** or **windowed** mode; exclusive fullscreen draws over every window. |
 | OBS on another PC can't open the page | Click **Open firewall**; both PCs must be on the same network (Windows network type: *Private*). |
 
 ## Run from source / build

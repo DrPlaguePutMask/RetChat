@@ -20,8 +20,10 @@ ACTIONS = {
     "block_keyboard": "Block the whole keyboard",
     "block_mouse":    "Block the mouse (movement, buttons, wheel)",
     "shutdown":       "Shut down the PC",
+    "media":          "Show a picture / GIF / video on screen",
 }
-ACTION_ICONS = {"press": "", "block_key": "⛔", "block_keyboard": "⛔⌨", "block_mouse": "⛔🖱", "shutdown": "⏻"}
+ACTION_ICONS = {"press": "", "block_key": "⛔", "block_keyboard": "⛔⌨", "block_mouse": "⛔🖱", "shutdown": "⏻",
+                "media": "🖼"}
 
 MATCH_MODES = {
     "exact":    "Whole message equals the word",
@@ -63,7 +65,13 @@ class Binding:
     show_key: bool = True          # show "→ key" on the progress bar
     group: str = "General"         # e.g. "CS GO", "Valorant"
     action: str = "press"          # see ACTIONS
-    duration: float = 5.0          # seconds a block lasts / delay before shutdown
+    duration: float = 5.0          # seconds a block lasts / delay before shutdown / media time (0 = until it ends)
+    media_path: str = ""           # "Show media": picture, GIF or video file
+    media_size: int = 60           # % of the screen
+    media_pos: str = "center"      # see media_view.POSITIONS
+    media_volume: int = 80         # video sound, %
+    media_screen: bool = True      # show on this PC's screen
+    media_obs: bool = True         # show on the OBS "Rain + media" page
 
     # runtime state (not saved)
     acc: int = field(default=0, init=False, repr=False)
@@ -103,6 +111,12 @@ class Binding:
             return self.key
         if a == "block_key":
             return f"⛔ {self.key} {secs}"
+        if a == "media":
+            import os
+            name = os.path.basename(self.media_path) or "?"
+            if len(name) > 22:
+                name = name[:20] + "…"
+            return f"🖼 {name}" + (f" {secs}" if self.duration > 0 else "")
         return f"{ACTION_ICONS[a]} {secs}"
 
     def cooling(self) -> float:
@@ -115,7 +129,10 @@ class Binding:
                 "cooldown": self.cooldown, "unique_users": self.unique_users, "hold_ms": self.hold_ms,
                 "repeat": self.repeat, "enabled": self.enabled, "show_progress": self.show_progress,
                 "show_key": self.show_key, "group": self.group,
-                "color": self.color, "action": self.action, "duration": self.duration}
+                "color": self.color, "action": self.action, "duration": self.duration,
+                "media_path": self.media_path, "media_size": self.media_size, "media_pos": self.media_pos,
+                "media_volume": self.media_volume, "media_screen": self.media_screen,
+                "media_obs": self.media_obs}
 
     @staticmethod
     def from_dict(d: dict) -> "Binding":
@@ -132,7 +149,13 @@ class Binding:
             show_key=bool(d.get("show_key", True)),
             group=(d.get("group") or "General").strip() or "General",
             action=d.get("action") if d.get("action") in ACTIONS else "press",
-            duration=max(0.2, float(d.get("duration", 5.0))),
+            duration=max(0.0, float(d.get("duration", 5.0))),
+            media_path=d.get("media_path") or "",
+            media_size=max(5, min(100, int(d.get("media_size", 60)))),
+            media_pos=d.get("media_pos") or "center",
+            media_volume=max(0, min(100, int(d.get("media_volume", 80)))),
+            media_screen=bool(d.get("media_screen", True)),
+            media_obs=bool(d.get("media_obs", True)),
         )
 
 

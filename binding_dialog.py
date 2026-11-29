@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFra
 from i18n import T, translate_tree
 from bindings import ACTIONS, DEFAULT_WEIGHTS, MATCH_MODES, ROLE_LABELS, ROLES, Binding
 from input_block import split_keys
+from media_view import MEDIA_FILTER, POSITIONS, media_kind
 from input_sender import VK_NAMES, parse_key, pretty_key
 
 _MOD_VKS = {0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C}
@@ -193,6 +194,7 @@ class BindingDialog(QDialog):
         self.test_btn.clicked.connect(self._test)
         r.addWidget(self.test_btn)
         root.addLayout(r)
+        self._build_media(root)
         self.action_hint = QLabel("")
         self.action_hint.setWordWrap(True)
         self.action_hint.setObjectName("muted")
@@ -268,6 +270,88 @@ class BindingDialog(QDialog):
         root.addSpacing(6)
         root.addLayout(btns)
 
+    def _build_media(self, root):
+        """Settings for the "Show a picture / GIF / video" action."""
+        from PyQt6.QtWidgets import QWidget
+        self.media_box = QWidget()
+        v = QVBoxLayout(self.media_box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        r = QHBoxLayout()
+        self.media_path = QLineEdit()
+        self.media_path.setPlaceholderText("Picture, GIF or video file (png, jpg, gif, webp, mp4, webm…)")
+        self.media_path.setProperty("noTranslate", True)
+        self.media_path.textChanged.connect(lambda _: self._validate_media())
+        r.addWidget(self.media_path, 1)
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse_media)
+        r.addWidget(browse)
+        v.addLayout(r)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Size"))
+        self.media_size = QSpinBox()
+        self.media_size.setRange(5, 100)
+        self.media_size.setSuffix(" %")
+        self.media_size.setToolTip("How big, compared with the screen (ignored for 'Whole screen')")
+        r.addWidget(self.media_size)
+        r.addSpacing(8)
+        r.addWidget(QLabel("Position"))
+        self.media_pos = QComboBox()
+        for k, t in POSITIONS.items():
+            self.media_pos.addItem(t, k)
+        self.media_pos.currentIndexChanged.connect(
+            lambda _: self.media_size.setEnabled(self.media_pos.currentData() != "fill"))
+        r.addWidget(self.media_pos)
+        r.addSpacing(8)
+        self.media_vol_lbl = QLabel("Sound")
+        r.addWidget(self.media_vol_lbl)
+        self.media_vol = QSpinBox()
+        self.media_vol.setRange(0, 100)
+        self.media_vol.setSuffix(" %")
+        self.media_vol.setToolTip("Volume of a video's sound (0 = silent)")
+        r.addWidget(self.media_vol)
+        r.addStretch()
+        v.addLayout(r)
+        r = QHBoxLayout()
+        self.media_screen = QCheckBox("On my screen")
+        self.media_screen.setToolTip("On top of every window on the monitor chosen under Appearance ▸ Emoji rain")
+        r.addWidget(self.media_screen)
+        r.addSpacing(10)
+        self.media_obs = QCheckBox("On stream (OBS \"Rain + media\" page)")
+        self.media_obs.setToolTip("Shows on the OBS page from the \"Rain + media\" link (Appearance ▸ OBS)")
+        r.addWidget(self.media_obs)
+        r.addStretch()
+        v.addLayout(r)
+        self.media_err = QLabel("")
+        self.media_err.setStyleSheet("color:#ff8a8a; font-size:12px;")
+        v.addWidget(self.media_err)
+        root.addWidget(self.media_box)
+
+    def _browse_media(self):
+        from PyQt6.QtWidgets import QFileDialog
+        import os
+        start = os.path.dirname(self.media_path.text().strip()) or os.path.expanduser("~")
+        path, _ = QFileDialog.getOpenFileName(self, T("Choose a picture, GIF or video"), start, MEDIA_FILTER)
+        if path:
+            self.media_path.setText(os.path.normpath(path))
+
+    def _validate_media(self) -> bool:
+        import os
+        path = self.media_path.text().strip()
+        kind = media_kind(path)
+        if not path:
+            msg = T("⚠  Choose a file")
+        elif not kind:
+            msg = T("⚠  Not a supported picture, GIF or video file")
+        elif not os.path.isfile(path):
+            msg = T("⚠  File not found")
+        else:
+            msg = ""
+        self.media_err.setText(msg)
+        self.media_err.setVisible(bool(msg))
+        self.media_vol.setEnabled(kind == "video")
+        return not msg
+
     def _load(self, b: Binding):
         if b.group not in self._groups:
             self.group.addItem(b.group)
@@ -276,7 +360,14 @@ class BindingDialog(QDialog):
         i = self.match.findData(b.match)
         self.match.setCurrentIndex(max(0, i))
         self.key.setText(b.key)
+        self.media_path.setText(b.media_path)
+        self.media_size.setValue(b.media_size)
+        self.media_pos.setCurrentIndex(max(0, self.media_pos.findData(b.media_pos)))
+        self.media_vol.setValue(b.media_volume)
+        self.media_screen.setChecked(b.media_screen)
+        self.media_obs.setChecked(b.media_obs)
         self.action.setCurrentIndex(max(0, self.action.findData(b.action)))
+        self._on_action()
         self.duration.setValue(b.duration)
         self._on_action()
         self.hold.setValue(b.hold_ms)
@@ -310,11 +401,18 @@ class BindingDialog(QDialog):
             w.setVisible(a == "press")
         for w in (self.dur_lbl, self.duration):
             w.setVisible(a != "press")
-        self.dur_lbl.setText(T("Shut down after") if a == "shutdown" else T("For"))
+        self.dur_lbl.setText(T("Shut down after") if a == "shutdown" else T("Show for") if a == "media" else T("For"))
+        self.media_box.setVisible(a == "media")
         if a == "shutdown":
             self.duration.setMinimum(10)
+        elif a == "media":
+            self.duration.setMinimum(0)
         else:
             self.duration.setMinimum(0.5)
+        # 0 s = show the GIF / video once to the end (a picture stays 5 s)
+        self.duration.setSpecialValueText(T("until it ends") if a == "media" else "")
+        if a == "media":
+            self._validate_media()
         self.key.setPlaceholderText(T("Keys to block, e.g.  W   or   W, A, S, D   or   MouseLeft")
                                     if a == "block_key" else
                                     T("Click Record, or type e.g. Ctrl+F1, Space, MouseMiddle"))
@@ -328,6 +426,8 @@ class BindingDialog(QDialog):
                              "Emergency: press Esc 5 times quickly."),
             "shutdown": T("⚠ Windows shuts the PC down after the delay – unsaved work is lost. "
                           "RetChat shows a window where you can cancel it. Use a high threshold!"),
+            "media": T("Shows the file on top of everything (clicks go through it). Set the time to 0 to play a "
+                       "GIF / video once to the end. A short video repeats until the time is up."),
         }
         self.action_hint.setText(hints.get(a, ""))
         self.action_hint.setStyleSheet("color:#ff8a8a;" if a == "shutdown" else "")
@@ -400,6 +500,14 @@ class BindingDialog(QDialog):
             self.key.setFocus()
             self.key.setStyleSheet("border-color:#ef4444;")
             return
+        if self._act() == "media":
+            if not self._validate_media():
+                self.media_path.setFocus()
+                return
+            if not (self.media_screen.isChecked() or self.media_obs.isChecked()):
+                self.media_err.setText(T("⚠  Tick 'On my screen' and/or 'On stream'"))
+                self.media_err.setVisible(True)
+                return
         if not any(cb.isChecked() for cb in self.role_cb.values()):
             self.key_err.setText(T("⚠  Allow at least one role"))
             return
@@ -419,4 +527,7 @@ class BindingDialog(QDialog):
             group=self.group.currentText().strip() or "General",
             color=getattr(self, "_color", "#7c5cff"),
             action=self._act(), duration=self.duration.value(),
+            media_path=self.media_path.text().strip(), media_size=self.media_size.value(),
+            media_pos=self.media_pos.currentData() or "center", media_volume=self.media_vol.value(),
+            media_screen=self.media_screen.isChecked(), media_obs=self.media_obs.isChecked(),
         )

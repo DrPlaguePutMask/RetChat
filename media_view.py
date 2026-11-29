@@ -1,0 +1,305 @@
+"""Show an image / GIF / video on top of the whole screen (trigger action "Show media").
+
+A transparent, click-through, always-on-top window covers one monitor while
+something is showing and hides again afterwards.  Videos are decoded with
+Qt Multimedia and painted frame by frame, so the window can stay transparent
+around them.  Shows over games in borderless / windowed mode (exclusive
+full-screen games draw over every window).
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from collections import deque
+from typing import Optional
+
+from PyQt6.QtCore import QRectF, Qt, QTimer, QUrl
+from PyQt6.QtGui import QGuiApplication, QImage, QMovie, QPainter, QPixmap
+from PyQt6.QtWidgets import QWidget
+
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
+ANIM_EXT = {".gif"}
+VIDEO_EXT = {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v", ".wmv"}
+MEDIA_FILTER = "Media (*.png *.jpg *.jpeg *.bmp *.webp *.gif *.mp4 *.webm *.mov *.mkv *.avi *.m4v *.wmv)"
+
+POSITIONS = {
+    "center": "Center", "top": "Top", "bottom": "Bottom",
+    "top_left": "Top left", "top_right": "Top right",
+    "bottom_left": "Bottom left", "bottom_right": "Bottom right",
+    "fill": "Whole screen",
+}
+
+FADE_IN, FADE_OUT = 0.30, 0.45
+DEFAULT_STILL = 5.0          # seconds an image / GIF stays when "until it ends" is chosen
+MAX_QUEUE = 5
+
+
+def media_kind(path: str) -> str:
+    ext = os.path.splitext(path or "")[1].lower()
+    if ext in VIDEO_EXT:
+        return "video"
+    if ext in ANIM_EXT:
+        return "gif"
+    if ext in IMAGE_EXT:
+        return "image"
+    return ""
+
+
+def gif_length_ms(path: str) -> int:
+    """Length of one loop of a GIF in ms (0 if not a GIF / unknown) – the OBS page uses it for "until it ends"."""
+    if media_kind(path) != "gif":
+        return 0
+    try:
+        from PIL import Image
+        total = 0
+        with Image.open(path) as im:
+            for i in range(getattr(im, "n_frames", 1)):
+                im.seek(i)
+                total += max(20, int(im.info.get("duration") or 100))   # browsers treat <20 ms as 100 ms-ish
+        return total
+    except Exception:
+        return 0
+
+
+def place(rect: QRectF, w: float, h: float, size_pct: int, pos: str) -> QRectF:
+    """Where a w×h picture goes on *rect*: scaled to size_pct % of the screen, kept in proportion."""
+    if w <= 0 or h <= 0:
+        return QRectF()
+    margin = rect.height() * 0.04
+    if pos == "fill":
+        s = min(rect.width() / w, rect.height() / h)
+    else:
+        box = max(0.05, min(1.0, size_pct / 100.0))
+        s = min(rect.width() * box / w, rect.height() * box / h)
+    dw, dh = w * s, h * s
+    x = rect.x() + (rect.width() - dw) / 2
+    y = rect.y() + (rect.height() - dh) / 2
+    if pos != "fill":
+        if "left" in pos:
+            x = rect.x() + margin
+        if "right" in pos:
+            x = rect.right() - margin - dw
+        if pos.startswith("top"):
+            y = rect.y() + margin
+        if pos.startswith("bottom"):
+            y = rect.bottom() - margin - dh
+    return QRectF(x, y, dw, dh)
+
+
+class MediaWindow(QWidget):
+    """``show_media(path, seconds, size_pct, pos, volume, screen)``; extra requests wait in a short queue."""
+
+    def __init__(self, on_error=None):
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+                         | Qt.WindowType.Tool | Qt.WindowType.WindowTransparentForInput
+                         | Qt.WindowType.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setWindowTitle("RetChat media")
+        self.on_error = on_error
+        self._queue: deque = deque()
+        self._cur: Optional[dict] = None
+        self._pix: Optional[QPixmap] = None
+        self._img: Optional[QImage] = None
+        self._movie: Optional[QMovie] = None
+        self._player = None
+        self._audio = None
+        self._sink = None
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+
+    # ── public ────────────────────────────────────────────────────────────────
+    def show_media(self, path: str, seconds: float = 5.0, size_pct: int = 60, pos: str = "center",
+                   volume: int = 80, screen: int = 0) -> bool:
+        kind = media_kind(path)
+        if not kind or not os.path.isfile(path):
+            self._error(f"Media file not found or not supported: {path}")
+            return False
+        req = {"path": path, "kind": kind, "secs": float(seconds or 0), "size": int(size_pct),
+               "pos": pos if pos in POSITIONS else "center", "vol": max(0, min(100, int(volume))),
+               "screen": int(screen)}
+        if self._cur is None:
+            self._start(req)
+        elif len(self._queue) < MAX_QUEUE:
+            self._queue.append(req)
+        return True
+
+    def stop_all(self):
+        self._queue.clear()
+        self._finish()
+
+    def busy(self) -> bool:
+        return self._cur is not None
+
+    # ── playback ──────────────────────────────────────────────────────────────
+    def _error(self, text: str):
+        if self.on_error:
+            self.on_error(text)
+
+    def _start(self, req: dict):
+        screens = QGuiApplication.screens()
+        scr = screens[req["screen"]] if 0 <= req["screen"] < len(screens) else QGuiApplication.primaryScreen()
+        geo = scr.geometry()
+        if self.geometry() != geo:
+            self.setGeometry(geo)
+        self._cur = dict(req, t0=time.time(), end=None, closing=None)
+        kind = req["kind"]
+        if kind == "image":
+            pm = QPixmap(req["path"])
+            if pm.isNull():
+                self._error(f"Could not open the picture: {req['path']}")
+                self._cur = None
+                return self._next()
+            self._pix = pm
+            self._cur["end"] = self._cur["t0"] + (req["secs"] or DEFAULT_STILL)
+        elif kind == "gif":
+            mv = QMovie(req["path"])
+            if not mv.isValid():
+                self._error(f"Could not open the GIF: {req['path']}")
+                self._cur = None
+                return self._next()
+            mv.frameChanged.connect(lambda _: self.update())
+            if not req["secs"] and mv.frameCount() > 1:   # "until it ends": play it once
+                self._gif_frames_left = mv.frameCount()
+                mv.frameChanged.connect(self._gif_count)
+                mv.finished.connect(self._begin_close)    # GIFs that don't loop end by themselves
+            elif not req["secs"]:
+                self._cur["end"] = self._cur["t0"] + DEFAULT_STILL
+            else:
+                self._cur["end"] = self._cur["t0"] + req["secs"]
+            self._movie = mv
+            mv.start()
+        else:
+            if not self._start_video(req):
+                self._cur = None
+                return self._next()
+            if req["secs"]:
+                self._cur["end"] = self._cur["t0"] + req["secs"]
+        if not self.isVisible():
+            self.show()
+        self.raise_()
+        self._timer.start(16)
+        self.update()
+
+    def _gif_count(self, _frame: int):
+        self._gif_frames_left -= 1
+        if self._gif_frames_left <= 0 and self._cur and not self._cur["closing"]:
+            self._begin_close()
+
+    def _start_video(self, req: dict) -> bool:
+        try:
+            from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
+        except Exception as exc:                        # pragma: no cover – multimedia missing
+            self._error(f"Video playback is not available: {exc}")
+            return False
+        self._img = None
+        self._player = QMediaPlayer(self)
+        self._audio = QAudioOutput(self)
+        self._audio.setVolume(req["vol"] / 100.0)
+        self._player.setAudioOutput(self._audio)
+        self._sink = QVideoSink(self)
+        self._sink.videoFrameChanged.connect(self._on_frame)
+        self._player.setVideoSink(self._sink)
+        self._player.mediaStatusChanged.connect(self._on_status)
+        self._player.errorOccurred.connect(lambda _e, s: (self._error(f"Video error: {s}"), self._begin_close()))
+        if req["secs"]:
+            self._player.setLoops(QMediaPlayer.Loops.Infinite)   # shorter clips repeat until the time is up
+        self._player.setSource(QUrl.fromLocalFile(os.path.abspath(req["path"])))
+        self._player.play()
+        return True
+
+    def _on_frame(self, frame):
+        img = frame.toImage()
+        if not img.isNull():
+            self._img = img
+            self.update()
+
+    def _on_status(self, status):
+        from PyQt6.QtMultimedia import QMediaPlayer
+        if status == QMediaPlayer.MediaStatus.EndOfMedia and self._cur and not self._cur["secs"]:
+            self._begin_close()
+        elif status == QMediaPlayer.MediaStatus.InvalidMedia:
+            self._error(f"Could not play the video: {self._cur['path'] if self._cur else ''}")
+            self._begin_close()
+
+    def _begin_close(self):
+        if self._cur and not self._cur["closing"]:
+            self._cur["closing"] = time.time()
+
+    def _alpha(self) -> float:
+        c = self._cur
+        if not c:
+            return 0.0
+        now = time.time()
+        a = min(1.0, (now - c["t0"]) / FADE_IN)
+        if c["closing"]:
+            a = min(a, max(0.0, 1.0 - (now - c["closing"]) / FADE_OUT))
+        return a
+
+    def _tick(self):
+        c = self._cur
+        if not c:
+            self._timer.stop()
+            return
+        now = time.time()
+        if c["end"] and now >= c["end"] - FADE_OUT and not c["closing"]:
+            c["closing"] = now
+        if c["closing"] and now - c["closing"] >= FADE_OUT:
+            self._finish()
+            return self._next()
+        if self._audio is not None and c["closing"]:              # fade the sound out too
+            self._audio.setVolume(c["vol"] / 100.0 * self._alpha())
+        self.update()
+
+    def _finish(self):
+        if self._movie is not None:
+            self._movie.stop()
+            self._movie.deleteLater()
+        if self._player is not None:
+            self._player.stop()
+            self._player.deleteLater()
+        for o in (self._audio, self._sink):
+            if o is not None:
+                o.deleteLater()
+        self._movie = self._player = self._audio = self._sink = None
+        self._pix = self._img = None
+        self._cur = None
+
+    def _next(self):
+        if self._queue:
+            self._start(self._queue.popleft())
+        else:
+            self._timer.stop()
+            self.hide()
+
+    # ── drawing ───────────────────────────────────────────────────────────────
+    def _frame(self):
+        if self._pix is not None:
+            return self._pix
+        if self._movie is not None:
+            return self._movie.currentPixmap()
+        return self._img
+
+    def paintEvent(self, _):
+        c = self._cur
+        img = self._frame()
+        if not c or img is None or img.isNull():
+            return
+        a = self._alpha()
+        if a <= 0:
+            return
+        r = place(QRectF(self.rect()), img.width(), img.height(), c["size"], c["pos"])
+        # small "pop": grows from 92 % to 100 % while fading in
+        grow = 0.92 + 0.08 * min(1.0, (time.time() - c["t0"]) / FADE_IN)
+        if grow < 1.0:
+            cx, cy = r.center().x(), r.center().y()
+            r = QRectF(cx - r.width() * grow / 2, cy - r.height() * grow / 2, r.width() * grow, r.height() * grow)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.setOpacity(a)
+        if isinstance(img, QImage):
+            p.drawImage(r, img)
+        else:
+            p.drawPixmap(r, img, QRectF(img.rect()))
+        p.end()

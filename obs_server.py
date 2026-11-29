@@ -58,6 +58,7 @@ class ObsServer:
         # image URLs that appeared in chat → proxy route. /img only fetches these, so the
         # page can't be abused as an open web proxy by other devices on the network.
         self._allowed: "OrderedDict[str, str]" = OrderedDict()
+        self._media: Dict[str, str] = {}      # token → media file chosen in a trigger (only these are served)
 
     # ── lifecycle (call from any thread) ──────────────────────────────────────
     def start(self, port: int, on_done=None, lan: bool = False):
@@ -74,6 +75,7 @@ class ObsServer:
                 app.router.add_get("/logo/{name}", self._logo)
                 app.router.add_get("/icon/{name}", self._icon)
                 app.router.add_get("/font/{key}", self._font)
+                app.router.add_get("/media/{name}", self._media_file)
                 self._runner = web.AppRunner(app, access_log=None)
                 await self._runner.setup()
                 await web.TCPSite(self._runner, "0.0.0.0" if lan else "127.0.0.1", port).start()
@@ -245,6 +247,21 @@ class ObsServer:
         return web.Response(body=Path(path).read_bytes(), content_type=fonts.MIME.get(ext, "font/ttf"),
                             headers={"Cache-Control": "max-age=86400", "Access-Control-Allow-Origin": "*"})
 
+    def media_url(self, path: str) -> str:
+        """Make a trigger's media file available to the OBS page; returns its URL."""
+        import hashlib
+        p = Path(path)
+        token = hashlib.sha1(str(p.resolve()).lower().encode("utf-8")).hexdigest()[:16]
+        self._media[token] = str(p)
+        return f"/media/{token}{p.suffix.lower()}"
+
+    async def _media_file(self, request):
+        path = self._media.get(Path(request.match_info["name"]).stem)
+        if not path or not Path(path).is_file():
+            raise web.HTTPNotFound()
+        # FileResponse supports range requests, which browsers need to play videos
+        return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
+
     async def _icon(self, request):
         name = Path(request.match_info["name"]).stem
         data = self.icons.get(name)
@@ -356,9 +373,13 @@ body:not(.bubbles) .name{display:inline-block;max-width:60%;overflow:hidden;text
       font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;line-height:1}
 .drop img{height:100%;display:block}
 body.rainonly{background:transparent!important} body.rainonly #wrap{display:none!important}
+/* trigger media (pictures / GIFs / videos) on the "Rain + media" page */
+#media{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+.mitem{position:absolute;opacity:0;transform:scale(.92);transition:opacity .3s ease,transform .3s ease;object-fit:contain}
+.mitem.on{opacity:1;transform:none} .mitem.off{opacity:0;transform:none;transition:opacity .45s ease}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
-</style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div>
+</style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div>
 <script>
 const Q=new URLSearchParams(location.search);
 const showChat=Q.get('chat')!=='0', showBars=Q.get('bars')!=='0';
@@ -479,7 +500,34 @@ function rain(r){
     if(r.url){el.style.height=size+'px';el.append(img(via(r.url,''),'',r.name||''))}
     else{el.style.fontSize=size+'px';el.textContent=r.emoji||''}
     el.addEventListener('animationend',()=>el.remove());document.body.append(el)}}
+// ── trigger media: one at a time, a few more wait in a queue ──
+const mediaQ=[];let mediaBusy=false;
+function showMedia(m){if(!RAINONLY)return; if(mediaBusy){if(mediaQ.length<5)mediaQ.push(m);return} playMedia(m)}
+function nextMedia(){mediaBusy=false;const n=mediaQ.shift();if(n)playMedia(n)}
+function placeMedia(el,w,h,m){const W=innerWidth,H=innerHeight,mg=H*.04,pos=m.pos||'center';let s;
+  if(pos==='fill')s=Math.min(W/w,H/h);else{const b=Math.max(.05,Math.min(1,(m.size||60)/100));s=Math.min(W*b/w,H*b/h)}
+  const dw=w*s,dh=h*s;let x=(W-dw)/2,y=(H-dh)/2;
+  if(pos!=='fill'){if(pos.includes('left'))x=mg;if(pos.includes('right'))x=W-mg-dw;
+    if(pos.startsWith('top'))y=mg;if(pos.startsWith('bottom'))y=H-mg-dh}
+  Object.assign(el.style,{left:x+'px',top:y+'px',width:dw+'px',height:dh+'px'})}
+function playMedia(m){mediaBusy=true;const box=document.getElementById('media');const secs=+m.secs||0;let el,done=false;
+  const close=()=>{if(done)return;done=true;el.classList.remove('on');el.classList.add('off');
+    if(el.tagName==='VIDEO'){const v0=el.volume;let k=0;const f=setInterval(()=>{k++;el.volume=Math.max(0,v0*(1-k/9));if(k>=9)clearInterval(f)},50)}
+    setTimeout(()=>{el.remove();nextMedia()},480)};
+  const show=(w,h)=>{placeMedia(el,w,h,m);requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')))};
+  if(m.kind==='video'){el=document.createElement('video');el.className='mitem';el.playsInline=true;
+    el.volume=Math.max(0,Math.min(1,(m.vol??80)/100));el.loop=secs>0;
+    el.addEventListener('loadedmetadata',()=>show(el.videoWidth,el.videoHeight));
+    el.addEventListener('ended',()=>{if(!secs)close()});el.addEventListener('error',close);
+    el.src=m.url;box.append(el);
+    el.play().catch(()=>{el.muted=true;el.play().catch(close)});      // browsers may block sound until clicked
+    setTimeout(close,secs>0?Math.max(500,secs*1000-450):600000)}
+  else{el=new Image();el.className='mitem';el.alt='';
+    el.onload=()=>{show(el.naturalWidth,el.naturalHeight);
+      const ms=secs>0?secs*1000:(m.kind==='gif'&&m.gif_ms>0?m.gif_ms:5000);setTimeout(close,Math.max(500,ms-450))};
+    el.onerror=close;el.src=m.url+(m.url.includes('?')?'&':'?')+'t='+Date.now();box.append(el)}}
 function connect(){const es=new EventSource('/events');
+  es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));
   es.addEventListener('rain',e=>rain(JSON.parse(e.data)));
   es.addEventListener('avatar',e=>setAvatar(JSON.parse(e.data)));
   es.addEventListener('config',e=>applyCfg(JSON.parse(e.data)));

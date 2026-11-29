@@ -34,13 +34,14 @@ from binding_dialog import BindingDialog
 from bindings import DEFAULT_BOTS, Binding, BindingManager, bot_names, is_bot
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 from input_block import InputBlocker
+from media_view import MediaWindow, gif_length_ms, media_kind
 from obs_server import ObsServer
 from progress import GlowBar, ProgressStrip
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "3.5"
+VERSION = "3.6"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88):
@@ -421,6 +422,7 @@ class MainWindow(QMainWindow):
         self.exclusive_groups = False
         self.overlay: Optional[OverlayWindow] = None
         self.screen_rain: Optional[ScreenRain] = None    # full-screen emoji rain window
+        self.media_win: Optional[MediaWindow] = None     # trigger pictures / GIFs / videos on screen
         self._rate: deque = deque(maxlen=600)
 
         self._build()
@@ -848,7 +850,7 @@ class MainWindow(QMainWindow):
         rs.addWidget(button("Test", self._test_rain, tip="Drop a test rain now"))
         rs.addStretch()
         v.addLayout(rs)
-        self.rain_obs_cb = QCheckBox("Rain on the OBS chat page too (the OBS \"Rain only\" page always rains)")
+        self.rain_obs_cb = QCheckBox("Rain on the OBS chat page too (the OBS \"Rain + media\" page always rains)")
         self.rain_obs_cb.toggled.connect(lambda on: (self._set("rain_obs_chat", on), self._obs_config()))
         v.addWidget(self.rain_obs_cb)
         v.addSpacing(8)
@@ -955,7 +957,7 @@ class MainWindow(QMainWindow):
 
         self.obs_links = {}
         for key, text, q in (("all", "Chat + bars", ""), ("chat", "Chat only", "?bars=0"),
-                             ("bars", "Bars only", "?chat=0"), ("rain", "Rain only", "?rain=only")):
+                             ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only")):
             r = QHBoxLayout()
             l = label(text)
             l.setFixedWidth(90)
@@ -969,8 +971,8 @@ class MainWindow(QMainWindow):
             v.addLayout(r)
             self.obs_links[key] = (url, q)
         self.obs_status = label("In OBS add a Browser source, paste the URL, size e.g. 400×600. "
-                                "Add &fade=30 to hide messages after 30 s. For \"Rain only\" use the full "
-                                "canvas size (e.g. 1920×1080) so the emoji rain covers the whole stream.", muted=True)
+                                "Add &fade=30 to hide messages after 30 s. For \"Rain + media\" use the full "
+                                "canvas size (e.g. 1920×1080) so emoji rain and trigger media cover the whole stream.", muted=True)
         self.obs_status.setWordWrap(True)
         v.addWidget(self.obs_status)
         self._refresh_obs_links()
@@ -1617,10 +1619,28 @@ class MainWindow(QMainWindow):
                 self.blocker.block_mouse(b.duration)
             elif a == "shutdown":
                 self._schedule_shutdown(int(max(10, b.duration)), b.word)
+            elif a == "media":
+                self._show_media(b)
             else:
                 self.sender.press(b.key, b.hold_ms, b.repeat)
         except Exception as exc:
             self.log_activity(f"✗ {b.action_text()}: {exc}", error=True)
+
+    def _show_media(self, b: Binding):
+        """Show the trigger's picture / GIF / video on this screen and/or the OBS "Rain + media" page."""
+        kind = media_kind(b.media_path)
+        if not kind or not os.path.isfile(b.media_path):
+            self.log_activity(T("✗ Media file not found: {path}").format(path=b.media_path or "–"), error=True)
+            return
+        if b.media_screen:
+            if self.media_win is None:
+                self.media_win = MediaWindow(on_error=lambda t: self.log_activity("✗ " + t, error=True))
+            self.media_win.show_media(b.media_path, b.duration, b.media_size, b.media_pos, b.media_volume,
+                                      self.style_.rain_screen_monitor)
+        if b.media_obs and self.obs_cb.isChecked():
+            self.obs.publish("media", {"url": self.obs.media_url(b.media_path), "kind": kind,
+                                       "secs": b.duration, "size": b.media_size, "pos": b.media_pos,
+                                       "vol": b.media_volume, "gif_ms": gif_length_ms(b.media_path)})
 
     def _on_block_state(self, state: str):
         if state == "blocking":
