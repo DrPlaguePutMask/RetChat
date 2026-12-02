@@ -355,6 +355,17 @@ FA = {
     "Rain + media": "باران + رسانه",
     "Rain on the OBS chat page too (the OBS \"Rain + media\" page always rains)": "باران در صفحه‌ی چت OBS هم ببارد (صفحه‌ی «باران + رسانه» همیشه می‌بارد)",
     "In OBS add a Browser source, paste the URL, size e.g. 400×600. Add &fade=30 to hide messages after 30 s. For \"Rain + media\" use the full canvas size (e.g. 1920×1080) so emoji rain and trigger media cover the whole stream.": "در OBS یک منبع Browser اضافه کنید، آدرس را بچسبانید، اندازه مثلاً ۴۰۰×۶۰۰. با &fade=30 پیام‌ها بعد از ۳۰ ثانیه پنهان می‌شوند. برای «باران + رسانه» اندازه‌ی کل صفحه (مثلاً ۱۹۲۰×۱۰۸۰) را بدهید تا باران و رسانه‌ی تریگرها کل استریم را بپوشانند.",
+    # ── 3.7: viewer count, Kick reconnect ──
+    "viewers": "بیننده",
+    "Viewers": "بیننده‌ها",
+    "Viewer count": "تعداد بیننده",
+    "Live viewers of your connected channels: a total and one number per site. For OBS use the \"Viewers\" link in the OBS section below.": "بیننده‌های زنده‌ی کانال‌های وصل‌شده: جمع کل و یک عدد برای هر سایت. برای OBS از لینک «بیننده‌ها» در بخش OBS پایین استفاده کنید.",
+    "Show the viewer count above the chat (app and overlay)": "نمایش تعداد بیننده بالای چت (برنامه و اورلی)",
+    "Show the total of all sites": "نمایش جمع همه‌ی سایت‌ها",
+    "Sites:": "سایت‌ها:",
+    "Kick stopped sending – reconnecting…": "Kick دیگر چیزی نمی‌فرستد – اتصال دوباره…",
+    "Renewing the Kick connection…": "تمدید اتصال Kick…",
+    "Kick closed the chat connection – reconnecting…": "Kick اتصال چت را بست – اتصال دوباره…",
 }
 
 

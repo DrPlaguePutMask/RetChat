@@ -398,6 +398,7 @@ class BaseConnector:
                     timeout=aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=None),
             ) as self.session:
                 av_task = asyncio.create_task(self._avatar_worker())
+                vw_task = asyncio.create_task(self._viewer_worker())
                 while not self._stop:
                     try:
                         auto = self.route != self.proxy
@@ -424,6 +425,7 @@ class BaseConnector:
                     if switch:
                         break
                 av_task.cancel()
+                vw_task.cancel()
         self.set_status("stopped", "Stopped")
 
     def stop(self):
@@ -452,6 +454,34 @@ class BaseConnector:
         if "text" not in msg:
             msg["text"] = _text_of(msg.get("parts", []))
         self._emit(msg)
+
+    # -- viewer count -------------------------------------------------------------
+    VIEWERS_EVERY = 30.0          # seconds between viewer-count checks
+
+    async def fetch_viewers(self) -> Optional[int]:
+        """Current viewers (0 = offline), or None when unknown.  Subclasses override."""
+        return None
+
+    async def _viewer_worker(self):
+        await asyncio.sleep(3)
+        while not self._stop:
+            try:
+                n = await self.fetch_viewers()
+                if n is not None:
+                    self.emit_viewers(n)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass                                   # a failed check just keeps the last number
+            await asyncio.sleep(self.VIEWERS_EVERY)
+
+    def emit_viewers(self, count) -> None:
+        try:
+            n = max(0, int(count))
+        except (TypeError, ValueError):
+            return
+        self._emit({"type": "viewers", "platform": self.platform, "source": self.target.key,
+                    "channel": self.target.channel, "count": n})
 
     def emit_delete(self, ids=None, user_key: str = "", uid: str = "", everything: bool = False):
         """A moderator deleted messages: by message id, by user (ban/timeout) or the whole chat."""
@@ -505,6 +535,14 @@ class TwitchConnector(BaseConnector):
         async with self.session.post(_TW_GQL, json={"query": q}, headers={"Client-Id": _TW_CLIENT_ID}) as r:
             d = (await r.json(content_type=None)).get("data") or {}
         return {l: (d.get(f"u{n}") or {}).get("profileImageURL") or "" for n, l in enumerate(logins)}
+
+    async def fetch_viewers(self) -> Optional[int]:
+        q = '{user(login:%s){stream{viewersCount}}}' % json.dumps(self.target.channel.lower())
+        async with self.session.post(_TW_GQL, json={"query": q}, headers={"Client-Id": _TW_CLIENT_ID}) as r:
+            d = (await r.json(content_type=None)).get("data") or {}
+        if d.get("user") is None:
+            return None
+        return int((d["user"].get("stream") or {}).get("viewersCount") or 0)    # no stream = offline
 
     async def _load_badges(self):
         q = ('{badges{setID version title imageURL(size:DOUBLE)} '
@@ -670,6 +708,11 @@ class KickConnector(BaseConnector):
                 return slug, ""
         return dict(await asyncio.gather(*(one(s_) for s_ in slugs)))
 
+    async def fetch_viewers(self) -> Optional[int]:
+        d = await self.get_json(f"https://kick.com/api/v2/channels/{self.target.channel}", headers=_KICK_HDRS)
+        ls = d.get("livestream") or {}
+        return int(ls.get("viewer_count") or 0) if ls else 0
+
     async def _load_channel(self):
         d = await self.get_json(f"https://kick.com/api/v2/channels/{self.target.channel}",
                                 headers=_KICK_HDRS)
@@ -702,23 +745,66 @@ class KickConnector(BaseConnector):
                 return await self._pusher(creds["app_key"], creds.get("cluster", "us2"))
         raise ConnectorError("Kick realtime endpoint unavailable")
 
+    REFRESH_EARLY = 60.0        # renew the Kick connection token this many seconds before it expires
+
+    async def _kick_token(self, client_id: str) -> Optional[str]:
+        try:
+            async with self.session.post("https://web.kick.com/api/v1/realtime/auth/connection",
+                                         json={"client_id": client_id}, headers=_KICK_HDRS) as r:
+                if r.ok:
+                    return ((await r.json(content_type=None)).get("data") or {}).get("token")
+        except Exception:
+            pass
+        return None
+
     async def _centrifugo(self, url: str, client_id: str):
-        token = None
-        async with self.session.post("https://web.kick.com/api/v1/realtime/auth/connection",
-                                     json={"client_id": client_id}, headers=_KICK_HDRS) as r:
-            if r.ok:
-                token = ((await r.json(content_type=None)).get("data") or {}).get("token")
+        """Kick chat over Centrifugo.
+
+        Why chat used to stop after ~45 minutes while still showing "Connected":
+        the connection token expires (connect reply: ``"expires": true, "ttl": 2699``)
+        and has to be renewed with a ``refresh`` command.  We now renew it a minute
+        early, reconnect if the server goes quiet (it pings every 25 s) and reconnect
+        when it tells us we were disconnected / unsubscribed.
+        """
+        token = await self._kick_token(client_id)
         channel = f"chatrooms.{self.chatroom_id}.v2"
+        ping_every = 25.0
+        refresh_at: Optional[float] = None
+        refresh_id = 0
+        next_id = 3
         async with self.session.ws_connect(url, headers={"Origin": "https://kick.com"}) as ws:
             con = {"name": "js"}
             if token:
                 con["token"] = token
             await ws.send_str(json.dumps({"id": 1, "connect": con}))
-            async for m in ws:
+            last_rx = time.time()
+            while not self._stop:
+                quiet_limit = ping_every * 2 + 15          # two missed pings → the connection is dead
+                wait = quiet_limit - (time.time() - last_rx)
+                if refresh_at is not None:
+                    wait = min(wait, refresh_at - time.time())
+                try:
+                    m = await ws.receive(timeout=max(0.5, wait))
+                except asyncio.TimeoutError:
+                    if refresh_at is not None and time.time() >= refresh_at:
+                        refresh_at = None
+                        new = await self._kick_token(client_id)
+                        if not new:
+                            self.set_status("connecting", "Renewing the Kick connection…")
+                            return                          # reconnect with a fresh token
+                        refresh_id = next_id
+                        next_id += 1
+                        await ws.send_str(json.dumps({"id": refresh_id, "refresh": {"token": new}}))
+                        continue
+                    if time.time() - last_rx >= quiet_limit:
+                        self.set_status("connecting", "Kick stopped sending – reconnecting…")
+                        return
+                    continue
                 if self._stop:
                     return
                 if m.type != aiohttp.WSMsgType.TEXT:
-                    break
+                    return                                  # closed → run() reconnects
+                last_rx = time.time()
                 for line in m.data.split("\n"):
                     line = line.strip()
                     if not line:
@@ -730,13 +816,28 @@ class KickConnector(BaseConnector):
                     if d.get("id") == 1:
                         if d.get("error"):
                             raise ConnectorError(f"Kick connect error: {d['error']}")
+                        res = d.get("connect") or {}
+                        ping_every = float(res.get("ping") or 25)
+                        if res.get("expires") and res.get("ttl"):
+                            refresh_at = time.time() + max(10.0, float(res["ttl"]) - self.REFRESH_EARLY)
                         await ws.send_str(json.dumps({"id": 2, "subscribe": {"channel": channel}}))
                     elif d.get("id") == 2:
                         if d.get("error"):
                             raise ConnectorError(f"Kick subscribe error: {d['error']}")
                         self.set_status("live", "Connected")
+                    elif refresh_id and d.get("id") == refresh_id:
+                        res = d.get("refresh") or {}
+                        if d.get("error") or not res:
+                            self.set_status("connecting", "Renewing the Kick connection…")
+                            return
+                        if res.get("expires") and res.get("ttl"):
+                            refresh_at = time.time() + max(10.0, float(res["ttl"]) - self.REFRESH_EARLY)
                     elif "push" in d:
-                        pub = (d["push"].get("pub") or {}).get("data") or {}
+                        push = d["push"]
+                        if "disconnect" in push or "unsubscribe" in push:
+                            self.set_status("connecting", "Kick closed the chat connection – reconnecting…")
+                            return
+                        pub = (push.get("pub") or {}).get("data") or {}
                         self._on_event(pub.get("event", ""), pub.get("data"))
 
     async def _pusher(self, key: str, cluster: str):
@@ -887,6 +988,7 @@ class YouTubeConnector(BaseConnector):
                 raise ConnectorError("Chat is disabled for this live stream")
             raise ConnectorError("No live chat for this video")
 
+        self._yt_meta = (vid, key.group(1), ver.group(1))     # for the viewer count
         cont = self._all_messages_continuation(lcr) or self._continuation(lcr.get("continuations"))[0]
         for a in lcr.get("actions") or []:
             self._on_action(a, history=True)
@@ -909,6 +1011,23 @@ class YouTubeConnector(BaseConnector):
             first = False
             cont, timeout = self._continuation(lc.get("continuations"))
             await asyncio.sleep(max(0.8, min(timeout / 1000.0, 4.0)))
+
+    async def fetch_viewers(self) -> Optional[int]:
+        meta = getattr(self, "_yt_meta", None)
+        if not meta:
+            return None
+        vid, key, ver = meta
+        async with self.session.post(
+                f"https://www.youtube.com/youtubei/v1/updated_metadata?key={key}&prettyPrint=false",
+                json={"context": {"client": {"clientName": "WEB", "clientVersion": ver}}, "videoId": vid},
+                cookies=_YT_COOKIES) as r:
+            j = await r.json(content_type=None)
+        for a in j.get("actions") or []:
+            vc = (((a.get("updateViewershipAction") or {}).get("viewCount") or {})
+                  .get("videoViewCountRenderer") or {})
+            if "originalViewCount" in vc:
+                return int(vc.get("originalViewCount") or 0)
+        return None
 
     @staticmethod
     def _continuation(conts):
@@ -1085,6 +1204,11 @@ class AparatConnector(BaseConnector):
             "live": ((d.get("live_status") or {}).get("type") == "connected"),
         }
 
+    async def fetch_viewers(self) -> Optional[int]:
+        d = await self.get_json(
+            f"https://www.aparat.com/api/fa/v2/Live/LiveStream/show/username/{self.target.channel}")
+        return int((d.get("stat") or {}).get("online_cnt") or 0)
+
     async def connect(self):
         await self._load()
         host = urlparse(self.info["server"]).netloc.split(":")[0] or "lws.aparat.com"
@@ -1217,6 +1341,10 @@ class OneFaConnector(BaseConnector):
                         self.emit_delete(uid=data["userId"])
                 elif ev == "chat:cleared":
                     self.emit_delete(everything=True)
+                elif ev == "viewers" and isinstance(data, dict):        # live viewer count
+                    self.emit_viewers(data.get("count") or 0)
+                elif ev == "stream:live" and isinstance(data, dict) and not data.get("live"):
+                    self.emit_viewers(0)
                 elif ev == "chat:bot" and isinstance(data, dict):
                     self.emit({"id": str(data.get("id") or uuid.uuid4().hex),
                                "username": data.get("name") or "Bot",
@@ -1243,6 +1371,7 @@ class OneFaConnector(BaseConnector):
             self.emotes[":" + re.sub(r"\.[^.]+$", "", f).lower() + ":"] = f"{_ONEFA}/assets/useremoji/{cid}/{f}"
         self.sub_badges = ch.get("subBadges") or {}
         self.set_status("live", "Connected" + ("" if ch.get("live") else " (offline)"))
+        self.emit_viewers(ch.get("viewers") or 0 if ch.get("live") else 0)
         for m in res.get("history") or []:
             self._on_msg(m, history=True)
 
@@ -1400,6 +1529,9 @@ if __name__ == "__main__":
     def _msg(m):
         if m.get("type") == "avatar":
             counts["avatars:" + m["platform"]] = counts.get("avatars:" + m["platform"], 0) + 1
+            return
+        if m.get("type") == "viewers":
+            print(f"[{m['source']}] VIEWERS {m['count']}")
             return
         if m.get("type") == "delete":
             print(f"[{m['source']}] DELETE ids={m['ids']} user={m['user_key']} uid={m['uid']} all={m['all']}")

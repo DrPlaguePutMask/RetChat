@@ -35,13 +35,14 @@ from bindings import DEFAULT_BOTS, Binding, BindingManager, bot_names, is_bot
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
+from viewers_view import ViewerBar
 from obs_server import ObsServer
 from progress import GlowBar, ProgressStrip
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "3.6"
+VERSION = "3.7"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88):
@@ -350,6 +351,8 @@ class OverlayWindow(QWidget):
         bl.addWidget(button("✕", self.close, "ghost", "Close overlay"))
         self.bar.setStyleSheet("background: rgba(20,22,32,0.85); border-radius: 8px;")
         lay.addWidget(self.bar)
+        self.viewer_bar = ViewerBar()
+        lay.addWidget(self.viewer_bar)
         self.progress = ProgressStrip(style.bar_height, style.bar_font)
         lay.addWidget(self.progress)
         self.view = ChatView(images, style)
@@ -423,6 +426,7 @@ class MainWindow(QMainWindow):
         self.overlay: Optional[OverlayWindow] = None
         self.screen_rain: Optional[ScreenRain] = None    # full-screen emoji rain window
         self.media_win: Optional[MediaWindow] = None     # trigger pictures / GIFs / videos on screen
+        self.viewer_counts: Dict[str, tuple] = {}        # channel key → (platform, viewers)
         self._rate: deque = deque(maxlen=600)
 
         self._build()
@@ -510,6 +514,8 @@ class MainWindow(QMainWindow):
         bar.addWidget(button("💾", self.save_json, "iconBtn", "Save chat as JSON"))
         bar.addWidget(button("🧹", self.clear_chat, "iconBtn", "Clear chat"))
         pv.addLayout(bar)
+        self.viewer_bar = ViewerBar()
+        pv.addWidget(self.viewer_bar)
         self.progress = ProgressStrip(self.style_.bar_height, self.style_.bar_font)
         pv.addWidget(self.progress)
         self.view = ChatView(self.images, self.style_, main=True)
@@ -855,6 +861,32 @@ class MainWindow(QMainWindow):
         v.addWidget(self.rain_obs_cb)
         v.addSpacing(8)
 
+        v.addWidget(label("Viewer count", "h2"))
+        vh = label("Live viewers of your connected channels: a total and one number per site. "
+                   "For OBS use the \"Viewers\" link in the OBS section below.", muted=True)
+        vh.setWordWrap(True)
+        v.addWidget(vh)
+        self.viewers_cb = QCheckBox("Show the viewer count above the chat (app and overlay)")
+        self.viewers_cb.toggled.connect(lambda on: self._set("viewers_show", on))
+        v.addWidget(self.viewers_cb)
+        self.viewers_total_cb = QCheckBox("Show the total of all sites")
+        self.viewers_total_cb.toggled.connect(lambda on: self._set("viewers_total", on))
+        v.addWidget(self.viewers_total_cb)
+        vr = QHBoxLayout()
+        vr.addWidget(label("Sites:"))
+        self.viewers_pf = {}
+        for pf in PLATFORMS:
+            cb = QCheckBox(PLATFORM_NAMES.get(pf, pf.title()))
+            cb.setProperty("noTranslate", True)
+            cb.setIcon(QIcon(platform_icon(pf, 16)))
+            cb.toggled.connect(lambda _on: self._set("viewers_platforms",
+                                                     [k for k, c in self.viewers_pf.items() if c.isChecked()]))
+            self.viewers_pf[pf] = cb
+            vr.addWidget(cb)
+        vr.addStretch()
+        v.addLayout(vr)
+        v.addSpacing(8)
+
         v.addWidget(label("Special effects", "h2"))
         fx_hint = label("Subscribers, VIPs and OG users can get an effect on their messages. Pick one per site.",
                         muted=True)
@@ -957,7 +989,8 @@ class MainWindow(QMainWindow):
 
         self.obs_links = {}
         for key, text, q in (("all", "Chat + bars", ""), ("chat", "Chat only", "?bars=0"),
-                             ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only")):
+                             ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only"),
+                             ("viewers", "Viewers", "?viewers=only")):
             r = QHBoxLayout()
             l = label(text)
             l.setFixedWidth(90)
@@ -984,7 +1017,8 @@ class MainWindow(QMainWindow):
         st = self.style_
         extra = (self.layout_box, self.bub_sl, self.ns_sl, self.rad_sl, self.bw_sl, self.anim_box, self.fade_spin,
                  self.rain_cb, self.rain_trig_cb,
-                 self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb)
+                 self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb,
+                 self.viewers_cb, self.viewers_total_cb, *self.viewers_pf.values())
         for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
                   self.barh_sl, self.barf_sl, *extra, *self.checks.values()):
             w.blockSignals(True)
@@ -1003,6 +1037,10 @@ class MainWindow(QMainWindow):
         self.rain_mon_box.setEnabled(st.rain_screen)
         self.rain_mon_box.setCurrentIndex(max(0, self.rain_mon_box.findData(st.rain_screen_monitor)))
         self.rain_obs_cb.setChecked(st.rain_obs_chat)
+        self.viewers_cb.setChecked(st.viewers_show)
+        self.viewers_total_cb.setChecked(st.viewers_total)
+        for pf, cb in self.viewers_pf.items():
+            cb.setChecked(pf in st.viewers_platforms)
         self.bw_sl.setValue(st.border_width)
         self.bw_lbl.setText(f"{st.border_width}px")
         self.anim_box.setCurrentIndex(max(0, self.anim_box.findData(st.anim_in)))
@@ -1050,6 +1088,7 @@ class MainWindow(QMainWindow):
             self.overlay.view.apply_style()
             self.overlay.progress.set_size(self.style_.bar_height, self.style_.bar_font)
         self._obs_config()
+        self._refresh_viewers()
 
     # ── OBS browser source ────────────────────────────────────────────────────
     def _render_icons(self) -> Dict[str, bytes]:
@@ -1285,11 +1324,13 @@ class MainWindow(QMainWindow):
         if row.state in ("live", "connecting", "error"):
             self.hub.stop(row.target.key)
             row.set_state("stopped")
+            self._drop_viewers(row.target.key)
         else:
             self._start_row(row)
 
     def remove_channel(self, row: ChannelRow):
         self.hub.stop(row.target.key)
+        self._drop_viewers(row.target.key)
         self.rows.pop(row.target.key, None)
         row.deleteLater()
         self.empty_chan.setVisible(not self.rows)
@@ -1332,6 +1373,12 @@ class MainWindow(QMainWindow):
         if msg.get("type") == "delete":                 # a moderator deleted / banned / cleared
             self._on_delete(msg)
             return
+        if msg.get("type") == "viewers":                # live viewer count of one channel
+            row = self.rows.get(msg.get("source", ""))
+            if row is not None and row.state != "stopped":
+                self.viewer_counts[msg["source"]] = (msg.get("platform", ""), int(msg.get("count") or 0))
+                self._refresh_viewers()
+            return
         row = self.rows.get(msg.get("source", ""))
         if row is None or row.state == "stopped":
             return                                  # late message from a stopped channel
@@ -1364,6 +1411,32 @@ class MainWindow(QMainWindow):
                     word=b.word, n=b.threshold, key=b.action_text(), who=who))
             else:
                 self.log_activity(T("⏸ '{word}' reached {n} but triggers are paused").format(word=b.word, n=b.threshold))
+
+    def _viewer_totals(self) -> Dict[str, int]:
+        """Viewers per platform (channels of the same site added up), only the platforms chosen to show."""
+        per: Dict[str, int] = {}
+        for pf, n in self.viewer_counts.values():
+            if pf in self.style_.viewers_platforms:
+                per[pf] = per.get(pf, 0) + n
+        return per
+
+    def _refresh_viewers(self):
+        st = self.style_
+        per = self._viewer_totals()
+        lab = T("viewers")
+        shown = per if st.viewers_show else {}
+        self.viewer_bar.set_counts(shown, st.viewers_total, lab)
+        if self.overlay:
+            self.overlay.viewer_bar.set_counts(shown, st.viewers_total, lab)
+        if hasattr(self, "obs_cb") and self.obs_cb.isChecked():
+            order = ViewerBar.ORDER
+            self.obs.publish("viewers", {
+                "items": [{"platform": pf, "count": per[pf]} for pf in order if pf in per],
+                "total": sum(per.values()), "show_total": st.viewers_total, "label": lab})
+
+    def _drop_viewers(self, key: str):
+        if self.viewer_counts.pop(key, None) is not None:
+            self._refresh_viewers()
 
     def _on_delete(self, ev: dict):
         """Remove messages a moderator deleted from the app, the overlay and OBS."""
@@ -1770,6 +1843,7 @@ class MainWindow(QMainWindow):
         self.overlay = OverlayWindow(self.images, self.style_)
         self.overlay.closed.connect(self._overlay_closed)
         self.overlay.view.set_messages(list(self.messages))
+        self._refresh_viewers()
         self.overlay.progress.rebuild(self.visible_bars())
         geo = getattr(self, "_overlay_geo", None)
         if geo:

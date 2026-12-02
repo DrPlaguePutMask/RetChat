@@ -46,6 +46,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - **Works in games**: keys are sent as hardware scan codes, which games actually read.
 - **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes, glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
 - **Overlay and OBS**: a transparent always-on-top chat window, and a web page you add to OBS as a Browser source (even from another PC).
+- **Live viewer count**: viewers of every connected channel, per site and in total, above the chat and as its own OBS source.
 - **Proxy per channel** for networks where some sites are blocked.
 - **English and Persian** interface, with right-to-left support everywhere.
 
@@ -194,6 +195,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Messages shown** | Only the newest N messages are shown (e.g. 5). |
 | **Show …** | Viewer name colours, platform icons, badges, time, older messages, bot messages, profile pictures. |
 | **Glow on messages that count toward a trigger** | Those messages glow in the trigger's colour. |
+| **Viewer count** | Show the live viewer count above the chat (app and overlay), show the **total of all sites**, and tick which **sites** are shown and counted. |
 | **Special effects** | Per site, give **Subscribers**, **VIPs** and **OG** users an effect on their messages: Glow, Pulse, Rainbow glow, Rainbow border or Shine (or none). |
 | **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain + media* page always rains). |
 | **Bot names** | Names treated as bots. |
@@ -210,15 +212,18 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Links / right-click** | In the app window, links in messages are clickable (they open in your browser). Right-click a message to **copy the message, its text or its link**. (Not in the overlay or OBS.) |
 | **🧹** | Clears the chat. |
 | **Progress bars** | Bars of active triggers. They animate, and glow in their colour when a trigger fires. |
+| **Viewer count** | The red chip is the total of your connected channels; the others show each site with its logo. Updates about every 30 seconds (OneFa live). |
 | **Deleted messages** | When a moderator deletes a message, bans or times out a user, or clears the chat, those messages are removed from the app, the overlay and OBS (all five platforms). |
 
 ### OBS
 
 1. **Appearance → OBS browser source**: tick **Serve chat as a web page**.
-2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only** or **Rain + media**.
+2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media** or **Viewers**.
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
 **Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer).
+
+**Viewers** shows only the viewer count (total and per site) on a transparent background. Add `&layout=column` for a column, `&align=right` to put it on the right, or `&size=1.5` to make it bigger. The *Viewer count* options (total, sites) apply here too.
 
 **OBS on another PC**: tick **Allow other PCs on my network**, pick this PC's address (usually `192.168.x.x`) and use that link on the OBS PC. If it doesn't load, click **Open firewall** and make sure both PCs are on the same network.
 
@@ -232,6 +237,7 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 |---|---|
 | Keys don't work in the game | Click **Run as admin** if the game runs as administrator. Keep **Send keys as → Scan codes**. Raise **Hold for** to ~100 ms. Use **▶ Test** to check. |
 | A channel can't connect | Set its **Route** to **Proxy** (and press **Test** on the proxy) or **System proxy**. The error line tells you the exact reason. |
+| Kick chat stops after a while but still says *Connected* | Fixed in 3.7: RetChat renews Kick's connection before it expires and reconnects by itself if Kick goes quiet. Update to the latest version. |
 | A word is counted twice | Keep **Bot messages count toward triggers** off. |
 | Keyboard or mouse is still blocked | Press **Esc 5 times quickly**. Blocks also end by themselves after the set time. |
 | Blocking doesn't work in the game | Click **Run as admin** if the game runs as administrator. |

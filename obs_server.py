@@ -53,6 +53,7 @@ class ObsServer:
         self._recent: deque = deque(maxlen=150)
         self._config: dict = {}
         self._progress: list = []
+        self._viewers: dict = {}                 # last viewer counts (sent to pages that open later)
         self._sessions: Dict[str, aiohttp.ClientSession] = {}
         self.lan = False
         # image URLs that appeared in chat → proxy route. /img only fetches these, so the
@@ -118,6 +119,8 @@ class ObsServer:
                 self._config = data
             elif event == "progress":
                 self._progress = data
+            elif event == "viewers":
+                self._viewers = data
             elif event == "msg":
                 data["_t"] = time.time()             # so replays know how old the message is
                 self._recent.append(data)
@@ -166,6 +169,8 @@ class ObsServer:
                 return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n".encode()
             await resp.write(ev("config", self._config))
             await resp.write(ev("progress", self._progress))
+            if self._viewers:
+                await resp.write(ev("viewers", self._viewers))
             for m in list(self._recent):
                 await resp.write(ev("msg", {**m, "old": True, "age": time.time() - m.get("_t", time.time())}))
             while True:
@@ -373,13 +378,34 @@ body:not(.bubbles) .name{display:inline-block;max-width:60%;overflow:hidden;text
       font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;line-height:1}
 .drop img{height:100%;display:block}
 body.rainonly{background:transparent!important} body.rainonly #wrap{display:none!important}
+/* viewer count page (?viewers=only) */
+body.viewersonly{background:transparent!important} body.viewersonly #wrap{display:none!important}
+#viewers{display:none;position:fixed;top:14px;left:14px;gap:calc(var(--vs)*10px);align-items:center;flex-wrap:wrap;
+  --vs:1;font-family:var(--font,'Segoe UI'),'Segoe UI',sans-serif}
+body.viewersonly #viewers{display:flex}
+#viewers.col{flex-direction:column;align-items:flex-start}
+#viewers.right{left:auto;right:14px} #viewers.right.col{align-items:flex-end}
+.vchip{display:flex;align-items:center;gap:calc(var(--vs)*8px);padding:calc(var(--vs)*8px) calc(var(--vs)*16px);
+  border-radius:999px;background:rgba(14,16,26,.80);border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 8px 22px rgba(0,0,0,.35);color:#fff;font-weight:800;font-size:calc(var(--vs)*22px);line-height:1;
+  font-variant-numeric:tabular-nums;transition:transform .25s ease,opacity .3s ease}
+.vchip img{width:1.15em;height:1.15em;object-fit:contain}
+.vchip.total{background:linear-gradient(135deg,#ff2d55,#7c5cff);border-color:transparent;
+  box-shadow:0 8px 26px rgba(255,45,85,.35)}
+.vchip .lbl{font-weight:600;font-size:.62em;opacity:.9;letter-spacing:.04em}
+.vchip svg{width:1.15em;height:1.15em}
+.vdot{width:.42em;height:.42em;border-radius:50%;background:#fff;box-shadow:0 0 0 0 rgba(255,255,255,.7);
+  animation:vpulse 1.6s infinite}
+@keyframes vpulse{70%{box-shadow:0 0 0 .45em rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
+.vchip.bump{transform:scale(1.07)}
+.vchip.in{animation:vin .45s ease both} @keyframes vin{from{opacity:0;transform:translateY(-8px) scale(.9)}}
 /* trigger media (pictures / GIFs / videos) on the "Rain + media" page */
 #media{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
 .mitem{position:absolute;opacity:0;transform:scale(.92);transition:opacity .3s ease,transform .3s ease;object-fit:contain}
 .mitem.on{opacity:1;transform:none} .mitem.off{opacity:0;transform:none;transition:opacity .45s ease}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
-</style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div>
+</style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div><div id="viewers"></div>
 <script>
 const Q=new URLSearchParams(location.search);
 const showChat=Q.get('chat')!=='0', showBars=Q.get('bars')!=='0';
@@ -500,6 +526,29 @@ function rain(r){
     if(r.url){el.style.height=size+'px';el.append(img(via(r.url,''),'',r.name||''))}
     else{el.style.fontSize=size+'px';el.textContent=r.emoji||''}
     el.addEventListener('animationend',()=>el.remove());document.body.append(el)}}
+// ── viewer count page ──
+const VIEWERS=Q.get('viewers')==='only';
+if(VIEWERS){document.body.classList.add('viewersonly');const vb=document.getElementById('viewers');
+  if(Q.get('layout')==='column')vb.classList.add('col'); if(Q.get('align')==='right')vb.classList.add('right');
+  vb.style.setProperty('--vs',Math.max(.4,Math.min(4,+(Q.get('size')||1))))}
+const vShown={};
+function vNum(el,key,to){const from=vShown[key]??to;vShown[key]=to;const n=el.querySelector('.n');
+  if(from!==to){el.classList.add('bump');setTimeout(()=>el.classList.remove('bump'),260)}
+  const t0=performance.now(),d=700;
+  (function f(t){const k=Math.min(1,(t-t0)/d),e=1-Math.pow(1-k,3);n.textContent=Math.round(from+(to-from)*e).toLocaleString('en-US');
+    if(k<1)requestAnimationFrame(f)})(t0)}
+const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2" fill="#fff"/></svg>';
+function renderViewers(v){if(!VIEWERS)return;const box=document.getElementById('viewers');
+  const items=v.items||[];const want=[];if(items.length&&v.show_total!==false)want.push('total');
+  for(const it of items)want.push(it.platform);
+  for(const el of [...box.children])if(!want.includes(el.dataset.k))el.remove();
+  want.forEach((k,i)=>{let el=box.querySelector(`[data-k="${k}"]`);
+    if(!el){el=document.createElement('div');el.className='vchip in'+(k==='total'?' total':'');el.dataset.k=k;
+      el.innerHTML=k==='total'?`<span class="vdot"></span>${EYE}<span class="n">0</span><span class="lbl"></span>`
+                              :`<img src="/logo/${k}.png" alt=""><span class="n">0</span>`;}
+    if(box.children[i]!==el)box.insertBefore(el,box.children[i]||null);
+    if(k==='total'){el.querySelector('.lbl').textContent=v.label||'viewers';vNum(el,k,v.total||0)}
+    else vNum(el,k,(items.find(x=>x.platform===k)||{}).count||0)})}
 // ── trigger media: one at a time, a few more wait in a queue ──
 const mediaQ=[];let mediaBusy=false;
 function showMedia(m){if(!RAINONLY)return; if(mediaBusy){if(mediaQ.length<5)mediaQ.push(m);return} playMedia(m)}
@@ -528,6 +577,7 @@ function playMedia(m){mediaBusy=true;const box=document.getElementById('media');
     el.onerror=close;el.src=m.url+(m.url.includes('?')?'&':'?')+'t='+Date.now();box.append(el)}}
 function connect(){const es=new EventSource('/events');
   es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));
+  es.addEventListener('viewers',e=>renderViewers(JSON.parse(e.data)));
   es.addEventListener('rain',e=>rain(JSON.parse(e.data)));
   es.addEventListener('avatar',e=>setAvatar(JSON.parse(e.data)));
   es.addEventListener('config',e=>applyCfg(JSON.parse(e.data)));

@@ -85,6 +85,9 @@ class ChatStyle:
     show_avatars: bool = True          # profile pictures
     # special effects per site and role, e.g. {"kick": {"og": "rainbow", "vip": "glow"}}
     effects: dict = field(default_factory=dict)
+    viewers_show: bool = True          # viewer count above the chat (app + overlay)
+    viewers_total: bool = True         # show the total of all platforms
+    viewers_platforms: list = field(default_factory=lambda: ["twitch", "kick", "youtube", "aparat", "onefa"])
 
     def to_dict(self):
         return dict(self.__dict__)
