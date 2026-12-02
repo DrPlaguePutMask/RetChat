@@ -398,6 +398,28 @@ body.tfx-aurora .msg:not(.trig):not([class*=" fx-"]){animation:taur 12s linear i
 @keyframes taur{0%,100%{filter:drop-shadow(0 0 3px #4dffb0) drop-shadow(0 0 9px #4dffb0)}
   33%{filter:drop-shadow(0 0 3px #4dd8ff) drop-shadow(0 0 9px #4dd8ff)}
   66%{filter:drop-shadow(0 0 3px #a77bff) drop-shadow(0 0 9px #a77bff)}}
+/* big theme effects ("burst"): lightning, code storm, flames, colour wave, neon rings */
+#fxl{position:fixed;inset:0;pointer-events:none;z-index:15;overflow:hidden}
+.fxflash{position:absolute;inset:0;opacity:0;animation:fxflash .95s ease-out forwards}
+@keyframes fxflash{0%{opacity:.42}10%{opacity:.06}18%{opacity:.34}34%{opacity:.04}46%{opacity:.2}100%{opacity:0}}
+.fxsvg{position:absolute;inset:0;width:100%;height:100%;animation:fxbolt .95s linear forwards}
+.fxsvg polyline{fill:none;stroke-linejoin:round;stroke-linecap:round}
+@keyframes fxbolt{0%,10%{opacity:1}12%,18%{opacity:.15}20%,32%{opacity:.9}34%,40%{opacity:.2}44%,50%{opacity:.6}100%{opacity:0}}
+.msg.burst{animation:mburst 1.6s ease-out!important}
+@keyframes mburst{0%{filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 28px var(--user)) brightness(1.45);transform:scale(1.04)}
+  100%{filter:drop-shadow(0 0 3px var(--bc)) drop-shadow(0 0 9px var(--bc));transform:none}}
+.fxring{position:absolute;border-radius:50%;border:4px solid var(--c);box-shadow:0 0 16px var(--c),inset 0 0 16px var(--c);
+  transform:translate(-50%,-50%);animation:fxring 1.1s ease-out forwards}
+@keyframes fxring{from{width:20px;height:20px;opacity:1}to{width:150vmax;height:150vmax;opacity:0}}
+.fxember{position:absolute;border-radius:50%;width:var(--s);height:calc(var(--s)*1.25);
+  background:radial-gradient(circle,#fff3a0,var(--user) 45%,var(--bc) 80%,transparent);animation:fxember var(--d) ease-out forwards}
+@keyframes fxember{to{transform:translate(var(--dx),var(--dy)) scale(.3);opacity:0}}
+.fxcode{position:absolute;top:0;font:bold 16px Consolas,monospace;line-height:17px;white-space:pre;color:var(--user);
+  text-shadow:0 0 6px var(--user);animation:fxcode var(--d) linear forwards;animation-delay:var(--dl)}
+@keyframes fxcode{from{transform:translateY(-110%)}to{transform:translateY(110vh)}}
+.fxwave{position:absolute;left:0;right:0;height:26vh;top:-30vh;opacity:.35;filter:blur(8px);
+  background:linear-gradient(90deg,#4dffb0,#4dd8ff,#a77bff,#ff7edb);animation:fxwave 1.8s ease-in-out forwards}
+@keyframes fxwave{to{transform:translateY(140vh)}}
 /* viewer count page (?viewers=only) */
 body.viewersonly{background:transparent!important} body.viewersonly #wrap{display:none!important}
 #viewers{display:none;position:fixed;top:14px;left:14px;gap:calc(var(--vs)*10px);align-items:center;flex-wrap:wrap;
@@ -425,7 +447,7 @@ body.viewersonly #viewers{display:flex}
 .mitem.on{opacity:1;transform:none} .mitem.off{opacity:0;transform:none;transition:opacity .45s ease}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
-</style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div><div id="viewers"></div>
+</style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div><div id="viewers"></div><div id="fxl"></div>
 <script>
 const Q=new URLSearchParams(location.search);
 const showChat=Q.get('chat')!=='0', showBars=Q.get('bars')!=='0';
@@ -606,7 +628,42 @@ function playMedia(m){mediaBusy=true;const box=document.getElementById('media');
     el.onload=()=>{show(el.naturalWidth,el.naturalHeight);
       const ms=secs>0?secs*1000:(m.kind==='gif'&&m.gif_ms>0?m.gif_ms:5000);setTimeout(close,Math.max(500,ms-450))};
     el.onerror=close;el.src=m.url+(m.url.includes('?')?'&':'?')+'t='+Date.now();box.append(el)}}
+// ── big theme effects ──
+const MCH='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎ0123456789';
+function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('fxl');
+  const row=[...chat.children].find(r=>r.dataset.mid===b.id);let x=innerWidth/2,y=innerHeight-60;
+  if(row){const m=row.querySelector('.msg');const r=(m||row).getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2;
+    if(m){m.classList.remove('burst');void m.offsetWidth;m.classList.add('burst');setTimeout(()=>m.classList.remove('burst'),1700)}}
+  const css=getComputedStyle(document.documentElement),user=css.getPropertyValue('--user').trim()||'#7cc4ff',bc=css.getPropertyValue('--bc').trim()||user;
+  const add=(el,ms)=>{L.append(el);setTimeout(()=>el.remove(),ms)};
+  const flash=(c,ms)=>{const f=document.createElement('div');f.className='fxflash';f.style.background=c;add(f,ms||1000)};
+  if(b.fx==='thunder'){flash(`color-mix(in srgb,${user} 50%,#fff)`);
+    const jag=(x0,y0,x1,y1,j)=>{const n=Math.max(6,Math.round(Math.abs(y1-y0)/26)),p=[[x0,y0]];
+      for(let i=1;i<n;i++){const t=i/n;p.push([x0+(x1-x0)*t+(Math.random()*2-1)*j,y0+(y1-y0)*t])}p.push([x1,y1]);return p};
+    const lines=[jag(x+(Math.random()-.5)*innerWidth*.6,0,x,y,30)];
+    for(let i=0;i<3;i++){const p0=lines[0][1+Math.floor(Math.random()*(lines[0].length-3))];
+      lines.push(jag(p0[0],p0[1],p0[0]+(Math.random()*2-1)*140,p0[1]+50+Math.random()*110,18))}
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','fxsvg');
+    for(const [w,o,c] of [[18,.12,user],[9,.3,user],[4.5,.8,`color-mix(in srgb,${user} 70%,#fff)`],[1.8,1,'#fff']])
+      for(const ln of lines){const pl=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+        pl.setAttribute('points',ln.map(q=>q.join(',')).join(' '));pl.setAttribute('stroke',c);pl.setAttribute('stroke-width',w);
+        pl.setAttribute('stroke-opacity',o);svg.append(pl)}
+    add(svg,1000)}
+  else if(b.fx==='matrix'){flash(user,500);
+    for(let i=0;i<Math.max(14,innerWidth/24);i++){const c=document.createElement('div');c.className='fxcode';
+      let t='';const n=8+Math.floor(Math.random()*10);for(let j=0;j<n;j++)t+=MCH[Math.floor(Math.random()*MCH.length)]+'\n';
+      c.textContent=t;c.style.left=(Math.random()*100)+'vw';c.style.setProperty('--d',(0.7+Math.random()*.6)+'s');
+      c.style.setProperty('--dl',(Math.random()*.45)+'s');add(c,1700)}}
+  else if(b.fx==='fire'){for(let i=0;i<70;i++){const e=document.createElement('div');e.className='fxember';
+      const s=6+Math.random()*14;e.style.setProperty('--s',s+'px');e.style.left=(x-s/2+(Math.random()-.5)*80)+'px';e.style.top=(y-s/2)+'px';
+      e.style.setProperty('--dx',((Math.random()*2-1)*140)+'px');e.style.setProperty('--dy',(-140-Math.random()*320)+'px');
+      e.style.setProperty('--d',(0.9+Math.random()*.7)+'s');add(e,1700)}
+    flash(`radial-gradient(circle at ${x}px ${y}px,color-mix(in srgb,${bc} 70%,transparent),transparent 40%)`,1000)}
+  else if(b.fx==='aurora'){const w=document.createElement('div');w.className='fxwave';add(w,1900)}
+  else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
+      r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}
 function connect(){const es=new EventSource('/events');
+  es.addEventListener('burst',e=>burst(JSON.parse(e.data)));
   es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));
   es.addEventListener('viewers',e=>renderViewers(JSON.parse(e.data)));
   es.addEventListener('rain',e=>rain(JSON.parse(e.data)));

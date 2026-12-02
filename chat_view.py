@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QUrl, QVariantAnimation
-from PyQt6.QtGui import (QAbstractTextDocumentLayout, QColor, QConicalGradient, QFont, QFontMetricsF,
+from PyQt6.QtGui import (QRadialGradient, QAbstractTextDocumentLayout, QColor, QConicalGradient, QFont, QFontMetricsF,
                          QDesktopServices, QLinearGradient, QMovie, QPainter, QPainterPath,
                          QPalette, QPen, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor,
                          QTextDocument, QTextImageFormat, QTextOption)
@@ -88,10 +88,13 @@ class ChatStyle:
     viewers_show: bool = True          # viewer count above the chat (app + overlay)
     viewers_total: bool = True         # show the total of all platforms
     viewers_sites: bool = True         # show one number per site (the total always counts every site)
+    viewers_overlay: bool = True       # viewer count in the chat overlay (viewers_show = in the app)
     viewers_platforms: list = field(default_factory=lambda: ["twitch", "kick", "youtube", "aparat", "onefa"])
 
     theme_fx: str = "none"             # effect theme: none / neon / matrix / thunder / fire / aurora
     theme_font: str = ""               # font an effect theme uses instead of font_family (Matrix: Consolas)
+    theme_bursts: str = "both"         # who gets big theme effects: both / special (VIP, mod, sub) / random
+    theme_bursts_on: bool = True       # big theme effects on messages (effect themes only)
 
     def family(self) -> str:
         return self.theme_font or self.font_family
@@ -172,7 +175,7 @@ def rain_symbol(msg: dict) -> Optional[dict]:
 
 class _Item:
     __slots__ = ("msg", "doc", "head", "urls", "rtl", "system", "x", "y", "w", "h", "tw", "th",
-                 "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw")
+                 "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst")
 
     def __init__(self, msg: dict):
         self.msg = msg
@@ -181,6 +184,7 @@ class _Item:
         self.urls: Dict[str, str] = {}                # resource name → image url
         self.rtl = False
         self.system = bool(msg.get("system"))
+        self.burst = 0.0                              # time of a big theme effect on this message
         self.x = self.y = self.w = self.h = 0.0       # message box (bubbles) / line (compact)
         self.tw = self.th = 0.0                       # name tab size
         self.ax: Optional[float] = None               # avatar x (None = no avatar)
@@ -479,6 +483,165 @@ class RainLayer(QWidget):
         p.end()
 
 
+class BurstLayer(QWidget):
+    """Big one-off effects of the effect themes, drawn on top of the chat (click-through)."""
+
+    DUR = {"thunder": 0.95, "matrix": 1.5, "fire": 1.6, "aurora": 1.8, "neon": 1.1}
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.bursts: List[dict] = []
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+
+    def start(self, fx: str, x: float, y: float, style):
+        w, h = max(1, self.width()), max(1, self.height())
+        b = {"fx": fx, "t0": time.time(), "x": x, "y": y, "dur": self.DUR.get(fx, 1.2),
+             "c1": QColor(style.color_user), "c2": QColor(style.border_color)}
+        if fx == "thunder":
+            def bolt(x0, y0, x1, y1, jag):
+                pts, n = [QPointF(x0, y0)], max(6, int(abs(y1 - y0) / 26))
+                for i in range(1, n):
+                    t = i / n
+                    pts.append(QPointF(x0 + (x1 - x0) * t + random.uniform(-jag, jag), y0 + (y1 - y0) * t))
+                pts.append(QPointF(x1, y1))
+                return pts
+            main = bolt(x + random.uniform(-w * 0.3, w * 0.3), 0, x, y, 30)
+            branches = []
+            for _ in range(random.randint(2, 4)):
+                p0 = main[random.randint(1, max(1, len(main) - 3))]
+                branches.append(bolt(p0.x(), p0.y(), p0.x() + random.uniform(-140, 140),
+                                     p0.y() + random.uniform(50, 160), 18))
+            b["lines"] = [main] + branches
+        elif fx == "matrix":
+            b["cols"] = [(random.uniform(0, w), random.uniform(500, 1100), random.uniform(0, 0.45),
+                          random.randint(8, 18), random.randint(0, 999)) for _ in range(max(14, int(w / 22)))]
+        elif fx == "fire":
+            b["parts"] = [(random.uniform(-40, 40), random.uniform(-20, 10), random.uniform(-120, 120),
+                           random.uniform(-420, -140), random.uniform(5, 16), random.uniform(0.6, 1.0))
+                          for _ in range(90)]
+        self.bursts.append(b)
+        self.raise_()
+        if not self._timer.isActive():
+            self._timer.start(16)
+
+    def _tick(self):
+        now = time.time()
+        self.bursts = [b for b in self.bursts if now - b["t0"] < b["dur"]]
+        if not self.bursts:
+            self._timer.stop()
+        self.update()
+
+    @staticmethod
+    def _strokes(p: QPainter, lines, c: QColor, f: float):
+        for wdt, a, white in ((18, 0.10, 0.0), (9, 0.28, 0.0), (4.5, 0.75, 0.3), (1.8, 1.0, 0.9)):
+            cc = _mixc(c, QColor("#ffffff"), white)
+            cc.setAlphaF(max(0.0, min(1.0, a * f)))
+            p.setPen(QPen(cc, wdt, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            for ln in lines:
+                p.drawPolyline(ln)
+
+    def paintEvent(self, _):
+        if not self.bursts:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        now = time.time()
+        w, h = self.width(), self.height()
+        for b in self.bursts:
+            t = now - b["t0"]
+            k = t / b["dur"]
+            c1, c2, fx = b["c1"], b["c2"], b["fx"]
+            if fx == "thunder":
+                f = 1.0 if t < 0.10 else 0.2 if t < 0.18 else 0.85 if t < 0.32 else 0.25 if t < 0.40 else 0.6 if t < 0.5 else 0.0
+                f = max(f, 0.0) * (1 - k * 0.5)
+                fl = _mixc(c1, QColor("#ffffff"), 0.5)
+                fl.setAlphaF(0.32 * f)
+                p.fillRect(self.rect(), fl)
+                self._strokes(p, b["lines"], c1, f)
+                g = QRadialGradient(QPointF(b["x"], b["y"]), 110)
+                gc = QColor(c1)
+                gc.setAlphaF(0.55 * max(f, 1 - k))
+                g.setColorAt(0, gc)
+                gc2 = QColor(c1)
+                gc2.setAlphaF(0.0)
+                g.setColorAt(1, gc2)
+                p.fillRect(QRectF(b["x"] - 110, b["y"] - 110, 220, 220), g)
+            elif fx == "matrix":
+                fl = QColor(c1)
+                fl.setAlphaF(max(0.0, 0.22 * (1 - t / 0.3)))
+                p.fillRect(self.rect(), fl)
+                fnt = QFont("Consolas")
+                fnt.setPixelSize(16)
+                fnt.setBold(True)
+                p.setFont(fnt)
+                fade = 1.0 if k < 0.6 else max(0.0, 1 - (k - 0.6) / 0.4)
+                for x, speed, delay, ln, seed in b["cols"]:
+                    head = (t - delay) * speed
+                    if head < 0:
+                        continue
+                    for j in range(ln):
+                        y = head - j * 17
+                        if y < -17 or y > h + 17:
+                            continue
+                        ch = MATRIX_CHARS[(seed + j * 7 + int(t * 20)) % len(MATRIX_CHARS)]
+                        c = QColor("#eaffea") if j == 0 else QColor(c1)
+                        c.setAlphaF(fade * (1.0 if j == 0 else 0.85 * (1 - j / ln)))
+                        p.setPen(c)
+                        p.drawText(QPointF(x, y), ch)
+            elif fx == "fire":
+                g = QRadialGradient(QPointF(b["x"], b["y"]), 160)
+                gc = QColor(c2)
+                gc.setAlphaF(0.5 * (1 - k))
+                g.setColorAt(0, gc)
+                gc2 = QColor(c2)
+                gc2.setAlphaF(0.0)
+                g.setColorAt(1, gc2)
+                p.fillRect(QRectF(b["x"] - 160, b["y"] - 160, 320, 320), g)
+                p.setPen(Qt.PenStyle.NoPen)
+                for dx, dy, vx, vy, size, life in b["parts"]:
+                    lk = min(1.0, k / life)
+                    if lk >= 1.0:
+                        continue
+                    px = b["x"] + dx + vx * t
+                    py = b["y"] + dy + vy * t + 120 * t * t
+                    c = _mixc(QColor("#fff3a0"), c1, min(1.0, lk * 1.6))
+                    if lk > 0.55:
+                        c = _mixc(c, c2, (lk - 0.55) / 0.45)
+                    c.setAlphaF(0.9 * (1 - lk))
+                    p.setBrush(c)
+                    r_ = size * (1 - 0.6 * lk)
+                    p.drawEllipse(QPointF(px, py), r_, r_ * 1.25)
+            elif fx == "aurora":
+                yc = -120 + (h + 240) * k
+                for i in range(-9, 10):
+                    a = math.exp(-(i / 5.0) ** 2) * 0.32 * math.sin(math.pi * min(1.0, k * 1.05))
+                    g = QLinearGradient(0, 0, w, 0)
+                    for st_, hue in ((0, 0.33), (0.35, 0.5), (0.7, 0.72), (1, 0.85)):
+                        cc = QColor.fromHsvF((hue + t * 0.1) % 1.0, 0.7, 1.0)
+                        cc.setAlphaF(max(0.0, a))
+                        g.setColorAt(st_, cc)
+                    p.fillRect(QRectF(0, yc + i * 9, w, 9), g)
+            else:                                          # neon: expanding glowing rings + flash
+                fl = QColor(c2)
+                fl.setAlphaF(max(0.0, 0.16 * (1 - t / 0.3)))
+                p.fillRect(self.rect(), fl)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                for delay, col in ((0.0, c2), (0.18, c1)):
+                    kk = (t - delay) / (b["dur"] - delay)
+                    if kk <= 0 or kk >= 1:
+                        continue
+                    r_ = 20 + max(w, h) * 0.7 * (1 - (1 - kk) ** 2)
+                    for wdt, a in ((16, 0.12), (8, 0.3), (3, 0.95)):
+                        cc = QColor(col)
+                        cc.setAlphaF(a * (1 - kk))
+                        p.setPen(QPen(cc, wdt))
+                        p.drawEllipse(QPointF(b["x"], b["y"]), r_, r_)
+        p.end()
+
+
 class ScreenRain(QWidget):
     """Emoji rain over a whole monitor: a transparent, click-through, always-on-top
     window that is only shown while drops are falling.  Shows over games in
@@ -544,6 +707,7 @@ class ChatView(QWidget):
         sb.rangeChanged.connect(self._on_range)
 
         self.rain_layer = RainLayer(self, images)
+        self.burst_layer = BurstLayer(self)
         images.ready.connect(self._on_image_ready)
 
         self._anim = QTimer(self)                   # GIF frames + glow pulse + fade check
@@ -646,6 +810,7 @@ class ChatView(QWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.rain_layer.setGeometry(self.rect())
+        self.burst_layer.setGeometry(self.rect())
         self._relayout_soon()                       # keep messages anchored to the bottom
 
     def paintEvent(self, e):
@@ -678,7 +843,38 @@ class ChatView(QWidget):
         if self.isVisible():
             self.update()
 
+    BURST_GLOW = 1.6
+
     def _theme_glow(self, it: "_Item", now: float):
+        """Theme glow, flaring up for a moment after a big theme effect hit this message."""
+        c, s_ = self._theme_glow_base(it, now)
+        age = now - (it.burst or 0.0)
+        if it.burst and age < self.BURST_GLOW:
+            k = 1 - age / self.BURST_GLOW
+            return _mixc(c, QColor("#ffffff"), 0.55 * k), s_ + 1.4 * k
+        return c, s_
+
+    def burst(self, msg: dict) -> bool:
+        """Play the effect theme's big effect on *msg* (lightning strike, code storm, flames…)."""
+        fx = self.style_.theme_fx
+        if fx == "none" or not self.isVisible():
+            return False
+        it = next((i for i in reversed(self._items) if i.msg is msg), None)
+        vp = self.scroll.geometry()
+        sb = self.scroll.verticalScrollBar().value()
+        if it is not None:
+            it.burst = time.time()
+            x = vp.x() + it.x + it.w / 2
+            y = vp.y() + it.y + it.h / 2 - sb
+        else:
+            x, y = self.width() / 2, self.height() - 40
+        y = max(30.0, min(float(self.height() - 20), y))
+        self.burst_layer.setGeometry(self.rect())
+        self.burst_layer.start(fx, x, y, self.style_)
+        self.canvas.update()
+        return True
+
+    def _theme_glow_base(self, it: "_Item", now: float):
         """Glow colour + strength of a message for the current effect theme."""
         st = self.style_
         fx = st.theme_fx
@@ -1403,7 +1599,7 @@ class ChatView(QWidget):
             if it.y + it.h < vr.top() or it.y > vr.bottom():
                 continue
             dirty = (bool(it.glow and now - it.born < 2.5 and self.style_.highlight_triggers) or it.fx in FX_ANIMATED
-                     or self.style_.theme_fx in THEME_FX_ANIMATED)
+                     or self.style_.theme_fx in THEME_FX_ANIMATED or (it.burst and now - it.burst < 1.7))
             for name, url in it.urls.items():
                 img = self.images._imgs.get(url)
                 if isinstance(img, QMovie):

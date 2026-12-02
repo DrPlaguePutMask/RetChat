@@ -42,7 +42,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "3.8.1"
+VERSION = "3.9"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -793,6 +793,24 @@ class MainWindow(QMainWindow):
         r.addLayout(grid)
         r.addStretch()
         v.addLayout(r)
+        btip = ("Effect themes only: some messages get a big theme effect – Thunder strikes lightning, "
+                "Matrix a code storm, Fire a flame burst, Aurora a colour wave, neon themes a pulse.")
+        self.burst_cb = QCheckBox("Big effects on messages")
+        self.burst_cb.setToolTip(btip)
+        self.burst_cb.toggled.connect(lambda on: (self._set("theme_bursts_on", on), self.burst_box.setEnabled(on)))
+        v.addWidget(self.burst_cb)
+        rb = QHBoxLayout()
+        rb.addSpacing(22)
+        rb.addWidget(label("For:"))
+        self.burst_box = QComboBox()
+        for k_, t_ in (("both", "VIP / mod / sub + random"), ("special", "VIP / mod / sub"),
+                       ("random", "Random messages")):
+            self.burst_box.addItem(t_, k_)
+        self.burst_box.setToolTip(btip)
+        self.burst_box.currentIndexChanged.connect(
+            lambda i: self._set("theme_bursts", self.burst_box.itemData(i) or "both"))
+        rb.addWidget(self.burst_box, 1)
+        v.addLayout(rb)
 
         self.color_btns = {}
         for key, text in (("color_text", "Message colour"), ("color_user", "Name colour"),
@@ -841,7 +859,8 @@ class MainWindow(QMainWindow):
         self.fade_spin.setToolTip("Each message fades out this many seconds after it appears (0 = never)")
         self.fade_spin.valueChanged.connect(lambda x: self._set("fade_after", float(x)))
         row("Fade out after", self.fade_spin, stretch=False)
-        self.fade_only_cb = QCheckBox("Only fade in the overlay and OBS (keep all messages in the app)")
+        self.fade_only_cb = QCheckBox("Fade only in the overlay and OBS")
+        self.fade_only_cb.setToolTip("Keep all messages in the app window")
         self.fade_only_cb.toggled.connect(lambda on: self._set("fade_overlay_only", on))
         v.addWidget(self.fade_only_cb)
 
@@ -893,6 +912,10 @@ class MainWindow(QMainWindow):
         self.rain_screen_cb.toggled.connect(lambda on: (self._set("rain_screen", on),
                                                         self.rain_mon_box.setEnabled(on)))
         rs.addWidget(self.rain_screen_cb)
+        rs.addStretch()
+        v.addLayout(rs)
+        rs = QHBoxLayout()                           # monitor + test on their own line so the row fits
+        rs.addSpacing(22)
         self.rain_mon_box = QComboBox()
         self.rain_mon_box.setProperty("noTranslate", True)
         for i_, scr in enumerate(QApplication.screens()):
@@ -904,7 +927,8 @@ class MainWindow(QMainWindow):
         rs.addWidget(button("Test", self._test_rain, tip="Drop a test rain now"))
         rs.addStretch()
         v.addLayout(rs)
-        self.rain_obs_cb = QCheckBox("Rain on the OBS chat page too (the OBS \"Rain + media\" page always rains)")
+        self.rain_obs_cb = QCheckBox("Rain on the OBS chat page too")
+        self.rain_obs_cb.setToolTip("The OBS \"Rain + media\" page always rains")
         self.rain_obs_cb.toggled.connect(lambda on: (self._set("rain_obs_chat", on), self._obs_config()))
         v.addWidget(self.rain_obs_cb)
         v.addSpacing(8)
@@ -915,9 +939,16 @@ class MainWindow(QMainWindow):
                    "\"Viewers\" link in the OBS section below.", muted=True)
         vh.setWordWrap(True)
         v.addWidget(vh)
-        self.viewers_cb = QCheckBox("Show the viewer count above the chat (app and overlay)")
+        v.addWidget(label("Where to show it:"))
+        self.viewers_cb = QCheckBox("Above the chat in the app")
         self.viewers_cb.toggled.connect(lambda on: self._set("viewers_show", on))
         v.addWidget(self.viewers_cb)
+        self.viewers_ov_cb = QCheckBox("In the chat overlay")
+        self.viewers_ov_cb.toggled.connect(lambda on: self._set("viewers_overlay", on))
+        v.addWidget(self.viewers_ov_cb)
+        vwh = label("…and/or in separate viewer counters (button below). Pick any of them.", muted=True)
+        vwh.setWordWrap(True)
+        v.addWidget(vwh)
         self.viewers_total_cb = QCheckBox("Show the total of all sites")
         self.viewers_total_cb.toggled.connect(lambda on: self._set("viewers_total", on))
         v.addWidget(self.viewers_total_cb)
@@ -925,29 +956,34 @@ class MainWindow(QMainWindow):
         self.viewers_sites_cb.toggled.connect(lambda on: (self._set("viewers_sites", on),
                                                           [c.setEnabled(on) for c in self.viewers_pf.values()]))
         v.addWidget(self.viewers_sites_cb)
-        vr = QHBoxLayout()
-        vr.addSpacing(22)
-        vr.addWidget(label("Sites to show:"))
+        from PyQt6.QtWidgets import QGridLayout as _QG
+        vr = _QG()                                   # 3 per row so every site fits in the sidebar
+        vr.setContentsMargins(22, 0, 0, 0)
+        vr.setHorizontalSpacing(10)
+        vr.addWidget(label("Sites to show:"), 0, 0, 1, 3)
         self.viewers_pf = {}
-        for pf in PLATFORMS:
+        for n_, pf in enumerate(PLATFORMS):
             cb = QCheckBox(PLATFORM_NAMES.get(pf, pf.title()))
             cb.setProperty("noTranslate", True)
             cb.setIcon(QIcon(platform_icon(pf, 16)))
             cb.toggled.connect(lambda _on: self._set("viewers_platforms",
                                                      [k for k, c in self.viewers_pf.items() if c.isChecked()]))
             self.viewers_pf[pf] = cb
-            vr.addWidget(cb)
-        vr.addStretch()
+            vr.addWidget(cb, 1 + n_ // 3, n_ % 3)
+        vr.setColumnStretch(3, 1)
         v.addLayout(vr)
         vw = QHBoxLayout()
         vw.addWidget(button("+  New viewer counter", lambda: self.new_viewer_window(),
                             tip="A floating viewer counter on top of every window. Drag it to move, "
                                 "right-click it for its own options (total, sites, size, lock). Open as many as you like."))
-        vw.addWidget(button("Unlock counters", self.unlock_viewer_windows, "ghost",
-                            "Make locked (click-through) viewer counters movable again"))
-        vw.addWidget(button("Close counters", self.close_viewer_windows, "ghost", "Close all viewer counters"))
         vw.addStretch()
         v.addLayout(vw)
+        vw2 = QHBoxLayout()
+        vw2.addWidget(button("Unlock counters", self.unlock_viewer_windows, "ghost",
+                             "Make locked (click-through) viewer counters movable again"))
+        vw2.addWidget(button("Close counters", self.close_viewer_windows, "ghost", "Close all viewer counters"))
+        vw2.addStretch()
+        v.addLayout(vw2)
         v.addSpacing(8)
 
         v.addWidget(label("Special effects", "h2"))
@@ -1073,6 +1109,12 @@ class MainWindow(QMainWindow):
         v.addWidget(self.obs_status)
         self._refresh_obs_links()
         v.addStretch()
+        # keep every row inside the sidebar: drop-downs may shrink and show "…" instead of widening the page
+        for cb_ in w.findChildren(QComboBox):
+            if cb_.sizeAdjustPolicy() != QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon:
+                cb_.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+                cb_.setMinimumContentsLength(6)
+        self.rain_mon_box.setMinimumContentsLength(12)          # "1: 3440×1440" stays readable
         return self._scroll(w)
 
     # ── appearance ────────────────────────────────────────────────────────────
@@ -1081,7 +1123,8 @@ class MainWindow(QMainWindow):
         extra = (self.layout_box, self.bub_sl, self.ns_sl, self.rad_sl, self.bw_sl, self.anim_box, self.fade_spin,
                  self.rain_cb, self.rain_trig_cb,
                  self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb,
-                 self.viewers_cb, self.viewers_total_cb, self.viewers_sites_cb, *self.viewers_pf.values())
+                 self.viewers_cb, self.viewers_ov_cb, self.viewers_total_cb, self.viewers_sites_cb,
+                 *self.viewers_pf.values(), self.burst_box, self.burst_cb)
         for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
                   self.barh_sl, self.barf_sl, *extra, *self.checks.values()):
             w.blockSignals(True)
@@ -1101,6 +1144,10 @@ class MainWindow(QMainWindow):
         self.rain_mon_box.setCurrentIndex(max(0, self.rain_mon_box.findData(st.rain_screen_monitor)))
         self.rain_obs_cb.setChecked(st.rain_obs_chat)
         self.viewers_cb.setChecked(st.viewers_show)
+        self.viewers_ov_cb.setChecked(st.viewers_overlay)
+        self.burst_box.setCurrentIndex(max(0, self.burst_box.findData(st.theme_bursts)))
+        self.burst_cb.setChecked(st.theme_bursts_on)
+        self.burst_box.setEnabled(st.theme_bursts_on)
         self.viewers_total_cb.setChecked(st.viewers_total)
         self.viewers_sites_cb.setChecked(st.viewers_sites)
         for pf, cb in self.viewers_pf.items():
@@ -1468,6 +1515,7 @@ class MainWindow(QMainWindow):
         if msg.get("_trigger"):
             self._dirty_bindings = True
         self._maybe_rain(msg)
+        self._maybe_burst(msg)
         for b in fired:
             self.progress.celebrate(b)
             if self.overlay:
@@ -1504,7 +1552,7 @@ class MainWindow(QMainWindow):
         else:
             self.viewer_bar.set_data({}, False, (), lab)
         if self.overlay:
-            if st.viewers_show:
+            if st.viewers_overlay:
                 self.overlay.viewer_bar.set_data(per, st.viewers_total, sites, lab)
             else:
                 self.overlay.viewer_bar.set_data({}, False, (), lab)
@@ -1585,6 +1633,34 @@ class MainWindow(QMainWindow):
             self.overlay.view.remove_messages(gone)
         if self.obs_cb.isChecked():
             self.obs.publish("delete", {"ids": [f"{src}|{m.get('id', '')}" for m in hit]})
+
+    BURST_GAP = 4.0          # at least this many seconds between big theme effects
+    BURST_CHANCE = 1 / 12    # "random": about one message in twelve
+
+    def _maybe_burst(self, msg: dict):
+        """Effect themes: a big theme effect (lightning strike, code storm, flames…) for some messages."""
+        st = self.style_
+        if (st.theme_fx == "none" or not st.theme_bursts_on or st.theme_bursts == "off"
+                or msg.get("history") or msg.get("bot")):
+            return
+        if not self.view.visible(msg):
+            return
+        now = time.time()
+        if now - getattr(self, "_last_burst", 0.0) < self.BURST_GAP:
+            return
+        roles = set(msg.get("role") or [])
+        special = bool(roles & {"vip", "moderator", "subscription"}) or any(
+            "og" in str(b_.get("icon") or "").lower().split("_") for b_ in msg.get("badges") or [])
+        mode = st.theme_bursts
+        if not ((mode in ("both", "special") and special) or
+                (mode in ("both", "random") and random.random() < self.BURST_CHANCE)):
+            return
+        self._last_burst = now
+        self.view.burst(msg)
+        if self.overlay:
+            self.overlay.view.burst(msg)
+        if self.obs_cb.isChecked():
+            self.obs.publish("burst", {"fx": st.theme_fx, "id": f"{msg.get('source', '')}|{msg.get('id', '')}"})
 
     def _maybe_rain(self, msg: dict):
         st = self.style_

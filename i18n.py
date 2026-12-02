@@ -407,6 +407,25 @@ FA = {
     "Toxic": "سمی",
     "Lock the overlay and the viewer counters (click-through, they stay on top)": "قفل اورلی و شمارنده‌های بیننده (کلیک‌گذر، همیشه رو)",
     "Same as the app (Appearance ▸ Viewer count)": "مثل تنظیمات برنامه (ظاهر ← تعداد بیننده)",
+    # ── 3.9: big effects, viewer places ──
+    "Where to show it:": "کجا نمایش داده شود:",
+    "Above the chat in the app": "بالای چت در برنامه",
+    "In the chat overlay": "در اورلی چت",
+    "…and/or in separate viewer counters (button below). Pick any of them.": "…و/یا در شمارنده‌های جداگانه (دکمه‌ی پایین). هر کدام را که بخواهید انتخاب کنید.",
+    "Big effects": "افکت‌های بزرگ",
+    "Effect themes only: some messages get a big theme effect – Thunder strikes lightning, Matrix a code storm, Fire a flame burst, Aurora a colour wave, neon themes a pulse.": "فقط برای تم‌های افکت‌دار: بعضی پیام‌ها یک افکت بزرگ می‌گیرند – رعد و برق صاعقه می‌زند، ماتریکس طوفان کد، آتش انفجار شعله، شفق قطبی موج رنگی و تم‌های نئونی یک تپش.",
+    "VIP / mod / sub messages + random ones": "پیام VIP / مدیر / مشترک + پیام‌های تصادفی",
+    "VIP / mod / sub messages": "پیام VIP / مدیر / مشترک",
+    "Random messages": "پیام‌های تصادفی",
+    "Off": "خاموش",
+    "Rain on the OBS chat page too": "باران در صفحه‌ی چت OBS هم ببارد",
+    "The OBS \"Rain + media\" page always rains": "صفحه‌ی «باران + رسانه» در OBS همیشه می‌بارد",
+    "Fade only in the overlay and OBS": "فقط در اورلی و OBS محو شود",
+    "Keep all messages in the app window": "همه‌ی پیام‌ها در پنجره‌ی برنامه بمانند",
+    "VIP / mod / sub + random": "VIP / مدیر / مشترک + تصادفی",
+    "VIP / mod / sub": "VIP / مدیر / مشترک",
+    "Big effects on messages": "افکت بزرگ روی پیام‌ها",
+    "For:": "برای:",
 }
 
 
