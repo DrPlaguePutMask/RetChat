@@ -35,19 +35,19 @@ from bindings import DEFAULT_BOTS, Binding, BindingManager, bot_names, is_bot
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
-from viewers_view import ViewerBar
+from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
 from obs_server import ObsServer
 from progress import GlowBar, ProgressStrip
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "3.7"
+VERSION = "3.8"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
-def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88):
+def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
     return {"color_text": text, "color_user": user, "bubble_bg": bubble, "name_bg": name_bg,
-            "border_color": border, "bg": bg, "bubble_alpha": alpha}
+            "border_color": border, "bg": bg, "bubble_alpha": alpha, "theme_fx": fx, "theme_font": font}
 
 
 FX_LABELS = (("none", "None"), ("glow", "Glow"), ("pulse", "Pulse"), ("rainbow", "Rainbow glow"),
@@ -63,7 +63,33 @@ THEMES = [
     ("Gold", _theme("#fefce8", "#facc15", "#1f1a0a", "#3d3210", "#a16207", "#0f0c04")),
     ("Light", _theme("#1f2430", "#2563eb", "#f4f6fb", "#dfe6f5", "#c3cbe0", "#e9edf5", 0.95)),
     ("Glass", _theme("#ffffff", "#a5f3fc", "#000000", "#000000", "#8090a0", "#000000", 0.35)),
+    ("Pink", _theme("#fdf2f8", "#f472b6", "#2a0f1f", "#4a1838", "#db2777", "#14060f")),
+    ("Bubblegum", _theme("#3b1030", "#db2777", "#ffe4f1", "#fbcfe8", "#f472b6", "#fff0f7", 0.95)),
+    ("Lavender", _theme("#f5f3ff", "#a78bfa", "#1c1630", "#2e2550", "#7c6bd6", "#0e0b18")),
+    ("Crimson", _theme("#fef2f2", "#f87171", "#2a0c0c", "#4a1414", "#b91c1c", "#140505")),
+    ("Teal", _theme("#f0fdfa", "#2dd4bf", "#0b2422", "#123d39", "#0f766e", "#051211")),
+    ("Aqua", _theme("#ecfeff", "#22d3ee", "#0a1f2a", "#0e3a4a", "#0891b2", "#050f14")),
+    ("Lime", _theme("#f7fee7", "#a3e635", "#172109", "#273a10", "#4d7c0f", "#0b1104")),
+    ("Mono", _theme("#f4f4f5", "#d4d4d8", "#1c1c1f", "#2e2e33", "#52525b", "#0e0e10")),
+    ("Coral", _theme("#fff5f2", "#ff8a65", "#2b130d", "#4a2016", "#e8590c", "#150906")),
 ]
+
+# themes with a live effect (glow, falling code, lightning…), shown in their own row.
+# They also give the chat area a background (85 %) so the falling code / lightning / embers show;
+# lower "Chat area opacity" to keep only the glow on the messages.
+FX_THEMES = [
+    ("Matrix", _theme("#b6ffb0", "#00ff41", "#010a03", "#031a0a", "#00c832", "#000000", 0.92, "matrix", "Consolas")),
+    ("Thunder", _theme("#e8f6ff", "#5ad1ff", "#03070f", "#0a1830", "#2aa7ff", "#000207", 0.92, "thunder")),
+    ("Fire", _theme("#fff6e5", "#ffc233", "#140703", "#331004", "#ff6a00", "#060100", 0.92, "fire")),
+    ("Lava", _theme("#ffece6", "#ff6b4a", "#160403", "#360b06", "#e0220b", "#070101", 0.92, "fire")),
+    ("Cyberpunk", _theme("#f2f0ff", "#fcee0a", "#12081d", "#2a0d3d", "#ff2a6d", "#07020c", 0.92, "neon")),
+    ("Aurora", _theme("#eafff8", "#7cffcb", "#060f18", "#0d2030", "#3ad6b0", "#03070b", 0.92, "aurora")),
+    ("Synthwave", _theme("#ffe9fb", "#36f9f6", "#190a2c", "#2d1150", "#ff7edb", "#0d0518", 0.92, "neon")),
+    ("Toxic", _theme("#efffe0", "#b6ff00", "#061003", "#102208", "#7fff00", "#020500", 0.92, "neon")),
+]
+for _n, _t in FX_THEMES:
+    if _t["theme_fx"] in ("matrix", "thunder", "fire"):
+        _t["bg_alpha"] = 0.85
 
 FA_EN_RESTART = {"fa": "برای تغییر زبان به فارسی، RetChat دوباره اجرا شود؟",
                  "en": "Restart RetChat to switch the language to English?"}
@@ -427,6 +453,11 @@ class MainWindow(QMainWindow):
         self.screen_rain: Optional[ScreenRain] = None    # full-screen emoji rain window
         self.media_win: Optional[MediaWindow] = None     # trigger pictures / GIFs / videos on screen
         self.viewer_counts: Dict[str, tuple] = {}        # channel key → (platform, viewers)
+        self.viewer_windows: List[ViewerWindow] = []     # floating viewer counters
+        self._top_timer = QTimer(self)                   # keep overlay + counters above games
+        self._top_timer.timeout.connect(self._keep_on_top)
+        self._top_timer.start(2000)
+        self._quitting = False
         self._rate: deque = deque(maxlen=600)
 
         self._build()
@@ -508,7 +539,8 @@ class MainWindow(QMainWindow):
         bar.addStretch()
         self.overlay_btn = button("⧉  Overlay", self.toggle_overlay, tip="Open a transparent always-on-top chat overlay")
         bar.addWidget(self.overlay_btn)
-        self.lock_btn = button("🔓", self.toggle_lock, "iconBtn", "Lock overlay (click-through)")
+        self.lock_btn = button("🔓", self.toggle_lock, "iconBtn",
+                               "Lock the overlay and the viewer counters (click-through, they stay on top)")
         self.lock_btn.setEnabled(False)
         bar.addWidget(self.lock_btn)
         bar.addWidget(button("💾", self.save_json, "iconBtn", "Save chat as JSON"))
@@ -741,7 +773,23 @@ class MainWindow(QMainWindow):
                 "QPushButton:hover{border-color:white;}"
                 % (th["border_color"], th["bubble_bg"], th["bubble_bg"], th["color_user"], th["color_user"]))
             b.clicked.connect(lambda _, t=th: self.apply_theme(t))
-            grid.addWidget(b, n_ // 5, n_ % 5)           # 5 per row so all fit in the sidebar
+            grid.addWidget(b, n_ // 6, n_ % 6)           # 6 per row so all fit in the sidebar
+        rows_ = (len(THEMES) + 5) // 6
+        fxl = label("Effect themes", muted=True)
+        grid.addWidget(fxl, rows_, 0, 1, 6)
+        icons_ = {"matrix": "01", "thunder": "⚡", "fire": "🔥", "neon": "✦", "aurora": "≈"}
+        for n_, (name_, th) in enumerate(FX_THEMES):
+            b = QPushButton(icons_.get(th["theme_fx"], ""))
+            b.setFixedSize(28, 28)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(name_)
+            b.setProperty("noTranslate", True)
+            b.setStyleSheet(
+                "QPushButton{border:2px solid %s;border-radius:14px;background:%s;color:%s;font-size:11px;"
+                "font-weight:700;padding:0;}QPushButton:hover{border-color:white;}"
+                % (th["color_user"], th["bg"], th["color_user"]))
+            b.clicked.connect(lambda _, t=th: self.apply_theme(t))
+            grid.addWidget(b, rows_ + 1 + n_ // 6, n_ % 6)
         r.addLayout(grid)
         r.addStretch()
         v.addLayout(r)
@@ -862,8 +910,9 @@ class MainWindow(QMainWindow):
         v.addSpacing(8)
 
         v.addWidget(label("Viewer count", "h2"))
-        vh = label("Live viewers of your connected channels: a total and one number per site. "
-                   "For OBS use the \"Viewers\" link in the OBS section below.", muted=True)
+        vh = label("Live viewers of your connected channels. The total always counts every site; the site "
+                   "ticks only choose which numbers are shown. Colours follow the theme. For OBS use the "
+                   "\"Viewers\" link in the OBS section below.", muted=True)
         vh.setWordWrap(True)
         v.addWidget(vh)
         self.viewers_cb = QCheckBox("Show the viewer count above the chat (app and overlay)")
@@ -872,8 +921,13 @@ class MainWindow(QMainWindow):
         self.viewers_total_cb = QCheckBox("Show the total of all sites")
         self.viewers_total_cb.toggled.connect(lambda on: self._set("viewers_total", on))
         v.addWidget(self.viewers_total_cb)
+        self.viewers_sites_cb = QCheckBox("Show each site's number")
+        self.viewers_sites_cb.toggled.connect(lambda on: (self._set("viewers_sites", on),
+                                                          [c.setEnabled(on) for c in self.viewers_pf.values()]))
+        v.addWidget(self.viewers_sites_cb)
         vr = QHBoxLayout()
-        vr.addWidget(label("Sites:"))
+        vr.addSpacing(22)
+        vr.addWidget(label("Sites to show:"))
         self.viewers_pf = {}
         for pf in PLATFORMS:
             cb = QCheckBox(PLATFORM_NAMES.get(pf, pf.title()))
@@ -885,6 +939,15 @@ class MainWindow(QMainWindow):
             vr.addWidget(cb)
         vr.addStretch()
         v.addLayout(vr)
+        vw = QHBoxLayout()
+        vw.addWidget(button("+  New viewer counter", lambda: self.new_viewer_window(),
+                            tip="A floating viewer counter on top of every window. Drag it to move, "
+                                "right-click it for its own options (total, sites, size, lock). Open as many as you like."))
+        vw.addWidget(button("Unlock counters", self.unlock_viewer_windows, "ghost",
+                            "Make locked (click-through) viewer counters movable again"))
+        vw.addWidget(button("Close counters", self.close_viewer_windows, "ghost", "Close all viewer counters"))
+        vw.addStretch()
+        v.addLayout(vw)
         v.addSpacing(8)
 
         v.addWidget(label("Special effects", "h2"))
@@ -1018,7 +1081,7 @@ class MainWindow(QMainWindow):
         extra = (self.layout_box, self.bub_sl, self.ns_sl, self.rad_sl, self.bw_sl, self.anim_box, self.fade_spin,
                  self.rain_cb, self.rain_trig_cb,
                  self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb,
-                 self.viewers_cb, self.viewers_total_cb, *self.viewers_pf.values())
+                 self.viewers_cb, self.viewers_total_cb, self.viewers_sites_cb, *self.viewers_pf.values())
         for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
                   self.barh_sl, self.barf_sl, *extra, *self.checks.values()):
             w.blockSignals(True)
@@ -1039,8 +1102,10 @@ class MainWindow(QMainWindow):
         self.rain_obs_cb.setChecked(st.rain_obs_chat)
         self.viewers_cb.setChecked(st.viewers_show)
         self.viewers_total_cb.setChecked(st.viewers_total)
+        self.viewers_sites_cb.setChecked(st.viewers_sites)
         for pf, cb in self.viewers_pf.items():
             cb.setChecked(pf in st.viewers_platforms)
+            cb.setEnabled(st.viewers_sites)
         self.bw_sl.setValue(st.border_width)
         self.bw_lbl.setText(f"{st.border_width}px")
         self.anim_box.setCurrentIndex(max(0, self.anim_box.findData(st.anim_in)))
@@ -1087,6 +1152,10 @@ class MainWindow(QMainWindow):
         if self.overlay:
             self.overlay.view.apply_style()
             self.overlay.progress.set_size(self.style_.bar_height, self.style_.bar_font)
+            self.overlay.viewer_bar.set_theme(self.style_)
+        self.viewer_bar.set_theme(self.style_)
+        for w in self.viewer_windows:
+            w.set_theme(self.style_)
         self._obs_config()
         self._refresh_viewers()
 
@@ -1187,7 +1256,8 @@ class MainWindow(QMainWindow):
         cfg["bubble_rgba"] = f"rgba({bc.red()},{bc.green()},{bc.blue()},{st.bubble_alpha:.2f})"
         cfg.update(layout=st.layout, radius=st.radius, show_time=st.show_time, anim_in=st.anim_in,
                    fade_after=st.fade_after, border_width=st.border_width, border_color=st.border_color,
-                   name_scale=st.name_scale, show_avatars=st.show_avatars, rain_in_chat=st.rain_obs_chat)
+                   name_scale=st.name_scale, show_avatars=st.show_avatars, rain_in_chat=st.rain_obs_chat,
+                   theme_fx=st.theme_fx, font_family=st.family())
         nc = QColor(st.name_bg)
         cfg["name_rgba"] = f"rgba({nc.red()},{nc.green()},{nc.blue()},{st.bubble_alpha:.2f})"
         self.obs.publish("config", cfg)
@@ -1413,26 +1483,78 @@ class MainWindow(QMainWindow):
                 self.log_activity(T("⏸ '{word}' reached {n} but triggers are paused").format(word=b.word, n=b.threshold))
 
     def _viewer_totals(self) -> Dict[str, int]:
-        """Viewers per platform (channels of the same site added up), only the platforms chosen to show."""
+        """Viewers per site of every connected channel (channels of the same site added up).
+        The total is always the sum of all of them; the site ticks only choose which chips show."""
         per: Dict[str, int] = {}
         for pf, n in self.viewer_counts.values():
-            if pf in self.style_.viewers_platforms:
-                per[pf] = per.get(pf, 0) + n
+            per[pf] = per.get(pf, 0) + n
         return per
+
+    def _viewer_sites(self) -> List[str]:
+        st = self.style_
+        return list(st.viewers_platforms) if st.viewers_sites else []
 
     def _refresh_viewers(self):
         st = self.style_
         per = self._viewer_totals()
         lab = T("viewers")
-        shown = per if st.viewers_show else {}
-        self.viewer_bar.set_counts(shown, st.viewers_total, lab)
+        sites = self._viewer_sites()
+        if st.viewers_show:
+            self.viewer_bar.set_data(per, st.viewers_total, sites, lab)
+        else:
+            self.viewer_bar.set_data({}, False, (), lab)
         if self.overlay:
-            self.overlay.viewer_bar.set_counts(shown, st.viewers_total, lab)
+            if st.viewers_show:
+                self.overlay.viewer_bar.set_data(per, st.viewers_total, sites, lab)
+            else:
+                self.overlay.viewer_bar.set_data({}, False, (), lab)
+        for w in self.viewer_windows:
+            w.set_data(per, lab)
         if hasattr(self, "obs_cb") and self.obs_cb.isChecked():
-            order = ViewerBar.ORDER
             self.obs.publish("viewers", {
-                "items": [{"platform": pf, "count": per[pf]} for pf in order if pf in per],
-                "total": sum(per.values()), "show_total": st.viewers_total, "label": lab})
+                "items": [{"platform": pf, "count": per[pf]} for pf in ViewerBar.ORDER if pf in per],
+                "total": sum(per.values()), "show_total": st.viewers_total, "sites": sites, "label": lab,
+                "theme": ViewerTheme(st).css()})
+
+    # ── floating viewer counters ─────────────────────────────────────────────
+    def new_viewer_window(self, cfg: Optional[dict] = None, save: bool = True):
+        w = ViewerWindow(cfg, T)
+        w.set_theme(self.style_)
+        w.changed.connect(self.save_settings)
+        w.changed.connect(self._sync_lock_btn)
+        w.closed.connect(self._viewer_window_closed)
+        self.viewer_windows.append(w)
+        if not (cfg or {}).get("pos"):                  # a new one: middle of the screen, a bit staggered
+            g = QApplication.primaryScreen().availableGeometry()
+            k = (len(self.viewer_windows) - 1) % 6
+            w.move(g.center().x() - 160 + 30 * k, g.top() + 120 + 50 * k)
+        w.set_data(self._viewer_totals(), T("viewers"))
+        if cfg is None and self.overlay and self.overlay.locked:
+            w.set_locked(True)                          # new counter follows the overlay's lock
+        w.show()
+        self._sync_lock_btn()
+        if save:
+            self.save_settings()
+        return w
+
+    def _viewer_window_closed(self, w):
+        if self._quitting:
+            return                                      # app is closing: keep it in the saved list
+        if w in self.viewer_windows:
+            self.viewer_windows.remove(w)
+            self._sync_lock_btn()
+            self.save_settings()
+
+    def unlock_viewer_windows(self):
+        for w in self.viewer_windows:
+            w.set_locked(False)
+        if self.overlay and self.overlay.locked:
+            self.overlay.set_locked(False)
+        self._sync_lock_btn()
+
+    def close_viewer_windows(self):
+        for w in list(self.viewer_windows):
+            w.close()
 
     def _drop_viewers(self, key: str):
         if self.viewer_counts.pop(key, None) is not None:
@@ -1843,6 +1965,7 @@ class MainWindow(QMainWindow):
         self.overlay = OverlayWindow(self.images, self.style_)
         self.overlay.closed.connect(self._overlay_closed)
         self.overlay.view.set_messages(list(self.messages))
+        self.overlay.viewer_bar.set_theme(self.style_)
         self._refresh_viewers()
         self.overlay.progress.rebuild(self.visible_bars())
         geo = getattr(self, "_overlay_geo", None)
@@ -1850,26 +1973,55 @@ class MainWindow(QMainWindow):
             self.overlay.setGeometry(*geo)
         self.overlay.show()
         self.overlay_btn.setText(T("⧉  Close overlay"))
-        self.lock_btn.setEnabled(True)
+        if self.viewer_windows and all(w.cfg["locked"] for w in self.viewer_windows):
+            self.overlay.set_locked(True)           # counters are locked → lock the overlay the same way
+        self._sync_lock_btn()
 
     def _overlay_closed(self):
         g = self.overlay.geometry()
         self._overlay_geo = (g.x(), g.y(), g.width(), g.height())
         self.overlay = None
         self.overlay_btn.setText(T("⧉  Overlay"))
-        self.lock_btn.setEnabled(False)
-        self.lock_btn.setText("🔓")
-        self.lock_btn.setProperty("active", False)
+        self._sync_lock_btn()
 
-    def toggle_lock(self):
-        if not self.overlay:
+    def _locked_now(self) -> bool:
+        if self.overlay:
+            return self.overlay.locked
+        return bool(self.viewer_windows) and all(w.cfg["locked"] for w in self.viewer_windows)
+
+    def _sync_lock_btn(self):
+        if not hasattr(self, "lock_btn"):
             return
-        lock = not self.overlay.locked
-        self.overlay.set_locked(lock)
+        lock = self._locked_now()
+        self.lock_btn.setEnabled(bool(self.overlay or self.viewer_windows))
         self.lock_btn.setText("🔒" if lock else "🔓")
         self.lock_btn.setProperty("active", lock)
         self.lock_btn.style().unpolish(self.lock_btn)
         self.lock_btn.style().polish(self.lock_btn)
+
+    def toggle_lock(self):
+        """Lock / unlock the chat overlay and every viewer counter together (locked = click-through)."""
+        if not (self.overlay or self.viewer_windows):
+            return
+        lock = not self._locked_now()
+        if self.overlay:
+            self.overlay.set_locked(lock)
+        for w in self.viewer_windows:
+            w.set_locked(lock)
+        self._sync_lock_btn()
+
+    def _keep_on_top(self):
+        """Games sometimes push always-on-top windows behind them; put ours back on top (without focusing)."""
+        if sys.platform != "win32":
+            return
+        import ctypes
+        wins = [self.overlay, *self.viewer_windows]
+        for w in wins:
+            if w is not None and w.isVisible():
+                try:
+                    ctypes.windll.user32.SetWindowPos(int(w.winId()), -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+                except Exception:
+                    pass
 
     # ── misc ──────────────────────────────────────────────────────────────────
     def clear_chat(self):
@@ -1909,6 +2061,7 @@ class MainWindow(QMainWindow):
             "obs": {"enabled": self.obs_cb.isChecked(), "port": self.obs_port.value(),
                     "lan": self.obs_lan.isChecked(), "ip": self.obs_ip.currentText().strip()},
             "overlay_geo": getattr(self, "_overlay_geo", None),
+            "viewer_windows": [w.to_cfg() for w in self.viewer_windows],
             "tab": self.tabs.currentIndex(),
             "lang": getattr(self, "_lang_next", i18n.LANG),
         }
@@ -1965,6 +2118,9 @@ class MainWindow(QMainWindow):
         if obs.get("enabled"):
             self.obs_cb.setChecked(True)
         self._overlay_geo = data.get("overlay_geo")
+        for cfg in data.get("viewer_windows") or []:
+            if isinstance(cfg, dict):
+                self.new_viewer_window(cfg, save=False)
         self.bm.bindings = [Binding.from_dict(d) for d in data.get("bindings", [])]
         self.bm.groups = {}
         for g in data.get("groups") or []:
@@ -2001,6 +2157,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):
         self.save_settings()
+        self._quitting = True
+        for w in list(self.viewer_windows):
+            w.close()
         if self.overlay:
             self.overlay.close()
         self.hub.shutdown()

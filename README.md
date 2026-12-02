@@ -44,9 +44,9 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
 - **Works in games**: keys are sent as hardware scan codes, which games actually read.
-- **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes, glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
+- **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes and **effect themes** (Matrix, Thunder, Fire…), glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
 - **Overlay and OBS**: a transparent always-on-top chat window, and a web page you add to OBS as a Browser source (even from another PC).
-- **Live viewer count**: viewers of every connected channel, per site and in total, above the chat and as its own OBS source.
+- **Live viewer count**: viewers of every connected channel, in total and per site: above the chat, in **floating viewer counters** you can place anywhere on your screen, and as their own OBS source.
 - **Proxy per channel** for networks where some sites are blocked.
 - **English and Persian** interface, with right-to-left support everywhere.
 
@@ -74,6 +74,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - **Messages shown: 5** and/or **Fade out after: 10 s**, so the chat doesn't cover your game.
 - **New message: Slide in from its side**, **Glow on trigger messages** and **Emoji rain** make chat reactions visible to viewers.
 - Trigger **progress bars** appear at the top of the overlay and glow when a trigger fires.
+- **Viewer counters**: *Appearance → Viewer count → + New viewer counter* puts a floating viewer count on your screen; open as many as you like. **🔒** locks them together with the chat overlay (click-through, always on top).
 - **Emoji rain over the whole screen**: tick **Appearance → Emoji rain → Also rain over the whole screen**, so emoji fall over your game, not only over the chat.
 - **Emoji rain and media on stream**: add the OBS **Rain + media** link as its own Browser source at full canvas size, so the rain and trigger pictures / videos cover the whole stream (see [OBS](#obs)).
 
@@ -184,7 +185,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 |---|---|
 | **Font / Size** | Chat font and text size. |
 | **Layout** | **Bubbles** (rounded, name on top) or **Compact** (one line per message). |
-| **Theme** | One-click colour presets: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light and Glass (see-through). You can still fine-tune each colour afterwards. |
+| **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Matrix, Thunder, Fire and Lava set *Chat area opacity* to 85 % so their background shows; lower it to keep only the glow. You can still fine-tune each colour afterwards. |
 | **Colours** | Message text, name, message background, name background, message border and chat-area background. |
 | **Message / chat area opacity** | How see-through the message boxes and the whole chat area are. |
 | **Name size** | Name size compared with the message text. |
@@ -195,7 +196,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Messages shown** | Only the newest N messages are shown (e.g. 5). |
 | **Show …** | Viewer name colours, platform icons, badges, time, older messages, bot messages, profile pictures. |
 | **Glow on messages that count toward a trigger** | Those messages glow in the trigger's colour. |
-| **Viewer count** | Show the live viewer count above the chat (app and overlay), show the **total of all sites**, and tick which **sites** are shown and counted. |
+| **Viewer count** | Show the live viewer count above the chat (app and overlay), show the **total**, and **show each site's number** (tick which sites). The total always counts every site; unticking a site only hides its number. Colours follow the theme. **+ New viewer counter** opens a floating counter (drag to move, right-click for its own total / sites / layout / size / lock). **Unlock counters** and **Close counters** act on all of them. |
 | **Special effects** | Per site, give **Subscribers**, **VIPs** and **OG** users an effect on their messages: Glow, Pulse, Rainbow glow, Rainbow border or Shine (or none). |
 | **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain + media* page always rains). |
 | **Bot names** | Names treated as bots. |
@@ -207,12 +208,12 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | Button | What it does |
 |---|---|
 | **⧉ Overlay** | Opens a transparent, always-on-top chat window. Drag it to move; resize from the corner. |
-| **🔓 / 🔒** | Locks the overlay so clicks go through it to the game underneath. Click again to unlock. |
+| **🔓 / 🔒** | Locks the overlay **and the viewer counters** so clicks go through them to the game underneath; they stay on top of other apps. Click again to unlock. |
 | **💾** | Saves the chat as a JSON file. |
 | **Links / right-click** | In the app window, links in messages are clickable (they open in your browser). Right-click a message to **copy the message, its text or its link**. (Not in the overlay or OBS.) |
 | **🧹** | Clears the chat. |
 | **Progress bars** | Bars of active triggers. They animate, and glow in their colour when a trigger fires. |
-| **Viewer count** | The red chip is the total of your connected channels; the others show each site with its logo. Updates about every 30 seconds (OneFa live). |
+| **Viewer count** | The coloured chip is the total of your connected channels; the others show each site with its logo. Updates about every 30 seconds (OneFa live). |
 | **Deleted messages** | When a moderator deletes a message, bans or times out a user, or clears the chat, those messages are removed from the app, the overlay and OBS (all five platforms). |
 
 ### OBS
@@ -223,7 +224,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 **Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer).
 
-**Viewers** shows only the viewer count (total and per site) on a transparent background. Add `&layout=column` for a column, `&align=right` to put it on the right, or `&size=1.5` to make it bigger. The *Viewer count* options (total, sites) apply here too.
+**Viewers** shows only the viewer count (total and per site) on a transparent background. Add `&layout=column` for a column, `&align=right` to put it on the right, or `&size=1.5` to make it bigger. Add `&sites=none` for the total only, or `&total=0&sites=kick,twitch` for just those sites; without these, the *Viewer count* options apply. You can add the Viewers link several times with different options. Colours and effect follow the theme.
 
 **OBS on another PC**: tick **Allow other PCs on my network**, pick this PC's address (usually `192.168.x.x`) and use that link on the OBS PC. If it doesn't load, click **Open firewall** and make sure both PCs are on the same network.
 

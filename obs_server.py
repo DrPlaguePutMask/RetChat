@@ -378,6 +378,26 @@ body:not(.bubbles) .name{display:inline-block;max-width:60%;overflow:hidden;text
       font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;line-height:1}
 .drop img{height:100%;display:block}
 body.rainonly{background:transparent!important} body.rainonly #wrap{display:none!important}
+/* effect themes (same idea as in the app): glow on every message that has no own effect */
+body[class*="tfx-"] .msg:not(.trig):not([class*=" fx-"]){--tg:var(--bc)}
+body.tfx-neon .msg:not(.trig):not([class*=" fx-"]){filter:drop-shadow(0 0 3px var(--bc)) drop-shadow(0 0 9px var(--bc))}
+body.tfx-matrix .msg:not(.trig):not([class*=" fx-"]){animation:tmx 2.8s ease-in-out infinite}
+body.tfx-matrix .body{text-shadow:0 0 6px color-mix(in srgb,var(--user) 65%,transparent)}
+@keyframes tmx{0%,100%{filter:drop-shadow(0 0 4px var(--user)) drop-shadow(0 0 10px color-mix(in srgb,var(--user) 55%,transparent))}
+  50%{filter:drop-shadow(0 0 2px var(--user)) drop-shadow(0 0 6px color-mix(in srgb,var(--user) 45%,transparent))}}
+body.tfx-thunder .msg:not(.trig):not([class*=" fx-"]){animation:tth var(--tp,6s) linear infinite;animation-delay:var(--td,0s)}
+@keyframes tth{0%,89%,100%{filter:drop-shadow(0 0 3px var(--user)) drop-shadow(0 0 8px var(--user))}
+  90%,93.5%{filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 20px var(--user)) brightness(1.35)}
+  91.8%{filter:drop-shadow(0 0 3px var(--user)) drop-shadow(0 0 9px var(--user))}}
+body.tfx-fire .msg:not(.trig):not([class*=" fx-"]){animation:tfire 1.4s linear infinite;animation-delay:var(--td,0s)}
+@keyframes tfire{0%,100%{filter:drop-shadow(0 0 3px var(--bc)) drop-shadow(0 0 9px var(--bc))}
+  20%{filter:drop-shadow(0 0 5px var(--user)) drop-shadow(0 0 13px var(--bc))}
+  45%{filter:drop-shadow(0 0 2px var(--bc)) drop-shadow(0 0 7px var(--bc))}
+  70%{filter:drop-shadow(0 0 6px var(--user)) drop-shadow(0 0 15px var(--user))}}
+body.tfx-aurora .msg:not(.trig):not([class*=" fx-"]){animation:taur 12s linear infinite;animation-delay:var(--td,0s)}
+@keyframes taur{0%,100%{filter:drop-shadow(0 0 3px #4dffb0) drop-shadow(0 0 9px #4dffb0)}
+  33%{filter:drop-shadow(0 0 3px #4dd8ff) drop-shadow(0 0 9px #4dd8ff)}
+  66%{filter:drop-shadow(0 0 3px #a77bff) drop-shadow(0 0 9px #a77bff)}}
 /* viewer count page (?viewers=only) */
 body.viewersonly{background:transparent!important} body.viewersonly #wrap{display:none!important}
 #viewers{display:none;position:fixed;top:14px;left:14px;gap:calc(var(--vs)*10px);align-items:center;flex-wrap:wrap;
@@ -386,17 +406,17 @@ body.viewersonly #viewers{display:flex}
 #viewers.col{flex-direction:column;align-items:flex-start}
 #viewers.right{left:auto;right:14px} #viewers.right.col{align-items:flex-end}
 .vchip{display:flex;align-items:center;gap:calc(var(--vs)*8px);padding:calc(var(--vs)*8px) calc(var(--vs)*16px);
-  border-radius:999px;background:rgba(14,16,26,.80);border:1px solid rgba(255,255,255,.14);
-  box-shadow:0 8px 22px rgba(0,0,0,.35);color:#fff;font-weight:800;font-size:calc(var(--vs)*22px);line-height:1;
+  border-radius:999px;background:var(--vbg,rgba(14,16,26,.80));border:1px solid var(--vbd,rgba(255,255,255,.14));
+  box-shadow:0 8px 22px rgba(0,0,0,.35);color:var(--vtx,#fff);font-weight:800;font-size:calc(var(--vs)*22px);line-height:1;
   font-variant-numeric:tabular-nums;transition:transform .25s ease,opacity .3s ease}
 .vchip img{width:1.15em;height:1.15em;object-fit:contain}
-.vchip.total{background:linear-gradient(135deg,#ff2d55,#7c5cff);border-color:transparent;
-  box-shadow:0 8px 26px rgba(255,45,85,.35)}
+.vchip.total{background:linear-gradient(135deg,var(--vacc,#7cc4ff),var(--vacc2,#3a4158));border-color:transparent;
+  color:var(--von,#fff);box-shadow:0 8px 26px color-mix(in srgb,var(--vacc,#7cc4ff) 40%,transparent)}
 .vchip .lbl{font-weight:600;font-size:.62em;opacity:.9;letter-spacing:.04em}
 .vchip svg{width:1.15em;height:1.15em}
-.vdot{width:.42em;height:.42em;border-radius:50%;background:#fff;box-shadow:0 0 0 0 rgba(255,255,255,.7);
+.vdot{width:.42em;height:.42em;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 color-mix(in srgb,currentColor 70%,transparent);
   animation:vpulse 1.6s infinite}
-@keyframes vpulse{70%{box-shadow:0 0 0 .45em rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
+@keyframes vpulse{70%{box-shadow:0 0 0 .45em transparent}100%{box-shadow:0 0 0 0 transparent}}
 .vchip.bump{transform:scale(1.07)}
 .vchip.in{animation:vin .45s ease both} @keyframes vin{from{opacity:0;transform:translateY(-8px) scale(.9)}}
 /* trigger media (pictures / GIFs / videos) on the "Rain + media" page */
@@ -419,6 +439,8 @@ function img(src,cls,title,fallback){const i=document.createElement('img');i.src
   if(title)i.title=title;if(fallback)i.onerror=()=>{i.onerror=null;i.src=fallback};return i}
 function via(u,p){return '/img?u='+encodeURIComponent(u)+'&p='+encodeURIComponent(p||'')}
 function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
+  for(const k of [...document.body.classList])if(k.startsWith('tfx-'))document.body.classList.remove(k);
+  if(c.theme_fx&&c.theme_fx!=='none')document.body.classList.add('tfx-'+c.theme_fx);
   if(c.font_files&&c.font_files.length){            // RetChat sends the font file itself
     let fs=document.getElementById('rcfont');
     if(!fs){fs=document.createElement('style');fs.id='rcfont';document.head.append(fs)}
@@ -458,6 +480,7 @@ function addMsg(m){
   if(m.user_key)row.dataset.uk=m.user_key; if(m.id)row.dataset.mid=m.id;
   const d=document.createElement('div');d.className='msg'+(m.trig?' trig':'');d.dir=m.rtl?'rtl':'ltr';
   if(m.trig)d.style.setProperty('--tc',m.trig_color||'#7c5cff');
+  d.style.setProperty('--td',(-Math.random()*8).toFixed(2)+'s');d.style.setProperty('--tp',(5+Math.random()*4).toFixed(2)+'s');
   if(m.fx){d.classList.add('fx-'+m.fx);d.style.setProperty('--fxc',m.fxc||'#a78bfa')}
   const replyEl=()=>{const r=document.createElement('span');r.className='reply';
     const b=document.createElement('bdi');b.textContent=(m.reply.user?'@'+m.reply.user+': ':'')+(m.reply.text||'').slice(0,70);
@@ -537,10 +560,18 @@ function vNum(el,key,to){const from=vShown[key]??to;vShown[key]=to;const n=el.qu
   const t0=performance.now(),d=700;
   (function f(t){const k=Math.min(1,(t-t0)/d),e=1-Math.pow(1-k,3);n.textContent=Math.round(from+(to-from)*e).toLocaleString('en-US');
     if(k<1)requestAnimationFrame(f)})(t0)}
-const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2" fill="#fff"/></svg>';
+const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>';
+// per-link options, so several Viewers sources can look different: &total=0|1  &sites=kick,twitch | none
+const Q_TOTAL=Q.has('total')?Q.get('total')!=='0':null;
+const Q_SITES=Q.has('sites')?(Q.get('sites')==='none'?[]:Q.get('sites').toLowerCase().split(',')):null;
 function renderViewers(v){if(!VIEWERS)return;const box=document.getElementById('viewers');
-  const items=v.items||[];const want=[];if(items.length&&v.show_total!==false)want.push('total');
-  for(const it of items)want.push(it.platform);
+  const th=v.theme||{};const st=box.style;
+  for(const [k,c] of [['--vacc','accent'],['--vacc2','accent2'],['--von','on_accent'],['--vbg','chip_bg'],['--vbd','chip_border'],['--vtx','chip_text']])
+    if(th[c])st.setProperty(k,th[c]);
+  const items=v.items||[];const sites=Q_SITES??(v.sites||items.map(i=>i.platform));
+  const showTotal=Q_TOTAL??(v.show_total!==false);
+  const want=[];if(showTotal||!items.some(i=>sites.includes(i.platform)))want.push('total');
+  for(const it of items)if(sites.includes(it.platform))want.push(it.platform);
   for(const el of [...box.children])if(!want.includes(el.dataset.k))el.remove();
   want.forEach((k,i)=>{let el=box.querySelector(`[data-k="${k}"]`);
     if(!el){el=document.createElement('div');el.className='vchip in'+(k==='total'?' total':'');el.dataset.k=k;

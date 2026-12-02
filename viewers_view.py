@@ -1,4 +1,6 @@
-"""Live viewer count: a total chip and one chip per platform, with numbers that count up/down smoothly."""
+"""Live viewer count: a total chip and one chip per site, numbers that glide to new values,
+colours taken from the chat theme.  Used above the chat, in the chat overlay, and in separate
+floating "viewer counter" windows (as many as you like, each with its own options)."""
 
 from __future__ import annotations
 
@@ -6,24 +8,69 @@ import math
 import time
 from typing import Dict, List, Optional
 
-from PyQt6.QtCore import QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
+from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QAction, QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
+from PyQt6.QtWidgets import QBoxLayout, QLayout, QMenu, QSizePolicy, QVBoxLayout, QWidget
 
 from images import platform_icon
 
 ANIM = 0.7          # seconds for a number to glide to its new value
+ORDER = ("twitch", "kick", "youtube", "aparat", "onefa")
+NAMES = {"twitch": "Twitch", "kick": "Kick", "youtube": "YouTube", "aparat": "Aparat", "onefa": "OneFa"}
+SIZES = ((0.75, "Small"), (1.0, "Normal"), (1.5, "Large"), (2.0, "Huge"), (3.0, "Giant"))
 
 
 def fmt(n: float) -> str:
     return f"{int(round(n)):,}"
 
 
-class _Chip(QWidget):
-    """One rounded chip: [logo or live dot + eye] number [label]."""
+def _lum(c: QColor) -> float:
+    def ch(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(c.red()) + 0.7152 * ch(c.green()) + 0.0722 * ch(c.blue())
 
-    def __init__(self, platform: Optional[str], parent=None):
-        super().__init__(parent)
+
+def _mix(a: QColor, b: QColor, t: float) -> QColor:
+    return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
+                  int(a.blue() + (b.blue() - a.blue()) * t))
+
+
+class ViewerTheme:
+    """Chip colours from the chat theme: total chip = accent (name colour) gradient, site chips =
+    message box colour with the border colour, text in the theme's text colour."""
+
+    def __init__(self, style=None):
+        accent = QColor(getattr(style, "color_user", "#7cc4ff") or "#7cc4ff")
+        border = QColor(getattr(style, "border_color", "#3a4158") or "#3a4158")
+        bubble = QColor(getattr(style, "bubble_bg", "#1d2130") or "#1d2130")
+        text = QColor(getattr(style, "color_text", "#e6e8ef") or "#e6e8ef")
+        alpha = float(getattr(style, "bubble_alpha", 0.88) or 0.88)
+        self.accent = accent
+        self.accent2 = _mix(accent, border, 0.55) if _lum(border) < _lum(accent) else _mix(accent, QColor("#000"), 0.35)
+        mid = _mix(self.accent, self.accent2, 0.5)
+        self.on_accent = QColor("#111318") if _lum(mid) > 0.42 else QColor("#ffffff")
+        self.chip_bg = QColor(bubble)
+        self.chip_bg.setAlphaF(max(0.55, min(1.0, alpha)))
+        self.chip_border = QColor(border)
+        self.chip_text = text
+        self.glow = (getattr(style, "theme_fx", "none") or "none") != "none"     # effect themes: glowing total
+
+    def css(self) -> dict:
+        """The same colours for the OBS page."""
+        def rgba(c: QColor):
+            return f"rgba({c.red()},{c.green()},{c.blue()},{c.alphaF():.2f})"
+        return {"accent": self.accent.name(), "accent2": self.accent2.name(), "on_accent": self.on_accent.name(),
+                "chip_bg": rgba(self.chip_bg), "chip_border": self.chip_border.name(),
+                "chip_text": self.chip_text.name()}
+
+
+class _Chip(QWidget):
+    """One rounded chip: [live dot + eye] or [logo], the number, and for the total a label."""
+
+    def __init__(self, platform: Optional[str], bar: "ViewerBar"):
+        super().__init__(bar)
+        self.bar = bar
         self.platform = platform           # None = the total chip
         self.label = ""
         self.shown = 0.0
@@ -31,11 +78,16 @@ class _Chip(QWidget):
         self._t0 = 0.0
         self._bump = 0.0
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.setToolTip(platform.title() if platform else "")
+        self.setToolTip(NAMES.get(platform, "") if platform else "")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
     def set_value(self, n: int, label: str = ""):
+        changed = label != self.label
         self.label = label
         if n == self._to and self._t0:
+            if changed:
+                self.updateGeometry()
+                self.update()
             return
         first = self._t0 == 0.0
         self._from, self._to, self._t0 = self.shown, float(n), time.time()
@@ -47,7 +99,7 @@ class _Chip(QWidget):
         self.update()
 
     def step(self) -> bool:
-        """Advance the animation; True while still moving."""
+        """Advance the animation; True while something is still changing."""
         if self.shown == self._to:
             return bool(self._bump and time.time() - self._bump < 0.5)
         k = min(1.0, (time.time() - self._t0) / ANIM)
@@ -59,145 +111,336 @@ class _Chip(QWidget):
         return True
 
     def _font(self, big=True) -> QFont:
-        f = QFont(self.font())
-        f.setPixelSize(15 if big else 11)
+        f = QFont(self.bar.font())
+        s = self.bar.scale
+        f.setPixelSize(max(8, int(round((15 if big else 11) * s))))
         f.setBold(big)
         return f
 
     def sizeHint(self) -> QSize:
+        s = self.bar.scale
         fm = QFontMetricsF(self._font())
-        w = 12 + 18 + 7 + fm.horizontalAdvance(fmt(max(self._to, self.shown))) + 12
+        w = (12 + 18 + 7 + 12) * s + fm.horizontalAdvance(fmt(max(self._to, self.shown)))
         if self.label:
-            w += 6 + QFontMetricsF(self._font(False)).horizontalAdvance(self.label)
+            w += 6 * s + QFontMetricsF(self._font(False)).horizontalAdvance(self.label)
         if self.platform is None:
-            w += 12                                            # live dot
-        return QSize(int(math.ceil(w)), 30)
+            w += 14 * s                                        # live dot
+        m = self._margin()
+        return QSize(int(math.ceil(w + 2 * m)), int(round(30 * s + 2 * m)))
+
+    def _margin(self) -> float:
+        """Room around the total chip for its glow in effect themes."""
+        return 6.0 * self.bar.scale if (self.platform is None and self.bar.theme.glow) else 0.0
 
     def paintEvent(self, _):
+        th, s = self.bar.theme, self.bar.scale
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        m = self._margin()
+        r = QRectF(self.rect()).adjusted(0.5 + m, 0.5 + m, -0.5 - m, -0.5 - m)
         path = QPainterPath()
         path.addRoundedRect(r, r.height() / 2, r.height() / 2)
         total = self.platform is None
+        fg = th.on_accent if total else th.chip_text
+        if total and th.glow:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for i in range(6, 0, -1):
+                c = QColor(th.accent)
+                c.setAlphaF(0.16 * (1 - i / 7))
+                p.setPen(QPen(c, i * m / 3))
+                p.drawPath(path)
         if total:
             g = QLinearGradient(r.topLeft(), r.topRight())
-            g.setColorAt(0, QColor("#ff2d55"))
-            g.setColorAt(1, QColor("#7c5cff"))
+            g.setColorAt(0, th.accent)
+            g.setColorAt(1, th.accent2)
             p.fillPath(path, g)
         else:
-            p.fillPath(path, QColor(255, 255, 255, 18))
-            p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+            p.fillPath(path, th.chip_bg)
+            p.setPen(QPen(th.chip_border, 1))
             p.drawPath(path)
-        # little "bump" glow when the number changes
-        if self._bump:
+        if self._bump:                                         # short glow when the number changes
             a = max(0.0, 1 - (time.time() - self._bump) / 0.5)
             if a > 0:
-                p.setPen(QPen(QColor(255, 255, 255, int(110 * a)), 2))
+                c = QColor(fg)
+                c.setAlpha(int(120 * a))
+                p.setPen(QPen(c, 2))
                 p.drawPath(path)
         rtl = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
-        x = 12.0
+        x = 12.0 * s + m
         cy = r.center().y()
+        ic = 18.0 * s
         items: List[tuple] = []
         if total:
-            items.append(("dot", 8.0))
-            items.append(("gap", 6.0))
-            items.append(("eye", 18.0))
+            items += [("dot", 8.0 * s), ("gap", 6.0 * s), ("eye", ic)]
         else:
-            items.append(("logo", 18.0))
-        items.append(("gap", 7.0))
-        fm = QFontMetricsF(self._font())
+            items.append(("logo", ic))
+        items.append(("gap", 7.0 * s))
         num = fmt(self.shown)
-        items.append(("num", fm.horizontalAdvance(num)))
+        items.append(("num", QFontMetricsF(self._font()).horizontalAdvance(num)))
         if self.label:
-            fl = QFontMetricsF(self._font(False))
-            items += [("gap", 6.0), ("lbl", fl.horizontalAdvance(self.label))]
+            items += [("gap", 6.0 * s), ("lbl", QFontMetricsF(self._font(False)).horizontalAdvance(self.label))]
         if rtl:
             items.reverse()
         for kind, w in items:
             if kind == "dot":
                 pulse = 0.5 + 0.5 * math.sin(time.time() * 4)
+                halo = QColor(fg)
+                halo.setAlpha(int(70 + 60 * pulse))
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(255, 255, 255, int(70 + 60 * pulse)))
-                p.drawEllipse(QRectF(x - 2, cy - 6, 12, 12))
-                p.setBrush(QColor("#ffffff"))
-                p.drawEllipse(QRectF(x, cy - 4, 8, 8))
+                p.setBrush(halo)
+                p.drawEllipse(QRectF(x - 2 * s, cy - 6 * s, 12 * s, 12 * s))
+                p.setBrush(fg)
+                p.drawEllipse(QRectF(x, cy - 4 * s, 8 * s, 8 * s))
             elif kind == "eye":
-                self._eye(p, QRectF(x, cy - 9, 18, 18))
+                self._eye(p, QRectF(x, cy - ic / 2, ic, ic), fg, s)
             elif kind == "logo":
-                pm = platform_icon(self.platform or "", 18)
-                p.drawPixmap(QRectF(x, cy - 9, 18, 18), pm, QRectF(pm.rect()))
+                pm = platform_icon(self.platform or "", int(round(ic)))
+                p.drawPixmap(QRectF(x, cy - ic / 2, ic, ic), pm, QRectF(pm.rect()))
             elif kind == "num":
                 p.setFont(self._font())
-                p.setPen(QColor("#ffffff"))
+                p.setPen(fg)
                 p.drawText(QRectF(x, r.top(), w + 2, r.height()), Qt.AlignmentFlag.AlignVCenter, num)
             elif kind == "lbl":
                 p.setFont(self._font(False))
-                p.setPen(QColor(255, 255, 255, 215 if total else 160))
+                c = QColor(fg)
+                c.setAlpha(215)
+                p.setPen(c)
                 p.drawText(QRectF(x, r.top() + 1, w + 2, r.height()), Qt.AlignmentFlag.AlignVCenter, self.label)
             x += w
         p.end()
 
     @staticmethod
-    def _eye(p: QPainter, r: QRectF):
+    def _eye(p: QPainter, r: QRectF, c: QColor, s: float):
         p.save()
-        p.setPen(QPen(QColor("#ffffff"), 1.8))
+        p.setPen(QPen(c, 1.8 * s))
         p.setBrush(Qt.BrushStyle.NoBrush)
         eye = QPainterPath()
         eye.moveTo(r.left(), r.center().y())
         eye.quadTo(r.center().x(), r.top() - 1, r.right(), r.center().y())
         eye.quadTo(r.center().x(), r.bottom() + 1, r.left(), r.center().y())
         p.drawPath(eye)
-        p.setBrush(QColor("#ffffff"))
-        p.drawEllipse(r.center(), 3.2, 3.2)
+        p.setBrush(c)
+        p.drawEllipse(r.center(), 3.2 * s, 3.2 * s)
         p.restore()
 
 
 class ViewerBar(QWidget):
-    """``set_counts({"kick": 120, "twitch": 40}, show_total=True, label="viewers")``; hides itself when empty."""
+    """``set_data(per_site, show_total, sites, label)``.
 
-    ORDER = ("twitch", "kick", "youtube", "aparat", "onefa")
+    *per_site* has every site's viewers; the total is always their sum.  *sites* says which
+    site chips to show (empty = only the total).  Hides itself when there is nothing to show
+    unless ``keep_visible`` is set (floating windows stay visible with 0).
+    """
 
-    def __init__(self, parent=None):
+    ORDER = ORDER
+
+    def __init__(self, parent=None, vertical: bool = False, scale: float = 1.0, keep_visible: bool = False):
         super().__init__(parent)
-        self._lay = QHBoxLayout(self)
+        self.scale = scale
+        self.theme = ViewerTheme()
+        self.keep_visible = keep_visible
+        self._lay = QBoxLayout(QBoxLayout.Direction.TopToBottom if vertical else QBoxLayout.Direction.LeftToRight, self)
         self._lay.setContentsMargins(0, 0, 0, 0)
-        self._lay.setSpacing(6)
+        self._lay.setSpacing(int(6 * scale))
         self._total = _Chip(None, self)
         self._lay.addWidget(self._total)
         self._chips: Dict[str, _Chip] = {}
-        for pf in self.ORDER:
+        for pf in ORDER:
             c = _Chip(pf, self)
             c.hide()
             self._chips[pf] = c
             self._lay.addWidget(c)
-        self._lay.addStretch()
+        self._stretch = not vertical
+        if self._stretch:
+            self._lay.addStretch()
+        self.set_vertical(vertical)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
-        self.hide()
+        if not keep_visible:
+            self.hide()
 
-    def set_counts(self, counts: Dict[str, int], show_total: bool = True, label: str = "viewers"):
-        any_ = bool(counts)
-        self._total.setVisible(any_ and show_total)
-        if any_:
-            self._total.set_value(sum(counts.values()), label)
+    # options ---------------------------------------------------------------
+    def set_theme(self, style):
+        self.theme = ViewerTheme(style)
+        for c in self._all():
+            c.updateGeometry()
+            c.update()
+
+    def set_scale(self, scale: float):
+        self.scale = scale
+        self._lay.setSpacing(int(6 * scale))
+        for c in self._all():
+            c.updateGeometry()
+            c.update()
+
+    def set_vertical(self, vertical: bool):
+        self._lay.setDirection(QBoxLayout.Direction.TopToBottom if vertical else QBoxLayout.Direction.LeftToRight)
+        align = Qt.AlignmentFlag.AlignLeft if vertical else Qt.AlignmentFlag.AlignVCenter
+        for c in self._all():
+            self._lay.setAlignment(c, align)
+
+    # data ------------------------------------------------------------------
+    def set_data(self, per_site: Dict[str, int], show_total: bool = True, sites=(), label: str = "viewers"):
+        have = bool(per_site)
+        tot_vis = show_total and (have or self.keep_visible)
+        self._total.setVisible(tot_vis)
+        if tot_vis:
+            self._total.set_value(sum(per_site.values()), label)
+        any_chip = False
         for pf, chip in self._chips.items():
-            if pf in counts:
-                chip.set_value(counts[pf])
+            if pf in per_site and pf in sites:
+                chip.set_value(per_site[pf])
                 chip.show()
+                any_chip = True
             else:
                 chip.hide()
-        self.setVisible(any_)
+        self.setVisible(self.keep_visible or tot_vis or any_chip)
 
     def total_text(self) -> str:
         return fmt(self._total._to) if self._total.isVisible() else ""
 
+    def visible_sites(self) -> List[str]:
+        return [pf for pf, c in self._chips.items() if not c.isHidden()]
+
+    def _all(self):
+        return [self._total, *self._chips.values()]
+
     def _tick(self):
         if not self.isVisible():
             return
-        for c in [self._total, *self._chips.values()]:
-            if c.isVisible() and c.step():
+        for c in self._all():
+            if not c.isHidden() and c.step():
                 c.updateGeometry()
-        if self._total.isVisible():
+        if not self._total.isHidden():
             self._total.update()                                # live dot pulse
+
+
+class ViewerWindow(QWidget):
+    """A floating viewer counter on top of every window.  Drag to move; right-click for its
+    options (total, sites, layout, size, lock / click-through, close).  ``changed`` asks the
+    app to save; ``closed`` tells it the window is gone."""
+
+    changed = pyqtSignal()
+    closed = pyqtSignal(object)
+
+    def __init__(self, cfg: Optional[dict] = None, tr=lambda s: s):
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
+                         | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setWindowTitle("RetChat viewers")
+        self.tr_ = tr
+        c = dict(cfg or {})
+        self.cfg = {"total": bool(c.get("total", True)), "sites": list(c.get("sites", list(ORDER))),
+                    "vertical": bool(c.get("vertical", False)), "scale": float(c.get("scale", 1.5)),
+                    "locked": bool(c.get("locked", False)), "pos": c.get("pos")}
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)   # window follows the chips' size
+        self.bar = ViewerBar(self, self.cfg["vertical"], self.cfg["scale"], keep_visible=True)
+        lay.addWidget(self.bar)
+        self._drag: Optional[QPoint] = None
+        self._per: Dict[str, int] = {}
+        self._label = "viewers"
+        if self.cfg["pos"]:
+            self.move(*self.cfg["pos"])
+        self._apply_lock(self.cfg["locked"], show=False)
+
+    # data / looks ----------------------------------------------------------
+    def set_data(self, per_site: Dict[str, int], label: str):
+        self._per, self._label = dict(per_site), label
+        self.bar.set_data(self._per, self.cfg["total"], self.cfg["sites"], label)
+        if not self.cfg["total"] and not self.bar.visible_sites():
+            self.bar.set_data(self._per, True, (), label)      # never an empty, invisible window
+
+    def set_theme(self, style):
+        self.bar.set_theme(style)
+
+    def _redo(self):
+        self.bar.set_vertical(self.cfg["vertical"])
+        self.bar.set_scale(self.cfg["scale"])
+        self.set_data(self._per, self._label)
+        self.changed.emit()
+
+    # lock = click-through ---------------------------------------------------
+    def _apply_lock(self, locked: bool, show: bool = True):
+        self.cfg["locked"] = locked
+        pos = self.pos()
+        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, locked)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        self.move(pos)
+        if show:
+            self.show()
+        self.update()
+
+    def set_locked(self, locked: bool):
+        self._apply_lock(locked)
+        self.changed.emit()
+
+    # mouse (drag the chips to move; right-click for options) -----------------
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, e):
+        if self._drag is not None:
+            self.move(e.globalPosition().toPoint() - self._drag)
+
+    def mouseReleaseEvent(self, e):
+        if self._drag is not None:
+            self._drag = None
+            self.cfg["pos"] = [self.x(), self.y()]
+            self.changed.emit()
+
+    def contextMenuEvent(self, e):
+        T = self.tr_
+        m = QMenu(self)
+
+        def check(text, on, fn):
+            a = QAction(T(text), m)
+            a.setCheckable(True)
+            a.setChecked(on)
+            a.toggled.connect(fn)
+            return a
+        m.addAction(check("Show the total", self.cfg["total"], lambda on: (self.cfg.update(total=on), self._redo())))
+        sm = m.addMenu(T("Sites"))
+        for pf in ORDER:
+            a = QAction(NAMES[pf], sm)
+            a.setCheckable(True)
+            a.setChecked(pf in self.cfg["sites"])
+
+            def tog(on, pf=pf):
+                s = [x for x in self.cfg["sites"] if x != pf] + ([pf] if on else [])
+                self.cfg["sites"] = [x for x in ORDER if x in s]
+                self._redo()
+            a.toggled.connect(tog)
+            sm.addAction(a)
+        lm = m.addMenu(T("Layout"))
+        for vert, text in ((False, "Row"), (True, "Column")):
+            a = QAction(T(text), lm)
+            a.setCheckable(True)
+            a.setChecked(self.cfg["vertical"] == vert)
+            a.triggered.connect(lambda _=False, v=vert: (self.cfg.update(vertical=v), self._redo()))
+            lm.addAction(a)
+        zm = m.addMenu(T("Size"))
+        for sc, text in SIZES:
+            a = QAction(T(text), zm)
+            a.setCheckable(True)
+            a.setChecked(abs(self.cfg["scale"] - sc) < 0.01)
+            a.triggered.connect(lambda _=False, s=sc: (self.cfg.update(scale=s), self._redo()))
+            zm.addAction(a)
+        m.addSeparator()
+        m.addAction(check("Lock (clicks go through)", self.cfg["locked"], self.set_locked))
+        close = QAction(T("Close this viewer counter"), m)
+        close.triggered.connect(self.close)
+        m.addAction(close)
+        m.exec(e.globalPos())
+
+    def closeEvent(self, e):
+        self.closed.emit(self)
+        super().closeEvent(e)
+
+    def to_cfg(self) -> dict:
+        self.cfg["pos"] = [self.x(), self.y()]
+        return dict(self.cfg)

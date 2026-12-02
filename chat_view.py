@@ -87,7 +87,14 @@ class ChatStyle:
     effects: dict = field(default_factory=dict)
     viewers_show: bool = True          # viewer count above the chat (app + overlay)
     viewers_total: bool = True         # show the total of all platforms
+    viewers_sites: bool = True         # show one number per site (the total always counts every site)
     viewers_platforms: list = field(default_factory=lambda: ["twitch", "kick", "youtube", "aparat", "onefa"])
+
+    theme_fx: str = "none"             # effect theme: none / neon / matrix / thunder / fire / aurora
+    theme_font: str = ""               # font an effect theme uses instead of font_family (Matrix: Consolas)
+
+    def family(self) -> str:
+        return self.theme_font or self.font_family
 
     def to_dict(self):
         return dict(self.__dict__)
@@ -122,6 +129,15 @@ FX_CODES = ("none", "glow", "pulse", "rainbow", "rborder", "shine")
 FX_COLORS = {"og": "#fbbf24", "vip": "#f472b6", "sub": "#a78bfa"}
 FX_ROLES = ("sub", "vip", "og")
 FX_ANIMATED = {"pulse", "rainbow", "rborder", "shine"}
+THEME_FX_ANIMATED = {"matrix", "thunder", "fire", "aurora"}     # effect themes that move
+THEME_FX_BG = {"matrix", "thunder", "fire"}                     # …and draw behind the chat
+MATRIX_CHARS = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789Z:=*+-<>"
+
+
+def _mixc(a: QColor, b: QColor, t: float) -> QColor:
+    t = max(0.0, min(1.0, t))
+    return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
+                  int(a.blue() + (b.blue() - a.blue()) * t))
 
 
 def effect_for(msg: dict, effects: dict):
@@ -280,10 +296,14 @@ class _Canvas(QWidget):
                 _tab, _body, shape, tab_path, body_path = it.shp
                 p.translate(it.x + dx, y)
                 fx = it.fx
+                tcol = None
                 if glow:
                     self._glow(p, shape, QColor(it.glow), v._glow_strength(it, now))
                 elif fx in ("glow", "pulse", "rainbow"):
                     self._glow(p, shape, v._fx_color(it, now), v._fx_strength(it, now))
+                elif st.theme_fx != "none" and fx != "rborder":
+                    tcol, ts = v._theme_glow(it, now)
+                    self._glow(p, shape, tcol, ts)
                 p.fillPath(body_path, bub)
                 p.fillPath(tab_path, tabc)
                 if glow:
@@ -298,6 +318,12 @@ class _Canvas(QWidget):
                     c = v._fx_color(it, now)
                     c.setAlphaF(0.85)
                     p.setPen(QPen(c, 1.4))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawPath(shape)
+                elif tcol is not None:                 # effect theme: glowing outline
+                    c = QColor(tcol)
+                    c.setAlphaF(0.92)
+                    p.setPen(QPen(c, max(1.3, float(st.border_width))))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     p.drawPath(shape)
                 elif st.border_width > 0:
@@ -318,6 +344,9 @@ class _Canvas(QWidget):
                     p.fillPath(line, c)
                 elif fx in ("glow", "pulse", "rainbow"):
                     self._glow(p, line, v._fx_color(it, now), v._fx_strength(it, now) * 0.7)
+                elif st.theme_fx != "none" and fx != "rborder":
+                    tc, ts = v._theme_glow(it, now)
+                    self._glow(p, line, tc, ts * 0.6)
                 if fx == "rborder" and not glow:
                     v._rainbow_border(p, line, now)
                 elif fx == "shine":
@@ -530,10 +559,13 @@ class ChatView(QWidget):
         self._scroll_anim.setDuration(260)
         self._scroll_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._scroll_anim.valueChanged.connect(lambda v: self.scroll.verticalScrollBar().setValue(int(v)))
+        self._bgfx_timer = QTimer(self)             # effect-theme background (falling code, lightning, embers)
+        self._bgfx_timer.timeout.connect(self._bgfx_tick)
         self.apply_style()
 
     # ── public API ────────────────────────────────────────────────────────────
     def apply_style(self):
+        self._update_bgfx()
         self.update()
         self.rerender()
 
@@ -627,7 +659,147 @@ class ChatView(QWidget):
         path = QPainterPath()
         path.addRoundedRect(QRectF(self.rect()), 10, 10)
         p.fillPath(path, c)
+        if st.theme_fx in THEME_FX_BG:
+            p.setClipPath(path)
+            self._paint_bgfx(p, time.time())
         p.end()
+
+    # ── effect themes ─────────────────────────────────────────────────────────
+    def _update_bgfx(self):
+        on = self.style_.theme_fx in THEME_FX_BG and self.style_.bg_alpha > 0.05
+        if on and not self._bgfx_timer.isActive():
+            self._bg_last = time.time()
+            self._bgfx_timer.start(66)
+        elif not on and self._bgfx_timer.isActive():
+            self._bgfx_timer.stop()
+            self.update()
+
+    def _bgfx_tick(self):
+        if self.isVisible():
+            self.update()
+
+    def _theme_glow(self, it: "_Item", now: float):
+        """Glow colour + strength of a message for the current effect theme."""
+        st = self.style_
+        fx = st.theme_fx
+        ph = (id(it) // 16 % 997) / 997.0 * 6.283
+        if fx == "matrix":
+            return QColor(st.color_user), 0.55 + 0.12 * math.sin(now * 2.2 + ph)
+        if fx == "thunder":
+            base = QColor(st.color_user)
+            s_ = 0.5 + 0.15 * math.sin(now * 3.0 + ph)
+            period = 5.0 + (id(it) // 16 % 5)
+            t = (now + ph) % period                       # every few seconds: a double lightning flicker
+            if t < 0.26:
+                f = (1.0 if t < 0.07 or 0.13 < t < 0.21 else 0.25) * (1 - t / 0.26)
+                return _mixc(base, QColor("#ffffff"), 0.75 * f), s_ + 1.1 * f
+            return base, s_
+        if fx == "fire":
+            n = (math.sin(now * 9.0 + ph) + math.sin(now * 14.3 + ph * 1.7) + math.sin(now * 5.1 + ph * 2.3)) / 3
+            return _mixc(QColor(st.border_color), QColor(st.color_user), 0.5 + 0.5 * n), 0.62 + 0.28 * n
+        if fx == "aurora":
+            h = 0.30 + 0.45 * (0.5 + 0.5 * math.sin(now * 0.3 + ph * 0.25))   # green → cyan → purple
+            return QColor.fromHsvF(h, 0.65, 1.0), 0.72
+        return QColor(st.border_color), 0.8                                # neon: steady glow
+
+    def _paint_bgfx(self, p: QPainter, now: float):
+        st = self.style_
+        dt = max(0.0, min(0.2, now - getattr(self, "_bg_last", now)))
+        self._bg_last = now
+        w, h = self.width(), self.height()
+        op = max(0.2, min(1.0, st.bg_alpha))
+        if st.theme_fx == "matrix":
+            step = 16
+            cols = max(1, w // step)
+            mc = getattr(self, "_mx_cols", None)
+            if mc is None or len(mc) != cols:
+                mc = self._mx_cols = [[random.uniform(-h, h), random.uniform(60, 160), random.randint(6, 16)]
+                                      for _ in range(cols)]
+            f = QFont("Consolas")
+            f.setPixelSize(14)
+            p.setFont(f)
+            green = QColor(st.color_user)
+            for i, col in enumerate(mc):
+                col[0] += col[1] * dt
+                if col[0] - col[2] * step > h:
+                    col[0], col[1], col[2] = random.uniform(-200, 0), random.uniform(60, 160), random.randint(6, 16)
+                x = i * step + 2
+                head_row = int(col[0] // step)
+                for k in range(col[2]):
+                    row = head_row - k
+                    y = row * step
+                    if y < -step or y > h + step:
+                        continue
+                    ch = MATRIX_CHARS[(i * 31 + row * 17 + int(now * 6) * (k == 0)) % len(MATRIX_CHARS)]
+                    c = QColor("#d8ffd8") if k == 0 else QColor(green)
+                    c.setAlphaF(op * (0.75 if k == 0 else 0.42 * (1 - k / col[2])))
+                    p.setPen(c)
+                    p.drawText(QPointF(x, y), ch)
+        elif st.theme_fx == "thunder":
+            ev = getattr(self, "_bolt", None)
+            if ev is None or now > ev["t"] + ev["len"] + ev["gap"]:
+                x0 = random.uniform(w * 0.1, w * 0.9)
+                pts = [QPointF(x0, 0)]
+                y, x = 0.0, x0
+                end = random.uniform(h * 0.45, h * 0.95)
+                while y < end:
+                    y += random.uniform(14, 34)
+                    x += random.uniform(-26, 26)
+                    pts.append(QPointF(x, y))
+                branch = []
+                if len(pts) > 4:
+                    b0 = pts[random.randint(1, len(pts) // 2)]
+                    bx, by = b0.x(), b0.y()
+                    branch = [QPointF(bx, by)]
+                    for _ in range(random.randint(3, 6)):
+                        by += random.uniform(12, 26)
+                        bx += random.uniform(8, 30) * random.choice((-1, 1))
+                        branch.append(QPointF(bx, by))
+                self._bolt = ev = {"t": now + (0 if ev is None else 0), "len": 0.42, "gap": random.uniform(3.5, 8.0),
+                                   "pts": pts, "br": branch}
+            t = now - ev["t"]
+            if 0 <= t < ev["len"]:
+                f = (1.0 if t < 0.08 or 0.16 < t < 0.3 else 0.35) * (1 - t / ev["len"])
+                flash = QColor(st.color_user)
+                flash.setAlphaF(0.16 * f * op)
+                p.fillRect(self.rect(), flash)
+                for wdt, a in ((10, 0.10), (5, 0.25), (2.2, 0.9)):
+                    c = _mixc(QColor(st.color_user), QColor("#ffffff"), 0.6 if wdt < 3 else 0.0)
+                    c.setAlphaF(a * f * op)
+                    p.setPen(QPen(c, wdt, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                    for line in (ev["pts"], ev["br"]):
+                        if len(line) > 1:
+                            p.drawPolyline(line)
+        elif st.theme_fx == "fire":
+            em = getattr(self, "_embers", None)
+            if em is None:
+                em = self._embers = []
+            want = max(12, w // 14)
+            while len(em) < want:
+                em.append([random.uniform(0, w), h + random.uniform(0, 60), random.uniform(-12, 12),
+                           random.uniform(30, 90), random.uniform(1.6, 3.6), random.uniform(0, 6.28)])
+            hot, cool = QColor(st.color_user), QColor(st.border_color)
+            p.setPen(Qt.PenStyle.NoPen)
+            for e_ in em:
+                e_[0] += (e_[2] + 14 * math.sin(now * 2 + e_[5])) * dt
+                e_[1] -= e_[3] * dt
+                life = 1 - max(0.0, min(1.0, (h - e_[1]) / max(1.0, h * 0.9)))
+                if e_[1] < -10 or life <= 0:
+                    e_[0], e_[1] = random.uniform(0, w), h + random.uniform(0, 40)
+                    continue
+                c = _mixc(cool, hot, life)
+                tw = 0.6 + 0.4 * math.sin(now * 12 + e_[5])
+                c.setAlphaF(op * 0.85 * life * tw)
+                p.setBrush(c)
+                p.drawEllipse(QPointF(e_[0], e_[1]), e_[4], e_[4])
+            g = QLinearGradient(0, h, 0, h * 0.6)                         # warm glow from the bottom
+            c0 = QColor(st.border_color)
+            c0.setAlphaF(0.22 * op * (0.8 + 0.2 * math.sin(now * 7)))
+            c1 = QColor(st.border_color)
+            c1.setAlphaF(0.0)
+            g.setColorAt(0, c0)
+            g.setColorAt(1, c1)
+            p.fillRect(QRectF(0, h * 0.6, w, h * 0.4), g)
 
     def _avail(self) -> float:
         return float(max(120, self.scroll.viewport().width()))
@@ -723,7 +895,7 @@ class ChatView(QWidget):
 
     def _name_font(self) -> QFont:
         st = self.style_
-        f = QFont(st.font_family)
+        f = QFont(st.family())
         f.setPointSizeF(max(6.0, round(st.font_size * st.name_scale, 1)))
         f.setBold(True)
         return f
@@ -843,7 +1015,7 @@ class ChatView(QWidget):
             p.fillPath(circle, col)
             name = (it.msg.get("username") or "?").strip()
             ch = next((c for c in name if c.isalnum()), "?").upper()
-            f = QFont(st.font_family)
+            f = QFont(st.family())
             f.setBold(True)
             f.setPixelSize(int(size * 0.45))
             p.setFont(f)
@@ -908,7 +1080,7 @@ class ChatView(QWidget):
         doc = QTextDocument()
         doc.setDocumentMargin(0)
         doc.setUndoRedoEnabled(False)
-        base = QFont(st.font_family)
+        base = QFont(st.family())
         base.setPointSizeF(st.font_size)
         doc.setDefaultFont(base)
         opt = QTextOption()
@@ -943,7 +1115,7 @@ class ChatView(QWidget):
         def fmt(color, size=st.font_size, bold=False, italic=False):
             f = QTextCharFormat()
             f.setForeground(QColor(color))
-            font = QFont(st.font_family)
+            font = QFont(st.family())
             font.setPointSizeF(size)
             font.setBold(bold)
             font.setItalic(italic)
@@ -1230,7 +1402,8 @@ class ChatView(QWidget):
         for it in self._items:
             if it.y + it.h < vr.top() or it.y > vr.bottom():
                 continue
-            dirty = bool(it.glow and now - it.born < 2.5 and self.style_.highlight_triggers) or it.fx in FX_ANIMATED
+            dirty = (bool(it.glow and now - it.born < 2.5 and self.style_.highlight_triggers) or it.fx in FX_ANIMATED
+                     or self.style_.theme_fx in THEME_FX_ANIMATED)
             for name, url in it.urls.items():
                 img = self.images._imgs.get(url)
                 if isinstance(img, QMovie):
