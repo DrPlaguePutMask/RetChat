@@ -42,7 +42,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "3.8"
+VERSION = "3.8.1"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -1509,6 +1509,7 @@ class MainWindow(QMainWindow):
             else:
                 self.overlay.viewer_bar.set_data({}, False, (), lab)
         for w in self.viewer_windows:
+            w.set_app_options(st.viewers_total, sites)       # counters follow these unless set on their own
             w.set_data(per, lab)
         if hasattr(self, "obs_cb") and self.obs_cb.isChecked():
             self.obs.publish("viewers", {
@@ -1528,6 +1529,7 @@ class MainWindow(QMainWindow):
             g = QApplication.primaryScreen().availableGeometry()
             k = (len(self.viewer_windows) - 1) % 6
             w.move(g.center().x() - 160 + 30 * k, g.top() + 120 + 50 * k)
+        w.set_app_options(self.style_.viewers_total, self._viewer_sites())
         w.set_data(self._viewer_totals(), T("viewers"))
         if cfg is None and self.overlay and self.overlay.locked:
             w.set_locked(True)                          # new counter follows the overlay's lock

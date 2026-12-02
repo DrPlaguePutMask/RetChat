@@ -406,6 +406,7 @@ FA = {
     "Synthwave": "سینت‌ویو",
     "Toxic": "سمی",
     "Lock the overlay and the viewer counters (click-through, they stay on top)": "قفل اورلی و شمارنده‌های بیننده (کلیک‌گذر، همیشه رو)",
+    "Same as the app (Appearance ▸ Viewer count)": "مثل تنظیمات برنامه (ظاهر ← تعداد بیننده)",
 }
 
 

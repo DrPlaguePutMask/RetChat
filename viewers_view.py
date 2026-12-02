@@ -335,6 +335,14 @@ class ViewerWindow(QWidget):
         self.cfg = {"total": bool(c.get("total", True)), "sites": list(c.get("sites", list(ORDER))),
                     "vertical": bool(c.get("vertical", False)), "scale": float(c.get("scale", 1.5)),
                     "locked": bool(c.get("locked", False)), "pos": c.get("pos")}
+        # "follow": use the app's Viewer count settings (total / each site / which sites).  It turns off
+        # when total or sites are changed from this counter's own menu.  Counters saved before this
+        # option existed follow the app unless they had been changed from the defaults.
+        if "follow" in c:
+            self.cfg["follow"] = bool(c["follow"])
+        else:
+            self.cfg["follow"] = self.cfg["total"] and self.cfg["sites"] == list(ORDER)
+        self._app = (True, list(ORDER))                 # the app's (show total, sites to show)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(8, 8, 8, 8)
         lay.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)   # window follows the chips' size
@@ -348,11 +356,28 @@ class ViewerWindow(QWidget):
         self._apply_lock(self.cfg["locked"], show=False)
 
     # data / looks ----------------------------------------------------------
+    def set_app_options(self, show_total: bool, sites):
+        """The app's Viewer count settings; used while this counter follows the app."""
+        self._app = (bool(show_total), list(sites))
+
+    def options(self):
+        """(show total, sites) this counter uses right now."""
+        if self.cfg.get("follow", True):
+            return self._app
+        return self.cfg["total"], self.cfg["sites"]
+
     def set_data(self, per_site: Dict[str, int], label: str):
         self._per, self._label = dict(per_site), label
-        self.bar.set_data(self._per, self.cfg["total"], self.cfg["sites"], label)
-        if not self.cfg["total"] and not self.bar.visible_sites():
+        total, sites = self.options()
+        self.bar.set_data(self._per, total, sites, label)
+        if not total and not self.bar.visible_sites():
             self.bar.set_data(self._per, True, (), label)      # never an empty, invisible window
+
+    def _own(self):
+        """Total / sites were changed from this counter's menu: stop following the app."""
+        if self.cfg.get("follow", True):
+            self.cfg["total"], self.cfg["sites"] = self._app[0], list(self._app[1])
+            self.cfg["follow"] = False
 
     def set_theme(self, style):
         self.bar.set_theme(style)
@@ -403,14 +428,19 @@ class ViewerWindow(QWidget):
             a.setChecked(on)
             a.toggled.connect(fn)
             return a
-        m.addAction(check("Show the total", self.cfg["total"], lambda on: (self.cfg.update(total=on), self._redo())))
+        m.addAction(check("Same as the app (Appearance ▸ Viewer count)", self.cfg.get("follow", True),
+                          lambda on: (self.cfg.update(follow=on), self._redo())))
+        cur_total, cur_sites = self.options()
+        m.addAction(check("Show the total", cur_total,
+                          lambda on: (self._own(), self.cfg.update(total=on), self._redo())))
         sm = m.addMenu(T("Sites"))
         for pf in ORDER:
             a = QAction(NAMES[pf], sm)
             a.setCheckable(True)
-            a.setChecked(pf in self.cfg["sites"])
+            a.setChecked(pf in cur_sites)
 
             def tog(on, pf=pf):
+                self._own()
                 s = [x for x in self.cfg["sites"] if x != pf] + ([pf] if on else [])
                 self.cfg["sites"] = [x for x in ORDER if x in s]
                 self._redo()
