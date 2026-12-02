@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeyEvent
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout,
+from PyQt6.QtWidgets import (QWidget, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout)
 
 from i18n import T, translate_tree
@@ -113,6 +113,22 @@ class BindingDialog(QDialog):
         self.word.setProperty("noTranslate", True)
         self.key.setProperty("noTranslate", True)
         translate_tree(self)
+        self._fit()
+
+    def _fit(self):
+        """Size the dialog to its (styled, translated) contents: number boxes wide enough for their
+        values, and longer texts – e.g. Persian – never squeezed by the 520 px minimum."""
+        import theme
+        self.ensurePolished()
+        for w in self.findChildren(QWidget):
+            w.ensurePolished()
+        theme.fit_number_boxes(self)
+        self.setMinimumWidth(max(520, self.minimumSizeHint().width()))
+        self.resize(max(self.width(), self.sizeHint().width()), self.sizeHint().height())
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._fit()                                   # the style sheet is fully applied now
 
     def _section(self, lay, text):
         l = QLabel(text)

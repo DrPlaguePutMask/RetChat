@@ -44,7 +44,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
 - **Works in games**: keys are sent as hardware scan codes, which games actually read.
-- **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes and **effect themes** (Matrix, Thunder, Fire…), glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
+- **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes **effect themes** (Matrix, Thunder, Fire…) and **game themes** (Football, Valorant, Counter-Strike, Fortnite, PUBG, Dota 2, GTA 6 styles), glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
 - **Overlay and OBS**: a transparent always-on-top chat window, and a web page you add to OBS as a Browser source (even from another PC).
 - **Live viewer count**: viewers of every connected channel, in total and per site: above the chat, in **floating viewer counters** you can place anywhere on your screen, and as their own OBS source.
 - **Proxy per channel** for networks where some sites are blocked.
@@ -111,7 +111,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 
 | Item | What it does |
 |---|---|
-| **🌐 Language** | Switch between **English** and **فارسی**. RetChat restarts in the chosen language. |
+| **🌐 English / فارسی** | Two buttons side by side; the highlighted one is the current language. Click the other one and RetChat restarts in that language. |
 | **🛡 Run as admin** | Games that run as administrator ignore keys from normal apps. Click this to restart RetChat with admin rights. When RetChat already has them, it shows **Admin ✓**. |
 
 ### Channels tab
@@ -187,6 +187,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Layout** | **Bubbles** (rounded, name on top) or **Compact** (one line per message). |
 | **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Matrix, Thunder, Fire and Lava set *Chat area opacity* to 85 % so their background shows; lower it to keep only the glow. You can still fine-tune each colour afterwards. |
 | **Big effects on messages** | Effect themes only: some messages get a big theme effect – **Thunder** strikes lightning onto the message, **Matrix** a code storm, **Fire / Lava** a burst of flames, **Aurora** a colour wave, the neon themes glowing rings – and the message flares up. **For:** VIP / mod / sub messages, random messages (about 1 in 12), or both. At most one every 4 seconds; also on the OBS chat page. Untick to turn them off. |
+| **Game themes** | Their own row under *Theme*: **Football** (grass name tab with mowing stripes and chalk lines, a pitch behind the chat, big effect: a ball curls into the net with confetti and **GOAL!**; tick **Footballs rain now and then** for footballs falling every few minutes), **Valorant style** (cut corners, sharp shards, slash effect), **Counter-Strike style** (brushed steel, hazard stripes, flashbang or smoke effect), **Fortnite style** (glossy blue, building grid, closing storm), **PUBG style** (camo, crate-wood tab, a plane drops a supply crate), **Dota 2 style** (cracked stone, crimson and gold, rune circle) and **GTA 6 style** (neon sunset, palms, police lights and wanted stars). All drawn by RetChat itself – no game logos or artwork. They work in the app, the chat overlay and on OBS. |
 | **Colours** | Message text, name, message background, name background, message border and chat-area background. |
 | **Message / chat area opacity** | How see-through the message boxes and the whole chat area are. |
 | **Name size** | Name size compared with the message text. |
@@ -209,7 +210,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | Button | What it does |
 |---|---|
 | **⧉ Overlay** | Opens a transparent, always-on-top chat window. Drag it to move; resize from the corner. |
-| **🔓 / 🔒** | Locks the overlay **and the viewer counters** so clicks go through them to the game underneath; they stay on top of other apps. Click again to unlock. |
+| **🔓 / 🔒** | Locks the overlay **and the viewer counters** so clicks go through them to the game underneath; they stay on top of other apps. A locked chat overlay hides its scroll bar and always stays at the newest message. Click again to unlock. |
 | **💾** | Saves the chat as a JSON file. |
 | **Links / right-click** | In the app window, links in messages are clickable (they open in your browser). Right-click a message to **copy the message, its text or its link**. (Not in the overlay or OBS.) |
 | **🧹** | Clears the chat. |

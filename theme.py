@@ -117,6 +117,81 @@ QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; color
 """
 
 
+def fit_number_boxes(root) -> None:
+    """Number boxes show up/down arrows: make each wide enough for its biggest value."""
+    from PyQt6.QtGui import QFontMetrics
+    from PyQt6.QtWidgets import QDoubleSpinBox, QSpinBox
+    for sp in root.findChildren((QSpinBox, QDoubleSpinBox)):
+        fm = QFontMetrics(sp.font())
+        texts = [sp.textFromValue(sp.maximum()), sp.textFromValue(sp.minimum()), sp.specialValueText() or ""]
+        w = max(fm.horizontalAdvance(sp.prefix() + t + sp.suffix()) for t in texts)
+        need = max(w + 10 + 24 + 12, sp.sizeHint().width())   # Qt's own measure includes the style padding
+        sp.setMaximumWidth(max(sp.maximumWidth(), need))
+        sp.setMinimumWidth(max(sp.minimumWidth(), need))
+
+
+def arrows_css() -> str:
+    """Little chevrons so every drop-down and number box shows that it opens / can be stepped.
+
+    Drawn once as PNGs in the cache folder (like the checkbox tick)."""
+    from pathlib import Path
+    from PyQt6.QtCore import QPointF, Qt
+    from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
+    folder = Path.home() / ".ret_chat_cache"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        paths = {}
+        for name, colour, up in (("down", "#c5c9d8", False), ("up", "#c5c9d8", True),
+                                 ("down_off", "#555b70", False), ("up_off", "#555b70", True)):
+            pm = QPixmap(32, 32)
+            pm.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            pen = QPen(QColor(colour), 4.0)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            p.setPen(pen)
+            pts = [QPointF(8, 20), QPointF(16, 12), QPointF(24, 20)] if up else \
+                  [QPointF(8, 12), QPointF(16, 20), QPointF(24, 12)]
+            p.drawPolyline(pts)
+            p.end()
+            path = folder / f"arrow_{name}.png"
+            pm.save(str(path))
+            paths[name] = path.as_posix()
+    except Exception:
+        return ""
+    try:                                   # right-to-left (Persian): the arrows sit on the left
+        import i18n
+        side = "left" if i18n.LANG == "fa" else "right"
+    except Exception:
+        side = "right"
+    return f"""
+QComboBox, QFontComboBox {{ padding-{side}: 26px; }}
+QComboBox::drop-down, QFontComboBox::drop-down {{
+    subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: none; }}
+QComboBox::down-arrow, QFontComboBox::down-arrow {{ image: url({paths['down']}); width: 12px; height: 12px; }}
+QComboBox::down-arrow:on, QFontComboBox::down-arrow:on {{ image: url({paths['up']}); }}
+QComboBox::down-arrow:disabled, QFontComboBox::down-arrow:disabled {{ image: url({paths['down_off']}); }}
+QSpinBox, QDoubleSpinBox {{ padding-{side}: 24px; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{
+    subcontrol-origin: border; subcontrol-position: top right; width: 20px;
+    border: none; border-left: 1px solid {BORDER}; border-top-right-radius: 8px; background: transparent; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{
+    subcontrol-origin: border; subcontrol-position: bottom right; width: 20px;
+    border: none; border-left: 1px solid {BORDER}; border-bottom-right-radius: 8px; background: transparent; }}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{ background: {CARD_HI}; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url({paths['up']}); width: 10px; height: 10px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url({paths['down']}); width: 10px; height: 10px; }}
+QSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:disabled,
+QSpinBox::up-arrow:off, QDoubleSpinBox::up-arrow:off {{ image: url({paths['up_off']}); }}
+QSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:disabled,
+QSpinBox::down-arrow:off, QDoubleSpinBox::down-arrow:off {{ image: url({paths['down_off']}); }}
+QPushButton#langBtn {{ padding: 3px 12px; font-size: 12px; border-radius: 6px; min-height: 18px; }}
+QPushButton#langBtn:checked {{ background: {ACCENT}; border-color: {ACCENT}; color: white; font-weight: 700; }}
+"""
+
+
 def checkbox_css() -> str:
     """Draw a white tick PNG once and point the checkbox indicator at it."""
     from pathlib import Path
@@ -136,6 +211,6 @@ def checkbox_css() -> str:
         p.drawPolyline([QPointF(8, 17), QPointF(14, 23), QPointF(24, 10)])
         p.end()
         pm.save(str(path))
-        return "QCheckBox::indicator:checked { image: url(%s); }" % path.as_posix()
+        return "QCheckBox::indicator:checked { image: url(%s); }" % path.as_posix() + arrows_css()
     except Exception:
         return ""

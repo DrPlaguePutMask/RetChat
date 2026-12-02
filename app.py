@@ -33,6 +33,7 @@ from i18n import T, translate_tree
 from binding_dialog import BindingDialog
 from bindings import DEFAULT_BOTS, Binding, BindingManager, bot_names, is_bot
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
+import game_themes
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
@@ -42,7 +43,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "3.9"
+VERSION = "4.0"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -90,6 +91,20 @@ FX_THEMES = [
 for _n, _t in FX_THEMES:
     if _t["theme_fx"] in ("matrix", "thunder", "fire"):
         _t["bg_alpha"] = 0.85
+
+# game-flavoured themes: textures, a game background and a big effect of their own (all drawn by
+# RetChat itself – no logos or artwork of the games)
+GAME_THEMES = [
+    ("Football", _theme("#f1fff3", "#ffffff", "#0b2914", "#2f8f3a", "#f4fff6", "#0a2412", 0.9, "football")),
+    ("Valorant style", _theme("#ece8e1", "#ff4655", "#0f1923", "#1b2733", "#ff4655", "#0b121a", 0.92, "valorant")),
+    ("Counter-Strike style", _theme("#e8e2d0", "#f5a623", "#1c1f1a", "#3a3f2e", "#c98a2b", "#13140f", 0.92, "cs")),
+    ("Fortnite style", _theme("#ffffff", "#ffe23d", "#1a1450", "#2d6cf0", "#b44dff", "#110a2e", 0.92, "fortnite")),
+    ("PUBG style", _theme("#efe6cf", "#e8b84a", "#262a1c", "#6b4f2a", "#a89a6a", "#181a12", 0.92, "pubg")),
+    ("Dota 2 style", _theme("#ece3d0", "#e8b25a", "#1a1412", "#5a1a14", "#b8863b", "#0e0b0a", 0.92, "dota")),
+    ("GTA 6 style", _theme("#fff4f0", "#ff5fa2", "#1b1030", "#251243", "#ff5fa2", "#120a24", 0.92, "gta")),
+]
+for _n, _t in GAME_THEMES:
+    _t["bg_alpha"] = 0.8
 
 FA_EN_RESTART = {"fa": "برای تغییر زبان به فارسی، RetChat دوباره اجرا شود؟",
                  "en": "Restart RetChat to switch the language to English?"}
@@ -397,6 +412,7 @@ class OverlayWindow(QWidget):
         self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, locked)
         self.bar.setVisible(not locked)
         self.grip.setVisible(not locked)
+        self.view.set_force_bottom(locked)          # no scroll bar, always the newest messages
         self.setGeometry(geo)
         self.show()
 
@@ -457,11 +473,15 @@ class MainWindow(QMainWindow):
         self._top_timer = QTimer(self)                   # keep overlay + counters above games
         self._top_timer.timeout.connect(self._keep_on_top)
         self._top_timer.start(2000)
+        self._train_timer = QTimer(self)                 # game themes: footballs now and then
+        self._train_timer.timeout.connect(self._theme_rain_tick)
+        self._train_timer.start(5000)
         self._quitting = False
         self._rate: deque = deque(maxlen=600)
 
         self._build()
         self.load_settings()
+        theme.fit_number_boxes(self)
 
         self._tick = QTimer(self)
         self._tick.timeout.connect(self._periodic)
@@ -501,15 +521,23 @@ class MainWindow(QMainWindow):
         # second row: language + admin status (own row so nothing gets cut off)
         head2 = QHBoxLayout()
         head2.addWidget(label("🌐", muted=True))
-        self.lang_box = QComboBox()
-        self.lang_box.setObjectName("small")
+        # both languages side by side (no drop-down): the current one is highlighted
+        from PyQt6.QtWidgets import QButtonGroup
+        self.lang_btns = {}
+        self._lang_group = QButtonGroup(self)
+        self._lang_group.setExclusive(True)
         for code, name_ in i18n.LANGUAGES:
-            self.lang_box.addItem(name_, code)
-        self.lang_box.setCurrentIndex(max(0, self.lang_box.findData(i18n.LANG)))
-        self.lang_box.setToolTip("Language")
-        self.lang_box.setProperty("noTranslate", True)
-        self.lang_box.currentIndexChanged.connect(self._change_language)
-        head2.addWidget(self.lang_box)
+            b_ = QPushButton(name_)
+            b_.setObjectName("langBtn")
+            b_.setCheckable(True)
+            b_.setChecked(code == i18n.LANG)
+            b_.setCursor(Qt.CursorShape.PointingHandCursor)
+            b_.setProperty("noTranslate", True)
+            b_.setToolTip("Language")
+            b_.clicked.connect(lambda _=False, c=code: self._change_language(c))
+            self._lang_group.addButton(b_)
+            self.lang_btns[code] = b_
+            head2.addWidget(b_)
         head2.addStretch()
         self.admin_pill = QLabel()
         head2.addWidget(self.admin_pill)
@@ -604,22 +632,25 @@ class MainWindow(QMainWindow):
         cv.addLayout(top)
         pr = QHBoxLayout()
         pr.setSpacing(6)
+        # type + Test on the first line, host : port on the second (one line squeezed the address)
         self.proxy_type = QComboBox()
         self.proxy_type.addItem("SOCKS5", "socks5")
         self.proxy_type.addItem("HTTP", "http")
         pr.addWidget(self.proxy_type)
-        self.proxy_host = QLineEdit("127.0.0.1")
-        self.proxy_host.setPlaceholderText("host")
-        pr.addWidget(self.proxy_host, 1)
-        pr.addWidget(label(":", muted=True))
-        self.proxy_port = QSpinBox()
-        self.proxy_port.setRange(1, 65535)
-        self.proxy_port.setValue(10808)
-        self.proxy_port.setFixedWidth(74)
-        pr.addWidget(self.proxy_port)
+        pr.addStretch(1)
         self.proxy_test_btn = button("Test", self.test_proxy, tip="Check the proxy can reach the internet")
         pr.addWidget(self.proxy_test_btn)
         cv.addLayout(pr)
+        pr2 = QHBoxLayout()
+        self.proxy_host = QLineEdit("127.0.0.1")
+        self.proxy_host.setPlaceholderText("host")
+        pr2.addWidget(self.proxy_host, 1)
+        pr2.addWidget(label(":", muted=True))
+        self.proxy_port = QSpinBox()
+        self.proxy_port.setRange(1, 65535)
+        self.proxy_port.setValue(10808)
+        pr2.addWidget(self.proxy_port)
+        cv.addLayout(pr2)
         self.proxy_result = label("v2ray / xray default: SOCKS5 127.0.0.1:10808 (HTTP 10809). "
                                   "Channels set to Route ▸ Proxy use this.", muted=True)
         self.proxy_result.setWordWrap(True)
@@ -790,11 +821,24 @@ class MainWindow(QMainWindow):
                 % (th["color_user"], th["bg"], th["color_user"]))
             b.clicked.connect(lambda _, t=th: self.apply_theme(t))
             grid.addWidget(b, rows_ + 1 + n_ // 6, n_ % 6)
+        grow_ = rows_ + 1 + (len(FX_THEMES) + 5) // 6
+        grid.addWidget(label("Game themes", muted=True), grow_, 0, 1, 6)
+        for n_, (name_, th) in enumerate(GAME_THEMES):
+            b = QPushButton()
+            b.setFixedSize(28, 28)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(name_)
+            b.setIcon(QIcon(game_themes.button_icon(th["theme_fx"], th)))
+            b.setIconSize(QSize(24, 24))
+            b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
+                            "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
+            b.clicked.connect(lambda _, t=th: self.apply_theme(t))
+            grid.addWidget(b, grow_ + 1 + n_ // 6, n_ % 6)
         r.addLayout(grid)
         r.addStretch()
         v.addLayout(r)
-        btip = ("Effect themes only: some messages get a big theme effect – Thunder strikes lightning, "
-                "Matrix a code storm, Fire a flame burst, Aurora a colour wave, neon themes a pulse.")
+        btip = ("Effect and game themes: some messages get a big theme effect – Thunder strikes lightning, "
+                "Matrix a code storm, Football scores a goal, PUBG drops a supply crate…")
         self.burst_cb = QCheckBox("Big effects on messages")
         self.burst_cb.setToolTip(btip)
         self.burst_cb.toggled.connect(lambda on: (self._set("theme_bursts_on", on), self.burst_box.setEnabled(on)))
@@ -810,7 +854,13 @@ class MainWindow(QMainWindow):
         self.burst_box.currentIndexChanged.connect(
             lambda i: self._set("theme_bursts", self.burst_box.itemData(i) or "both"))
         rb.addWidget(self.burst_box, 1)
+        rb.addWidget(button("Test", self._test_burst, tip="Play the big effect of the theme now"))
         v.addLayout(rb)
+        self.train_cb = QCheckBox("Footballs rain now and then")
+        self.train_cb.setToolTip("Football theme: drawn footballs rain down at random times. Uses the amount, "
+                                 "whole-screen and OBS choices of Emoji rain.")
+        self.train_cb.toggled.connect(lambda on: self._set("theme_rain", on))
+        v.addWidget(self.train_cb)
 
         self.color_btns = {}
         for key, text in (("color_text", "Message colour"), ("color_user", "Name colour"),
@@ -1047,13 +1097,17 @@ class MainWindow(QMainWindow):
         v.addSpacing(8)
         v.addWidget(label("OBS browser source", "h2"))
         r = QHBoxLayout()
-        self.obs_cb = QCheckBox("Serve chat as a web page, port")
+        self.obs_cb = QCheckBox("Serve chat as a web page")
         self.obs_cb.toggled.connect(self.toggle_obs)
         r.addWidget(self.obs_cb)
+        r.addStretch()
+        v.addLayout(r)
+        r = QHBoxLayout()                            # port on its own line so the row fits the sidebar
+        r.addSpacing(22)
+        r.addWidget(label("Port"))
         self.obs_port = QSpinBox()
         self.obs_port.setRange(1024, 65535)
         self.obs_port.setValue(8787)
-        self.obs_port.setFixedWidth(80)
         self.obs_port.editingFinished.connect(lambda: self.obs_cb.isChecked() and self.toggle_obs(True))
         r.addWidget(self.obs_port)
         r.addStretch()
@@ -1124,7 +1178,7 @@ class MainWindow(QMainWindow):
                  self.rain_cb, self.rain_trig_cb,
                  self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb,
                  self.viewers_cb, self.viewers_ov_cb, self.viewers_total_cb, self.viewers_sites_cb,
-                 *self.viewers_pf.values(), self.burst_box, self.burst_cb)
+                 *self.viewers_pf.values(), self.burst_box, self.burst_cb, self.train_cb)
         for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
                   self.barh_sl, self.barf_sl, *extra, *self.checks.values()):
             w.blockSignals(True)
@@ -1148,6 +1202,7 @@ class MainWindow(QMainWindow):
         self.burst_box.setCurrentIndex(max(0, self.burst_box.findData(st.theme_bursts)))
         self.burst_cb.setChecked(st.theme_bursts_on)
         self.burst_box.setEnabled(st.theme_bursts_on)
+        self.train_cb.setChecked(st.theme_rain)
         self.viewers_total_cb.setChecked(st.viewers_total)
         self.viewers_sites_cb.setChecked(st.viewers_sites)
         for pf, cb in self.viewers_pf.items():
@@ -1304,7 +1359,7 @@ class MainWindow(QMainWindow):
         cfg.update(layout=st.layout, radius=st.radius, show_time=st.show_time, anim_in=st.anim_in,
                    fade_after=st.fade_after, border_width=st.border_width, border_color=st.border_color,
                    name_scale=st.name_scale, show_avatars=st.show_avatars, rain_in_chat=st.rain_obs_chat,
-                   theme_fx=st.theme_fx, font_family=st.family())
+                   theme_fx=st.theme_fx, font_family=st.family(), bg_alpha=st.bg_alpha)
         nc = QColor(st.name_bg)
         cfg["name_rgba"] = f"rgba({nc.red()},{nc.green()},{nc.blue()},{st.bubble_alpha:.2f})"
         self.obs.publish("config", cfg)
@@ -1314,7 +1369,10 @@ class MainWindow(QMainWindow):
         return {
             "id": f"{m.get('source', '')}|{m.get('id', '')}",
             "username": m.get("username", "?"),
-            "color": _readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user,
+            "color": game_themes.tab_name_color(
+                st.theme_fx, _readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user,
+                st.name_bg) if st.layout == "bubbles" else
+            (_readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user),
             "parts": m.get("parts") or [{"type": "text", "text": m.get("text", "")}],
             "badges": m.get("badges") or [],
             "platform": m.get("platform", ""),
@@ -1656,11 +1714,47 @@ class MainWindow(QMainWindow):
                 (mode in ("both", "random") and random.random() < self.BURST_CHANCE)):
             return
         self._last_burst = now
+        self._burst_everywhere(msg)
+
+    def _burst_everywhere(self, msg: Optional[dict]):
+        st = self.style_
         self.view.burst(msg)
         if self.overlay:
             self.overlay.view.burst(msg)
         if self.obs_cb.isChecked():
-            self.obs.publish("burst", {"fx": st.theme_fx, "id": f"{msg.get('source', '')}|{msg.get('id', '')}"})
+            mid = f"{msg.get('source', '')}|{msg.get('id', '')}" if msg else ""
+            self.obs.publish("burst", {"fx": st.theme_fx, "id": mid, "label": T("GOAL!")})
+
+    def _test_burst(self):
+        if self.style_.theme_fx == "none":
+            self.view.log(T("Pick an effect or game theme first (Appearance ▸ Theme)."))
+            return
+        last = next((m for m in reversed(self.view._msgs) if not m.get("system")), None)
+        self._burst_everywhere(last)
+        if self.style_.theme_fx in game_themes.GAME_RAIN:
+            self._theme_rain(force=True)
+
+    def _theme_rain_tick(self):
+        """Game themes with a rain (Football): drawn drops at random times, every minute or two."""
+        st = self.style_
+        now = time.time()
+        if st.theme_fx not in game_themes.GAME_RAIN or not st.theme_rain:
+            self._next_theme_rain = 0.0
+            return
+        if not getattr(self, "_next_theme_rain", 0.0):
+            self._next_theme_rain = now + random.uniform(40, 110)
+        elif now >= self._next_theme_rain:
+            self._next_theme_rain = now + random.uniform(50, 150)
+            self._theme_rain()
+
+    def _theme_rain(self, force: bool = False):
+        st = self.style_
+        if not force and time.time() - getattr(self, "_last_rain", 0) < st.rain_cooldown:
+            return
+        self._last_rain = time.time()
+        kind = game_themes.GAME_RAIN.get(st.theme_fx)
+        if kind:
+            self._rain_everywhere({"draw": kind}, amount=max(6, int(st.rain_amount * 0.6)))
 
     def _maybe_rain(self, msg: dict):
         st = self.style_
@@ -1678,17 +1772,18 @@ class MainWindow(QMainWindow):
         proxy = msg.get("proxy") or None
         self._rain_everywhere(sym, proxy)
 
-    def _rain_everywhere(self, sym: dict, proxy=None):
+    def _rain_everywhere(self, sym: dict, proxy=None, amount: Optional[int] = None):
         st = self.style_
-        self.view.rain(sym, proxy)
+        amount = st.rain_amount if amount is None else amount
+        self.view.rain(sym, proxy, amount)
         if self.overlay:
-            self.overlay.view.rain(sym, proxy)
+            self.overlay.view.rain(sym, proxy, amount)
         if st.rain_screen:
             if self.screen_rain is None:
                 self.screen_rain = ScreenRain(self.images)
-            self.screen_rain.rain(sym, st.rain_amount, proxy, st.rain_screen_monitor)
+            self.screen_rain.rain(sym, amount, proxy, st.rain_screen_monitor)
         if self.obs_cb.isChecked():
-            self.obs.publish("rain", {**sym, "amount": st.rain_amount})
+            self.obs.publish("rain", {**sym, "amount": amount})
 
     def _test_rain(self):
         self._rain_everywhere({"emoji": random.choice(["🎉", "🔥", "😂", "❤️", "⭐", "🍕", "👑", "💎"])})
@@ -2006,14 +2101,12 @@ class MainWindow(QMainWindow):
         else:
             self.elev_warn.hide()
 
-    def _change_language(self):
-        code = self.lang_box.currentData()
+    def _change_language(self, code: str):
         if code == i18n.LANG:
+            self.lang_btns[code].setChecked(True)
             return
         if QMessageBox.question(self, "RetChat", FA_EN_RESTART[code]) != QMessageBox.StandardButton.Yes:
-            self.lang_box.blockSignals(True)
-            self.lang_box.setCurrentIndex(max(0, self.lang_box.findData(i18n.LANG)))
-            self.lang_box.blockSignals(False)
+            self.lang_btns[i18n.LANG].setChecked(True)       # stay on the current language
             return
         self._lang_next = code
         self.save_settings()

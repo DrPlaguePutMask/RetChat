@@ -426,6 +426,25 @@ FA = {
     "VIP / mod / sub": "VIP / مدیر / مشترک",
     "Big effects on messages": "افکت بزرگ روی پیام‌ها",
     "For:": "برای:",
+    # ── 4.0: game themes ──
+    "Game themes": "تم‌های بازی",
+    "Football": "فوتبال",
+    "Valorant style": "سبک والورانت",
+    "Counter-Strike style": "سبک کانتر استرایک",
+    "Fortnite style": "سبک فورتنایت",
+    "PUBG style": "سبک پابجی",
+    "Dota 2 style": "سبک دوتا ۲",
+    "GTA 6 style": "سبک جی‌تی‌اِی ۶",
+    "GOAL!": "گُل!",
+    "Effect and game themes: some messages get a big theme effect – Thunder strikes lightning, Matrix a code storm, Football scores a goal, PUBG drops a supply crate…":
+        "تم‌های افکت‌دار و تم‌های بازی: بعضی پیام‌ها یک افکت بزرگ می‌گیرند – رعد و برق صاعقه می‌زند، ماتریکس طوفان کد، فوتبال گل می‌زند، پابجی جعبه‌ی تدارکات می‌اندازد…",
+    "Play the big effect of the theme now": "همین حالا افکت بزرگ تم را نشان بده",
+    "Footballs rain now and then": "هر از گاهی توپ فوتبال ببارد",
+    "Football theme: drawn footballs rain down at random times. Uses the amount, whole-screen and OBS choices of Emoji rain.":
+        "تم فوتبال: هر چند وقت یک بار، در زمان‌های تصادفی توپ فوتبال می‌بارد. مقدار، باران روی کل صفحه و تنظیم OBS از بخش «باران ایموجی» گرفته می‌شود.",
+    "Pick an effect or game theme first (Appearance ▸ Theme).": "اول یک تم افکت‌دار یا تم بازی انتخاب کنید (ظاهر ← تم).",
+    "Serve chat as a web page": "نمایش چت به‌صورت صفحه‌ی وب",
+    "Port": "پورت",
 }
 
 

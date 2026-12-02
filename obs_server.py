@@ -447,6 +447,7 @@ body.viewersonly #viewers{display:flex}
 .mitem.on{opacity:1;transform:none} .mitem.off{opacity:0;transform:none;transition:opacity .45s ease}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
+/*GAMECSS*/
 </style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div><div id="viewers"></div><div id="fxl"></div>
 <script>
 const Q=new URLSearchParams(location.search);
@@ -457,12 +458,15 @@ if(RAINONLY)document.body.classList.add('rainonly');
 const chat=document.getElementById('chat'), bars=document.getElementById('bars');
 if(!showChat) chat.style.display='none'; if(!showBars) bars.style.display='none';
 let cfg={};
+const GAMEFX=['football','valorant','cs','fortnite','pubg','dota','gta'];
 function img(src,cls,title,fallback){const i=document.createElement('img');i.src=src;if(cls)i.className=cls;
   if(title)i.title=title;if(fallback)i.onerror=()=>{i.onerror=null;i.src=fallback};return i}
 function via(u,p){return '/img?u='+encodeURIComponent(u)+'&p='+encodeURIComponent(p||'')}
 function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
   for(const k of [...document.body.classList])if(k.startsWith('tfx-'))document.body.classList.remove(k);
   if(c.theme_fx&&c.theme_fx!=='none')document.body.classList.add('tfx-'+c.theme_fx);
+  document.body.classList.toggle('gbg',GAMEFX.includes(c.theme_fx));
+  r.setProperty('--bga',Math.max(0,Math.min(1,+(c.bg_alpha??0))));
   if(c.font_files&&c.font_files.length){            // RetChat sends the font file itself
     let fs=document.getElementById('rcfont');
     if(!fs){fs=document.createElement('style');fs.id='rcfont';document.head.append(fs)}
@@ -568,7 +572,8 @@ function rain(r){
     const size=(22+Math.random()*24)*big;el.style.left=(Math.random()*96)+'vw';el.style.top=-(size+14)+'px';
     el.style.setProperty('--dx',(Math.random()*80-40)+'px');el.style.setProperty('--rot',(Math.random()*500-250)+'deg');
     el.style.animationDuration=(2.2+Math.random()*1.8)+'s';el.style.animationDelay=(Math.random()*1.4)+'s';
-    if(r.url){el.style.height=size+'px';el.append(img(via(r.url,''),'',r.name||''))}
+    if(r.draw){if(!GDRAWN[r.draw])return;el.style.height=size+'px';el.append(img(GDRAWN[r.draw],'',''))}
+    else if(r.url){el.style.height=size+'px';el.append(img(via(r.url,''),'',r.name||''))}
     else{el.style.fontSize=size+'px';el.textContent=r.emoji||''}
     el.addEventListener('animationend',()=>el.remove());document.body.append(el)}}
 // ── viewer count page ──
@@ -637,7 +642,8 @@ function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('f
   const css=getComputedStyle(document.documentElement),user=css.getPropertyValue('--user').trim()||'#7cc4ff',bc=css.getPropertyValue('--bc').trim()||user;
   const add=(el,ms)=>{L.append(el);setTimeout(()=>el.remove(),ms)};
   const flash=(c,ms)=>{const f=document.createElement('div');f.className='fxflash';f.style.background=c;add(f,ms||1000)};
-  if(b.fx==='thunder'){flash(`color-mix(in srgb,${user} 50%,#fff)`);
+  if(GAMEFX.includes(b.fx)){gameBurst(b,x,y,L,add,flash,user,bc)}
+  else if(b.fx==='thunder'){flash(`color-mix(in srgb,${user} 50%,#fff)`);
     const jag=(x0,y0,x1,y1,j)=>{const n=Math.max(6,Math.round(Math.abs(y1-y0)/26)),p=[[x0,y0]];
       for(let i=1;i<n;i++){const t=i/n;p.push([x0+(x1-x0)*t+(Math.random()*2-1)*j,y0+(y1-y0)*t])}p.push([x1,y1]);return p};
     const lines=[jag(x+(Math.random()-.5)*innerWidth*.6,0,x,y,30)];
@@ -662,6 +668,7 @@ function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('f
   else if(b.fx==='aurora'){const w=document.createElement('div');w.className='fxwave';add(w,1900)}
   else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
       r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}
+/*GAMEJS*/
 function connect(){const es=new EventSource('/events');
   es.addEventListener('burst',e=>burst(JSON.parse(e.data)));
   es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));
@@ -679,3 +686,6 @@ function connect(){const es=new EventSource('/events');
 connect();
 </script></body></html>
 """
+
+from obs_game import GAME_CSS, GAME_JS                  # game themes (textures, backgrounds, big effects)  # noqa: E402
+PAGE = PAGE.replace("/*GAMECSS*/", GAME_CSS).replace("/*GAMEJS*/", GAME_JS)
