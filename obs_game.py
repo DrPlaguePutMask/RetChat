@@ -33,21 +33,25 @@ def _pent(cx, cy, r, rot):
 def ball_svg() -> str:
     cx = cy = 50
     r = 46
-    pr = r * 0.36
-    seams = "".join(
-        f"<line x1='{_f(cx + pr * math.cos(a))}' y1='{_f(cy + pr * math.sin(a))}' "
-        f"x2='{_f(cx + r * .72 * math.cos(a))}' y2='{_f(cy + r * .72 * math.sin(a))}'/>"
-        for a in (i * 2 * math.pi / 5 - math.pi / 2 for i in range(5)))
-    outer = "".join(
-        f"<polygon points='{_pent(cx + r * .92 * math.cos(a), cy + r * .92 * math.sin(a), pr * .95, a + math.pi / 2)}'/>"
-        for a in (i * 2 * math.pi / 5 - math.pi / 2 + math.pi / 5 for i in range(5)))
+    pr = r * 0.33
+    outer = [(cx + r * .84 * math.cos(a), cy + r * .84 * math.sin(a), a)
+             for a in (i * 2 * math.pi / 5 - math.pi / 2 + math.pi / 5 for i in range(5))]
+    seams = []
+    for i in range(5):
+        a = i * 2 * math.pi / 5 - math.pi / 2
+        mx, my = cx + r * .62 * math.cos(a), cy + r * .62 * math.sin(a)
+        seams.append(f"<line x1='{_f(cx + pr * math.cos(a))}' y1='{_f(cy + pr * math.sin(a))}' x2='{_f(mx)}' y2='{_f(my)}'/>")
+        for ox, oy, _ in (outer[i - 1], outer[i]):
+            seams.append(f"<line x1='{_f(mx)}' y1='{_f(my)}' x2='{_f(ox)}' y2='{_f(oy)}'/>")
+        seams.append(f"<line x1='{_f(mx)}' y1='{_f(my)}' x2='{_f(cx + r * 1.1 * math.cos(a))}' y2='{_f(cy + r * 1.1 * math.sin(a))}'/>")
+    pents = "".join(f"<polygon points='{_pent(ox, oy, pr * .8, a + math.pi / 2)}'/>" for ox, oy, a in outer)
     return _svg(100, 100,
                 "<defs><radialGradient id='g' cx='.35' cy='.3' r='.8'><stop offset='0' stop-color='#fff'/>"
                 "<stop offset='.55' stop-color='#eceff1'/><stop offset='1' stop-color='#9aa3aa'/></radialGradient>"
                 f"<clipPath id='c'><circle cx='50' cy='50' r='{r}'/></clipPath></defs>"
                 f"<circle cx='50' cy='50' r='{r}' fill='url(#g)'/>"
-                f"<g clip-path='url(#c)'><g stroke='#2a2e34' stroke-width='2.2'>{seams}</g>"
-                f"<g fill='#16181c'><polygon points='{_pent(cx, cy, pr, 0)}'/>{outer}</g></g>"
+                f"<g clip-path='url(#c)'><g stroke='#3c4046' stroke-width='2.8'>{''.join(seams)}</g>"
+                f"<g fill='#16181c'><polygon points='{_pent(cx, cy, pr, 0)}'/>{pents}</g></g>"
                 f"<circle cx='50' cy='50' r='{r}' fill='none' stroke='#14161a' stroke-width='2.4'/>")
 
 
@@ -73,6 +77,14 @@ def chute_svg() -> str:
                 f"<g clip-path='url(#k)'>{stripes}</g>"
                 "<path d='M0 40 C0 -4 100 -4 100 40 Q90 30 80 40 Q70 30 60 40 Q50 30 40 40 Q30 30 20 40 Q10 30 0 40Z' "
                 "fill='none' stroke='#28140a' stroke-width='1.5'/>")
+
+
+def pan_svg() -> str:
+    return _svg(100, 40, "<defs><radialGradient id='p' cx='.4' cy='.35' r='.7'><stop offset='0' stop-color='#7b8088'/>"
+                         "<stop offset='1' stop-color='#2b2e33'/></radialGradient></defs>"
+                         "<rect x='0' y='16' width='44' height='8' rx='3' fill='#5a3a22' stroke='#141416'/>"
+                         "<circle cx='70' cy='20' r='19' fill='url(#p)' stroke='#141416' stroke-width='1.2'/>"
+                         "<circle cx='70' cy='20' r='15.5' fill='none' stroke='#c8cdd4' stroke-opacity='.6' stroke-width='1.4'/>")
 
 
 def plane_svg() -> str:
@@ -175,6 +187,66 @@ def _sunset() -> str:
 
 BALL, CRATE, CHUTE, PLANE = (_uri(f()) for f in (ball_svg, crate_svg, chute_svg, plane_svg))
 
+
+def _pixel_tile(seed, cols, chance, w=32, h=32, px=2):
+    rng = random.Random(seed)
+    out = []
+    for yy in range(0, h, px):
+        for xx in range(0, w, px):
+            if rng.random() < chance:
+                c, o = rng.choice(cols)
+                out.append(f"<rect x='{xx}' y='{yy}' width='{px}' height='{px}' fill='{c}' fill-opacity='{o}'/>")
+    return _svg(w, h, "".join(out), "shape-rendering='crispEdges'")
+
+
+def _mc_land() -> str:
+    """Blocky landscape for the chat background (slices to fit, anchored to the bottom)."""
+    rng = random.Random(5)
+    B, W, H = 16, 480, 480
+    out = []
+    cols = W // B
+    base = H // B - 4
+    y_ = base
+    for ci in range(cols):
+        y_ = max(base - 4, min(base + 1, y_ + rng.choice((-1, 0, 0, 0, 1))))
+        x0 = ci * B
+        top = y_ * B
+        out.append(f"<rect x='{x0}' y='{top}' width='{B}' height='{3 * B}' fill='#6a4528' fill-opacity='.8'/>"
+                   f"<rect x='{x0}' y='{top + 3 * B}' width='{B}' height='{H}' fill='#6e6e6e' fill-opacity='.8'/>"
+                   f"<rect x='{x0}' y='{top}' width='{B}' height='{H}' fill='url(#n)'/>")
+        out.append(f"<rect x='{x0}' y='{y_ * B}' width='{B}' height='5' fill='#5fa83a'/>")
+        for k in range(0, B, 2):
+            if rng.random() < 0.45:
+                out.append(f"<rect x='{x0 + k}' y='{y_ * B + 5}' width='2' height='{rng.choice((2, 4))}' fill='#4f9230'/>")
+        if rng.random() < 0.12 and 1 < ci < cols - 2:
+            out.append(f"<rect x='{x0 + 5}' y='{(y_ - 3) * B}' width='6' height='{3 * B}' fill='#664a2a'/>")
+            out.append(f"<rect x='{x0 - B}' y='{(y_ - 5) * B}' width='{3 * B}' height='{2 * B}' fill='#3a7828'/>")
+            out.append(f"<rect x='{x0}' y='{(y_ - 6) * B}' width='{B}' height='{B}' fill='#3a7828'/>")
+    out.append("<rect x='400' y='30' width='34' height='34' fill='#fff496' fill-opacity='.7'/>"
+               "<rect x='406' y='36' width='22' height='22' fill='#ffffdc' fill-opacity='.8'/>")
+    nz = random.Random(9)
+    dots = "".join(f"<rect x='{nz.randrange(0, B, 2)}' y='{nz.randrange(0, B, 2)}' width='2' height='2'/>" for _ in range(6))
+    pat = (f"<defs><pattern id='n' width='{B}' height='{B}' patternUnits='userSpaceOnUse'>"
+           f"<g fill='#000' fill-opacity='.25'>{dots}</g><rect y='{B - 1}' width='{B}' height='1' fill='#000' fill-opacity='.15'/>"
+           "</pattern></defs>")
+    return _svg(W, H, pat + "".join(out), "preserveAspectRatio='xMidYMax slice' shape-rendering='crispEdges'")
+
+
+def _mc_clouds() -> str:
+    return _svg(600, 120, "<g fill='#fff' fill-opacity='.55'><rect x='20' y='30' width='96' height='12'/>"
+                          "<rect x='36' y='22' width='64' height='8'/><rect x='260' y='70' width='128' height='12'/>"
+                          "<rect x='276' y='62' width='80' height='8'/><rect x='470' y='16' width='80' height='12'/></g>",
+                "shape-rendering='crispEdges'")
+
+
+T_MCSTONE = _uri(_pixel_tile(61, (("#fff", .09), ("#fff", .14), ("#000", .16), ("#000", .25)), .55))
+T_MCDIRT = _uri(_pixel_tile(67, (("#ffdcaa", .12), ("#3c1e0a", .28), ("#281405", .4), ("#966e46", .2)), .6))
+T_MCDRIP = _uri(_svg(32, 10, "".join(
+    f"<rect x='{x}' y='4' width='2' height='{random.Random(x).choice((0, 2, 2, 4, 6))}' fill='#4f9230'/>" for x in range(0, 32, 2))
+    + "<rect width='32' height='4' fill='#5fa83a'/>", "shape-rendering='crispEdges'"))
+BG_MCLAND = _uri(_mc_land())
+BG_MCCLOUDS = _uri(_mc_clouds())
+
 T_GRASS = _uri(_grass(44, 44, 230, 11, "#c8ffb0", "#06300c", .1, .25))
 T_GRASS_BODY = _uri(_grass(44, 44, 80, 7, "#ffffff", "#000000", .03, .08))
 T_SHARDS = _uri(_shards(120, 120, 10, 23, "#ff4655", .025, .07))
@@ -199,10 +271,11 @@ NAME_CSS = {
     "pubg": "font-family:Bahnschrift,var(--font);text-transform:uppercase;letter-spacing:.06em",
     "dota": "font-family:Georgia,var(--font);font-variant:small-caps;letter-spacing:.04em",
     "gta": "font-weight:900;font-style:italic",
+    "minecraft": "font-family:Consolas,var(--font);font-weight:700",
 }
 GLOW = {"football": "rgba(93,255,122,.35)", "valorant": "var(--bc)", "cs": "color-mix(in srgb,var(--user) 45%,transparent)",
         "fortnite": "var(--bc)", "pubg": "color-mix(in srgb,var(--user) 30%,transparent)", "dota": "rgba(255,90,31,.6)",
-        "gta": "var(--bc)"}
+        "gta": "var(--bc)", "minecraft": "rgba(0,0,0,.55)"}
 
 STAR = "polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)"
 
@@ -210,7 +283,8 @@ _css = []
 A = _css.append
 _VARS = {"tgrass": T_GRASS, "tgrassb": T_GRASS_BODY, "tshards": T_SHARDS, "tdust": T_DUST, "tcamo": T_CAMO,
          "tstone": T_STONE, "bgshards": BG_SHARDS, "bgdust": BG_DUST, "bgcamo": BG_CAMO, "bgstone": BG_STONE,
-         "bgsunset": BG_SUNSET, "pitcht": PITCH_TOP, "pitchb": PITCH_BOT, "gchute": CHUTE, "gcrate": CRATE, "gplane": PLANE}
+         "bgsunset": BG_SUNSET, "mcstone": T_MCSTONE, "mcdirt": T_MCDIRT, "mcdrip": T_MCDRIP, "mcland": BG_MCLAND,
+         "mcclouds": BG_MCCLOUDS, "pitcht": PITCH_TOP, "pitchb": PITCH_BOT, "gchute": CHUTE, "gcrate": CRATE, "gplane": PLANE}
 A(":root{" + ";".join(f"--{k}:{v}" for k, v in _VARS.items()) + "}")
 M = '.msg:not(.trig):not([class*=" fx-"])'
 for fx, g in GLOW.items():
@@ -307,6 +381,17 @@ body.tfx-gta #chat::before{{background:var(--bgsunset) no-repeat 50% 100%/cover}
 body.tfx-gta #chat::after{{top:74%;background:repeating-linear-gradient(90deg,transparent 0 30px,rgba(255,190,220,.35) 30px 42px,transparent 42px 75px) 0 30%/100% 1px no-repeat,
   repeating-linear-gradient(90deg,transparent 0 50px,rgba(255,190,220,.25) 50px 58px,transparent 58px 110px) 0 65%/100% 1px no-repeat;animation:gglint 7s linear infinite}}
 @keyframes gglint{{to{{background-position:220px 30%,-180px 65%}}}}
+/* Minecraft style: dirt name tab with dripping grass, stone box, square pixel edges, blocky landscape */
+body.tfx-minecraft{{--bw:2px}}
+body.tfx-minecraft.bubbles .msg .head{{border-radius:0;background-image:var(--mcdrip),var(--mcdirt);background-repeat:repeat-x,repeat;
+  background-position:0 0,0 0;padding-top:5px;image-rendering:pixelated}}
+body.tfx-minecraft.bubbles .msg .box{{border-radius:0;background-image:var(--mcstone);image-rendering:pixelated;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -2px 0 rgba(0,0,0,.35)}}
+body.tfx-minecraft #chat::before{{background:var(--mcland) no-repeat 50% 100%/cover,
+  linear-gradient(180deg,rgba(63,111,192,.5),rgba(169,200,255,.45) 62%,transparent 62%);border-radius:0}}
+body.tfx-minecraft #chat::after{{bottom:auto;height:40%;background:var(--mcclouds) repeat-x 0 0/600px 120px;animation:gmcloud 60s linear infinite}}
+@keyframes gmcloud{{to{{background-position:600px 0}}}}
+.gbit.sq{{height:var(--s)}}
 /* compact layout: textured strip + accent bar */
 body[class*="tfx-"].gbg:not(.bubbles) .msg{{background:color-mix(in srgb,var(--bubble) 55%,transparent);border-inline-start:3px solid var(--bc)}}
 /* big game effects */
@@ -361,6 +446,9 @@ body[class*="tfx-"].gbg:not(.bubbles) .msg{{background:color-mix(in srgb,var(--b
 .gstars i{{position:relative;width:var(--st);height:var(--st);clip-path:{STAR};background:rgba(20,20,24,.55)}}
 .gstars i::after{{content:"";position:absolute;inset:0;background:#fff;clip-path:{STAR};transform:scale(0);animation:gpop .45s cubic-bezier(.3,1.8,.5,1) forwards;animation-delay:var(--dl)}}
 @keyframes gpop{{to{{transform:scale(1)}}}}
+.vdash b{{position:absolute;left:0;top:10px;width:220px;height:4px;background:linear-gradient(90deg,transparent,var(--c))}}
+.vdash i{{position:absolute;top:0;width:18px;height:24px;background:var(--c);clip-path:polygon(0 0,40% 0,100% 50%,40% 100%,0 100%,60% 50%)}}
+.vdash i:nth-of-type(1){{left:238px}} .vdash i:nth-of-type(2){{left:220px;opacity:.7}} .vdash i:nth-of-type(3){{left:202px;opacity:.4}}
 """)
 GAME_CSS = "\n".join(_css)
 
@@ -375,9 +463,11 @@ _RUNE = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='-100 -100 200 200'><g
                  for i in range(16)) + "</g></svg>")
 
 GAME_JS = r"""
+if(!GAMEFX.includes('minecraft'))GAMEFX.push('minecraft');
 const GBALL=__BALL__;
 const GDRAWN={football:GBALL};
 const GRUNE=__RUNE__;
+const GPAN=__PAN__;
 function gbits(L,add,x,y,n,o){for(let i=0;i<n;i++){const d=document.createElement('div');d.className='gbit'+(o.cls?' '+o.cls:'');
   const a=Math.random()*6.283,sp=o.min+Math.random()*(o.max-o.min);const s=o.s0+Math.random()*o.s1;
   d.style.left=(x-s/2)+'px';d.style.top=(y-s/2)+'px';d.style.setProperty('--s',s+'px');
@@ -387,6 +477,10 @@ function gbits(L,add,x,y,n,o){for(let i=0;i<n;i++){const d=document.createElemen
 function gameBurst(b,x,y,L,add,flash,user,bc){
   const W=innerWidth,H=innerHeight;const div=(c)=>{const d=document.createElement('div');d.className=c;return d};
   const at=(d,px,py)=>{d.style.left=px+'px';d.style.top=py+'px';return d};
+  const VARS={football:['goal','redcard','volley'],valorant:['slash','wall','dash'],cs:['flash','smoke','spray'],
+    fortnite:['storm','build','rays'],pubg:['airdrop','bombard','pan'],dota:['rune','meteor','arcane'],gta:['stars','cash','speed'],minecraft:['tnt','blockbreak','xp']};
+  const vs=VARS[b.fx]||[''];const v=vs.includes(b.v)?b.v:vs[Math.floor(Math.random()*vs.length)];
+  if(gameExtra(v,b,x,y,add,flash,user,bc))return;
   if(b.fx==='football'){const ball=document.createElement('img');ball.src=GBALL;ball.className='gball';
     const sx=Math.random()<.5?-40:W+40,sy=H+40,cx=(sx+x)/2,cy=Math.min(y,H)-H*.45-40,kf=[];
     for(let i=0;i<=12;i++){const u=i/12,bx=(1-u)**2*sx+2*(1-u)*u*cx+u*u*x,by=(1-u)**2*sy+2*(1-u)*u*cy+u*u*y;
@@ -399,7 +493,7 @@ function gameBurst(b,x,y,L,add,flash,user,bc){
     for(const a of [ang,-ang]){const bl=at(div('vblade'),x,y);bl.style.setProperty('--a',a+'deg');add(bl,800)}
     add(at(div('vring'),x,y),650);
     gbits(L,add,x,y,18,{cls:'tri',min:160,max:420,s0:6,s1:10,cols:[user,'#ece8e1','#3ee6c1'],d0:.6,d1:.5})}
-  else if(b.fx==='cs'){if(Math.random()<.6){const f=div('csflash');f.style.setProperty('--x',x+'px');f.style.setProperty('--y',y+'px');add(f,1700)}
+  else if(b.fx==='cs'){if(v==='flash'){const f=div('csflash');f.style.setProperty('--x',x+'px');f.style.setProperty('--y',y+'px');add(f,1700)}
     else for(let i=0;i<14;i++){const p=at(div('cspuff'),x,y);const a=Math.random()*6.283,d=20+Math.random()*80;const s=110+Math.random()*110;
       p.style.setProperty('--s',s+'px');p.style.setProperty('--dx',Math.cos(a)*d+'px');p.style.setProperty('--dy',(Math.sin(a)*d*.7-40)+'px');
       p.style.setProperty('--dl',(Math.random()*.4)+'s');add(p,2900)}}
@@ -426,5 +520,132 @@ function gameBurst(b,x,y,L,add,flash,user,bc){
     for(let i=0;i<5;i++){const e=document.createElement('i');e.style.setProperty('--dl',(0.12+i*0.12)+'s');s.append(e)}add(s,1950)}
 }
 """
+GAME_JS += r"""
+function gameExtra(v,b,x,y,add,flash,user,bc){
+  const W=innerWidth,H=innerHeight,R=Math.random;
+  const el=(css,html)=>{const d=document.createElement('div');d.style.cssText='position:absolute;left:0;top:0;pointer-events:none;'+css;
+    if(html)d.innerHTML=html;return d};
+  const go=(d,kf,o,ms)=>{d.animate(kf,Object.assign({fill:'both'},o));add(d,ms);return d};
+  const T=(px,py,extra)=>`translate(${px}px,${py}px) ${extra||''}`;
+  const ring=(c,delay,rmax,w,dur)=>go(el(`width:20px;height:20px;border-radius:50%;border:${w||3}px solid ${c};box-sizing:border-box`),
+    [{transform:T(x-10,y-10,'scale(1)'),opacity:1},{transform:T(x-10,y-10,`scale(${rmax/10})`),opacity:0}],
+    {duration:dur||600,delay:delay||0,easing:'ease-out'},(dur||600)+(delay||0)+100);
+  const later=(ms,f)=>setTimeout(f,ms);
+  const block=(kind,s)=>el(`width:${s}px;height:${s}px;box-sizing:border-box;border:1px solid rgba(0,0,0,.8);image-rendering:pixelated;`+
+    (kind==='tnt'?`background:linear-gradient(transparent 32%,#f2f2f2 32% 68%,transparent 68%),repeating-linear-gradient(90deg,#d4321e 0 ${s/8}px,#b0281a ${s/8}px ${s/4}px);`+
+      `font:bold ${Math.round(s*.26)}px Consolas,monospace;color:#111;display:flex;align-items:center;justify-content:center`
+     :`background:linear-gradient(#5fa83a 0 25%,transparent 25%),var(--mcdirt),#86603a;background-size:auto,${s}px ${s}px,auto`),kind==='tnt'?'TNT':'');
+  if(v==='tnt'){const b0=go(block('tnt',44),[{transform:T(x-22,y-22,'scale(1)'),filter:'brightness(1)'},{transform:T(x-22,y-22,'scale(1.08)'),filter:'brightness(2.4)',offset:.17},
+      {transform:T(x-22,y-22,'scale(1.08)'),filter:'brightness(1)',offset:.34},{transform:T(x-22,y-22,'scale(1.14)'),filter:'brightness(2.4)',offset:.5},
+      {transform:T(x-22,y-22,'scale(1.14)'),filter:'brightness(1)',offset:.67},{transform:T(x-22,y-22,'scale(1.2)'),filter:'brightness(2.6)'}],{duration:900},900);
+    later(900,()=>{flash('rgba(255,255,255,.55)',250);
+      gbits(null,add,x,y,64,{cls:'sq',min:110,max:420,s0:5,s1:7,cols:['#6f6f6f','#9a9a9a','#ff9a2a','#fff1a0','#3a3a3a'],fall:180,d0:.7,d1:.3});
+      gbits(null,add,x,y-20,12,{cls:'sq',min:10,max:60,s0:10,s1:10,cols:['rgba(120,120,120,.7)'],fall:-70,d0:.8,d1:.2})});return true}
+  if(v==='blockbreak'){const k=go(block('grass',44),[{transform:T(x-22,y-28,'scale(1.25)')},{transform:T(x-22,y-28,'scale(1)'),offset:.2},{transform:T(x-22,y-28,'scale(1)')}],{duration:800},800);
+    const cr=el('position:absolute;inset:0;background:'+
+      'linear-gradient(45deg,transparent 46%,rgba(0,0,0,.7) 47% 53%,transparent 54%),linear-gradient(-30deg,transparent 46%,rgba(0,0,0,.6) 47% 52%,transparent 53%)');
+    cr.style.left='0';cr.style.top='0';k.append(cr);cr.animate([{opacity:0},{opacity:.4,offset:.4},{opacity:.7,offset:.7},{opacity:1}],{duration:800,easing:'steps(4)',fill:'forwards'});
+    later(800,()=>gbits(null,add,x,y-6,42,{cls:'sq',min:50,max:180,s0:4,s1:4,cols:['#86603a','#6b4a2a','#5fa83a','#4f9230'],fall:220,d0:.6,d1:.2}));return true}
+  if(v==='xp'){for(let i=0;i<18;i++){const a=R()*6.283,r0=50+R()*100,ph=R()*6.28,sz=4+R()*3,kf=[];
+      for(let j=0;j<=14;j++){const t=j/14*1.25,u=Math.max(0,(t-.45)/.8),rr=r0*(1-Math.pow(u,1.6));
+        kf.push({transform:T(x+Math.cos(a)*rr-sz/2,y+Math.sin(a)*rr*.7-6*Math.sin(t*6+ph)-sz/2),opacity:j===14?0:1})}
+      go(el(`width:${sz}px;height:${sz}px;background:linear-gradient(135deg,#f4ff9a 0 45%,#b8f03a 45%);box-shadow:0 0 8px 3px rgba(200,255,90,.6)`),kf,{duration:1250},1300)}
+    later(1250,()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(200,255,90,.65),transparent 22%)`,300);ring('#c8ff5a',0,120,4,450);ring('#c8ff5a',100,120,4,450)});
+    return true}
+  if(v==='redcard'){flash('rgba(255,40,40,.18)',300);for(let i=0;i<3;i++)ring('#fff',i*100,170);
+    const rot=(4+R()*10)*(R()<.5?1:-1),sx=W/2+(x-W/2)*.3-24,ty=Math.max(70,y-80)-33;
+    const c=go(el('width:48px;height:66px;border-radius:6px;background:linear-gradient(135deg,#ff4a4a,#c41422);'+
+      'border:2px solid rgba(255,255,255,.9);box-shadow:4px 5px 0 rgba(0,0,0,.35);box-sizing:border-box'),
+      [{transform:T(sx,H+60,`rotate(${rot*2}deg)`)},{transform:T(sx,ty,`rotate(${rot}deg)`)}],{duration:450,easing:'cubic-bezier(.2,1.5,.4,1)'},1800);
+    c.animate([{opacity:1},{opacity:0}],{duration:400,delay:1300,fill:'forwards'});return true}
+  if(v==='volley'){const big=Math.min(W,H)*.64/36;const ball=document.createElement('img');ball.src=GBALL;
+    ball.style.cssText='position:absolute;left:0;top:0;width:36px;height:36px';
+    go(ball,[{transform:T(x-18,y-18,'scale(.45) rotate(0)')},{transform:T(x-18,y-18,`scale(${big}) rotate(560deg)`),offset:.8,opacity:1},
+      {transform:T(x-18,y-18,`scale(${big*1.08}) rotate(620deg)`),opacity:0}],{duration:780,easing:'ease-in'},900);
+    later(600,()=>{flash('rgba(255,255,255,.35)',250);ring('#fff',0,Math.max(W,H)*.5,5,500);ring('#fff',120,Math.max(W,H)*.5,5,500);
+      gbits(null,add,x,y,34,{min:160,max:420,s0:3,s1:4,cols:['#4ade80','#4ade80','#ffffff'],fall:120,d0:.6,d1:.3})});return true}
+  if(v==='wall'){const n=5,pw=Math.min(W*.82,360)/n,x0=x-pw*n/2;
+    for(let i=0;i<n;i++){const p=go(el(`width:${pw-4}px;height:74px;transform-origin:50% 100%;background:linear-gradient(0deg,rgba(62,230,193,.45),rgba(62,230,193,.1)),`+
+      `repeating-linear-gradient(0deg,rgba(255,255,255,.18) 0 1px,transparent 1px 8px);box-shadow:inset 0 0 0 1.6px #9ff3e2;clip-path:polygon(0 100%,calc(100% - 6px) 100%,100% 0,6px 0)`),
+      [{transform:T(x0+i*pw,y-50,'scaleY(0)')},{transform:T(x0+i*pw,y-50,'scaleY(1)')}],{duration:300,delay:i*60,easing:'ease-out'},1500);
+      p.animate([{opacity:1},{opacity:0}],{duration:400,delay:1000,fill:'forwards'})}
+    later(1000,()=>gbits(null,add,x,y-20,22,{cls:'tri',min:80,max:260,s0:5,s1:5,cols:['#3ee6c1','#9ff3e2'],fall:160,d0:.45,d1:.1}));return true}
+  if(v==='dash'){const d=R()<.5?1:-1;later(450,()=>flash(`color-mix(in srgb,${user} 25%,transparent)`,200));
+    for(let i=0;i<5;i++){const col=R()<.6?user:'#ece8e1',dy=R()*52-26;
+      const r=el(`width:260px;height:24px;--c:${col};${d<0?'':''}`,'<b></b><i></i><i></i><i></i>');r.className='vdash';
+      const a=d>0?-280:W+20,bq=d>0?W+20:-280;
+      go(r,[{transform:T(a,y+dy-12,d<0?'scaleX(-1)':'')},{transform:T(bq,y+dy-12,d<0?'scaleX(-1)':'')}],{duration:550,delay:R()*250,easing:'cubic-bezier(.3,.7,.4,1)'},950)}
+    return true}
+  if(v==='spray'){const side=R()<.5?0:W;
+    for(let i=0;i<9;i++){const dl=i*75,oy=y+R()*80-40,ix=x+R()*140-70,iy=y+R()*44-22,dx=ix-side,dy=iy-oy,len=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)*180/Math.PI;
+      go(el(`width:${len}px;height:2px;transform-origin:0 50%;background:linear-gradient(90deg,transparent,#fff5c8)`),
+        [{transform:T(side,oy,`rotate(${ang}deg) scaleX(0)`),opacity:1},{transform:T(side,oy,`rotate(${ang}deg) scaleX(1)`),opacity:1,offset:.55},
+         {transform:T(side,oy,`rotate(${ang}deg) scaleX(1)`),opacity:0}],{duration:130,delay:dl},dl+200);
+      go(el(`width:30px;height:30px;background:#ffd25a;clip-path:${'STARCLIP'}`),[{transform:T(side-15+(side?-14:14),oy-15),opacity:1},{transform:T(side-15+(side?-14:14),oy-15,'scale(.4)'),opacity:0}],
+        {duration:90,delay:dl},dl+150);
+      const hole=go(el('width:8px;height:8px;border-radius:50%;background:radial-gradient(circle,#0a0a0a 50%,#c8c8be 58%,transparent 72%)'),
+        [{transform:T(ix-4,iy-4),opacity:0},{transform:T(ix-4,iy-4),opacity:1}],{duration:10,delay:dl+70},1450);
+      hole.animate([{opacity:1},{opacity:0}],{duration:300,delay:1100,fill:'forwards'});
+      later(dl+70,()=>gbits(null,add,ix,iy,6,{cls:'dot',min:20,max:50,s0:2,s1:1,cols:['#ffe08a','#fff'],d0:.15,d1:.1}))}
+    return true}
+  if(v==='build'){const cells=[[-2,-1],[-1,-1],[0,-1],[1,-1],[-2,0],[1,0],[-2,1],[-1,1],[0,1],[1,1]];
+    cells.forEach(([cx,cy],i)=>{const t=go(el('width:32px;height:32px;box-sizing:border-box;border:2px solid #9fd2ff;background:'+
+      'linear-gradient(45deg,transparent 48%,rgba(159,210,255,.5) 49% 51%,transparent 52%),rgba(58,139,255,.4)'),
+      [{transform:T(x+(cx+.5)*34-16,y+cy*34-16,'scale(0)')},{transform:T(x+(cx+.5)*34-16,y+cy*34-16,'scale(1.2)'),offset:.7},
+       {transform:T(x+(cx+.5)*34-16,y+cy*34-16,'scale(1)')}],{duration:220,delay:i*45},1150);
+      t.animate([{opacity:1},{opacity:0}],{duration:80,delay:1050,fill:'forwards'})});
+    later(1050,()=>gbits(null,add,x,y,26,{min:120,max:320,s0:5,s1:5,cols:['#3a8bff','#9fd2ff'],fall:150,d0:.45,d1:.1}));return true}
+  if(v==='rays'){go(el(`width:200vmax;height:200vmax;border-radius:50%;background:repeating-conic-gradient(#ffe23d4d 0 12deg,transparent 12deg 25.7deg);`+
+      `-webkit-mask:radial-gradient(circle,#000,transparent 60%);mask:radial-gradient(circle,#000,transparent 60%)`),
+      [{transform:`translate(${x}px,${y}px) translate(-50%,-50%) scale(.05) rotate(0)`,opacity:1},
+       {transform:`translate(${x}px,${y}px) translate(-50%,-50%) scale(1) rotate(40deg)`,opacity:.9,offset:.7},
+       {transform:`translate(${x}px,${y}px) translate(-50%,-50%) scale(1) rotate(64deg)`,opacity:0}],{duration:1600,easing:'ease-out'},1700);
+    gbits(null,add,x,y,14,{cls:'star',min:140,max:380,s0:12,s1:12,cols:['#ffe23d','#3df2ff','#ff5ad7','#fff'],fall:60,d0:1.1,d1:.4});return true}
+  if(v==='bombard'){flash('rgba(255,60,30,.08)',2100);const pts=[[x,y]];for(let i=0;i<4;i++)pts.push([W*(.1+R()*.8),H*(.15+R()*.75)]);
+    pts.sort(()=>R()-.5).forEach(([bx,by],i)=>{const dl=i*220+R()*100,s=80+R()*50;
+      later(dl,()=>flash('rgba(255,230,180,.22)',130));
+      go(el(`width:${s*2}px;height:${s*2}px;border-radius:50%;background:radial-gradient(circle,#fff2b0,#ff7a1a 40%,rgba(74,68,64,.65) 62%,transparent 70%)`),
+        [{transform:T(bx-s,by-s,'scale(.25)'),opacity:1,filter:'none'},{transform:T(bx-s,by-s-8,'scale(1)'),opacity:.9,offset:.35},
+         {transform:T(bx-s,by-s-24,'scale(1.25)'),opacity:0,filter:'grayscale(1) brightness(.6)'}],{duration:1100,delay:dl,easing:'ease-out'},dl+1200)});
+    return true}
+  if(v==='pan'){const sd=R()<.5?1:-1,px=x-sd*90,py=y;
+    const pan=document.createElement('img');pan.src=GPAN;pan.style.cssText='position:absolute;left:0;top:0;width:128px;height:51px;transform-origin:0 50%';
+    const m=sd<0?'scaleX(-1)':'';
+    go(pan,[{transform:T(px,py-25,`${m} rotate(-120deg)`)},{transform:T(px,py-25,`${m} rotate(0deg)`),offset:.3},
+      {transform:T(px,py-25,`${m} rotate(-12deg)`),offset:.42},{transform:T(px,py-25,`${m} rotate(4deg)`),offset:.6,opacity:1},
+      {transform:T(px,py+40,`${m} rotate(50deg)`),opacity:0}],{duration:1100},1200);
+    later(320,()=>{flash('rgba(255,255,255,.4)',150);for(let i=0;i<3;i++)ring('#ffe9a0',i*70,110,4,400);
+      for(let i=0;i<5;i++){const s=el(`width:15px;height:15px;background:#ffe23d;clip-path:${'STARCLIP'}`),kf=[];
+        for(let j=0;j<=12;j++){const a=i*1.2566+j/12*6.283;kf.push({transform:T(x-7+Math.cos(a)*34,y-37+Math.sin(a)*10,`rotate(${a}rad)`)})}
+        go(s,kf,{duration:600,iterations:2},1200);s.animate([{opacity:1},{opacity:0}],{duration:300,delay:850,fill:'forwards'})}});return true}
+  if(v==='meteor'){const sd=R()<.5?1:-1,sx=x-sd*(W*.6+60),sy=-80,ang=Math.atan2(y-sy,x-sx)*180/Math.PI;
+    go(el('width:0;height:0','<div style="position:absolute;left:-150px;top:-7px;width:150px;height:14px;border-radius:7px;'+
+      'background:linear-gradient(90deg,transparent,rgba(255,58,16,.75),#ffe7a8)"></div><div style="position:absolute;left:-10px;top:-10px;width:20px;'+
+      'height:20px;border-radius:50%;background:#3a2a22;border:2px solid #ff8a3a;box-shadow:0 0 14px 6px rgba(255,106,32,.8);box-sizing:border-box"></div>'),
+      [{transform:T(sx,sy,`rotate(${ang}deg)`)},{transform:T(x,y,`rotate(${ang}deg)`)}],{duration:500,easing:'ease-in'},520);
+    later(500,()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(255,210,122,.75),rgba(255,176,96,.25) 30%,transparent 55%)`,600);
+      ring('#ff6a20',0,160,6,700);ring('#ff6a20',100,160,6,700);
+      gbits(null,add,x,y,34,{cls:'dot',min:80,max:280,s0:2,s1:3,cols:['#ffe7a8','#ff8a3a','#ff3a10'],fall:-50,d0:.6,d1:.5})});return true}
+  if(v==='arcane'){const cols=['#8a5cff','#4dd8ff','#c9a7ff'];
+    for(let i=0;i<6;i++){const a0=i*1.0472,c=cols[i%3],kf=[];
+      for(let j=0;j<=16;j++){const u=j/16,t=u*.8,a=a0+t*9,r=130*(1-Math.pow(u,1.5))+4;kf.push({transform:T(x+Math.cos(a)*r-9,y+Math.sin(a)*r*.6-9)})}
+      go(el(`width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#fff,${c} 45%,transparent 70%);box-shadow:0 0 10px ${c}`),kf,{duration:800},820)}
+    later(800,()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(230,220,255,.75),transparent 25%)`,300);
+      go(el('width:240px;height:240px',GRUNE.replaceAll('COL','#b49bff')),[{transform:`translate(${x-120}px,${y-120}px) scale(.15,.09) rotate(0)`,opacity:1},
+        {transform:`translate(${x-120}px,${y-120}px) scale(1,.6) rotate(0)`,opacity:0}],{duration:800,easing:'ease-out'},850)});return true}
+  if(v==='cash'){flash('rgba(95,191,107,.15)',200);
+    for(let i=0;i<28;i++){const vx=R()*400-200,vy=-220-R()*300,ph=R()*6.28,sp=2+R()*3,dl=R()*250,kf=[];
+      for(let j=0;j<=14;j++){const t=j/14*1.85,px=x+vx*t+18*Math.sin(t*sp+ph),py=y+vy*(1-Math.exp(-t*1.2))/1.2+160*t*t;
+        kf.push({transform:T(px-14,py-7,`rotate(${25*Math.sin(t*sp*1.3+ph)}deg) scaleY(${.4+.6*Math.abs(Math.cos(t*sp+ph))})`),opacity:j>11?Math.max(0,(14-j)/3):1})}
+      go(el('width:28px;height:13px;box-sizing:border-box;border:1px solid #0f4d24;background:radial-gradient(circle,#2e8a43 0 3px,transparent 3.5px),#5fbf6b;'+
+        'box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)'),kf,{duration:1850,delay:dl},2150)}
+    return true}
+  if(v==='speed'){for(let i=0;i<16;i++){const ly=y+R()*180-90,ln=40+R()*120,c=R()<.5?'#ff5fa2':'#2de2e6',d=(1/(1.2+R()*1.8)+.3)*1000,dl=R()*350;
+      go(el(`width:${ln}px;height:3px;background:linear-gradient(90deg,${c},transparent)`),[{transform:T(W+ln,ly)},{transform:T(-ln,ly)}],{duration:d,delay:dl},d+dl+50)}
+    for(const dy of [-14,14])go(el('width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgba(255,250,230,.7),transparent 70%)'),
+      [{transform:T(-230,y+dy-80),opacity:1},{transform:T(W+70,y+dy-80),opacity:.4}],{duration:1200,easing:'ease-out'},1250);
+    return true}
+  return false}
+"""
 GAME_JS = GAME_JS.replace("__BALL__", '"' + BALL[5:-2].replace('"', '\\"') + '"').replace(
-    "__RUNE__", repr(_RUNE))
+    "__RUNE__", repr(_RUNE)).replace("__PAN__", '"' + _uri(pan_svg())[5:-2] + '"').replace("'STARCLIP'", "'" + STAR + "'")

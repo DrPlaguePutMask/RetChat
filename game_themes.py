@@ -18,10 +18,32 @@ from PyQt6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QLinearGradien
 
 from i18n import T
 
-GAME_FX = ("football", "valorant", "cs", "fortnite", "pubg", "dota", "gta")
-GAME_BG_ANIMATED = {"valorant", "cs", "fortnite", "pubg", "dota", "gta"}   # the football pitch does not move
+GAME_FX = ("football", "valorant", "cs", "fortnite", "pubg", "dota", "gta", "minecraft")
+GAME_BG_ANIMATED = {"valorant", "cs", "fortnite", "pubg", "dota", "gta", "minecraft"}   # the football pitch does not move
 GAME_RAIN = {"football": "football"}                            # theme rain now and then: drawn footballs
-BURST_DUR = {"football": 2.1, "valorant": 1.15, "cs": 1.6, "fortnite": 1.7, "pubg": 2.4, "dota": 1.7, "gta": 1.9}
+BURST_DUR = {"football": 2.1, "valorant": 1.15, "cs": 1.6, "fortnite": 1.7, "pubg": 2.4, "dota": 1.7, "gta": 1.9, "minecraft": 1.9}
+# several big effects per game theme – one is picked at random each time (the first is the original one)
+VARIANTS = {
+    "football": ("goal", "redcard", "volley"),
+    "valorant": ("slash", "wall", "dash"),
+    "cs": ("flash", "smoke", "spray"),
+    "fortnite": ("storm", "build", "rays"),
+    "pubg": ("airdrop", "bombard", "pan"),
+    "dota": ("rune", "meteor", "arcane"),
+    "gta": ("stars", "cash", "speed"),
+    "minecraft": ("tnt", "blockbreak", "xp"),
+}
+VARIANT_DUR = {"smoke": 2.4, "redcard": 1.7, "volley": 1.4, "wall": 1.5, "dash": 0.95, "spray": 1.4, "build": 1.5,
+               "rays": 1.6, "bombard": 2.2, "pan": 1.5, "meteor": 1.6, "arcane": 1.6, "cash": 2.1, "speed": 1.2,
+               "tnt": 1.9, "blockbreak": 1.6, "xp": 1.8}
+FORCE_VARIANT: Optional[str] = None     # tests only: always play this variant
+
+# more game themes; app.py appends these to its GAME_THEMES list
+EXTRA_GAME_THEMES = [
+    ("Minecraft style", {"color_text": "#ffffff", "color_user": "#ffff55", "bubble_bg": "#3c3c3c", "name_bg": "#7a5634",
+                         "border_color": "#111111", "bg": "#5f8fd8", "bubble_alpha": 0.94, "theme_fx": "minecraft",
+                         "theme_font": "", "bg_alpha": 0.8}),
+]
 VAL_CUT = 11.0          # Valorant style: size of the cut corners
 CS_CUT = 5.0            # Counter-Strike style: chamfered corners
 DECO_M = 14             # margin around a cached message decoration (glow + outline)
@@ -241,7 +263,30 @@ def _gta_tab(p, w, h):                           # tiny diagonal pin-stripes
     _hatch(p, w, h, QColor(255, 255, 255, 14))
 
 
+def _pixels(p, w, h, rng, size, cols, chance):
+    """Blocky pixel noise: squares of *size* px in one of *cols* (QColor with alpha)."""
+    p.setPen(Qt.PenStyle.NoPen)
+    for yy in range(0, h, size):
+        for xx in range(0, w, size):
+            if rng.random() < chance:
+                p.setBrush(rng.choice(cols))
+                p.drawRect(QRectF(xx, yy, size, size))
+
+
+def _mc_body(p, w, h):                          # cobble-ish stone pixels
+    rng = random.Random(61)
+    _pixels(p, w, h, rng, 2, [QColor(255, 255, 255, 22), QColor(255, 255, 255, 36), QColor(0, 0, 0, 40),
+                              QColor(0, 0, 0, 64)], 0.55)
+
+
+def _mc_tab(p, w, h):                           # dirt pixels
+    rng = random.Random(67)
+    _pixels(p, w, h, rng, 2, [QColor(255, 220, 170, 30), QColor(60, 30, 10, 70), QColor(40, 20, 5, 100),
+                              QColor(150, 110, 70, 50)], 0.6)
+
+
 _TILE = {
+    ("minecraft", "body"): (32, 32, _mc_body), ("minecraft", "tab"): (32, 32, _mc_tab),
     ("dota", "body"): (96, 96, _dota_body), ("dota", "tab"): (40, 40, _dota_tab),
     ("gta", "body"): (8, 4, _gta_body), ("gta", "tab"): (10, 10, _gta_tab),
     ("football", "body"): (44, 44, _football_body), ("football", "tab"): (44, 44, _football_tab),
@@ -281,6 +326,8 @@ def radius(fx: str, rad: float) -> float:
         return max(rad, 10.0)
     if fx == "dota":
         return min(rad, 6.0)
+    if fx == "minecraft":
+        return 0.0
     return rad
 
 
@@ -337,6 +384,8 @@ def glow(fx: str, st):
         return QColor("#ff5a1f"), 0.34
     if fx == "gta":
         return QColor(st.border_color), 0.55
+    if fx == "minecraft":
+        return QColor("#000000"), 0.32
     return QColor(st.color_user), 0.16                       # pubg
 
 
@@ -349,6 +398,7 @@ NAME_FONT = {   # family, capitalisation, letter spacing (%), weight, italic
     "pubg": ("Bahnschrift", _UP, 106.0, QFont.Weight.Bold, False),
     "dota": ("Georgia", _SC, 104.0, QFont.Weight.Bold, False),
     "gta": ("", None, 102.0, QFont.Weight.Black, True),
+    "minecraft": ("Consolas", None, 100.0, QFont.Weight.Bold, False),
 }
 # the same for the OBS page (CSS)
 NAME_CSS = {
@@ -359,6 +409,7 @@ NAME_CSS = {
     "pubg": "font-family:Bahnschrift,var(--font);text-transform:uppercase;letter-spacing:.06em",
     "dota": "font-family:Georgia,var(--font);font-variant:small-caps;letter-spacing:.04em",
     "gta": "font-weight:900;font-style:italic",
+    "minecraft": "font-family:Consolas,var(--font);font-weight:700",
 }
 
 
@@ -547,6 +598,32 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
         p.restore()
         stroke(_rgba(border, 0.98), max(1.5, bw))
         p.drawPath(shape)
+    elif fx == "minecraft":
+        p.save()                                      # grass on top of the dirt name tab, dripping down
+        p.setClipPath(tab_path)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.fillRect(QRectF(tab.left(), tab.top(), tab.width(), 4), QColor("#5fa83a"))
+        rng = random.Random(int(tab.width() * 7 + tab.height()))
+        xx = tab.left()
+        while xx < tab.right():
+            d = rng.choice((0, 2, 2, 4, 6))
+            if d:
+                p.fillRect(QRectF(xx, tab.top() + 4, 2, d), QColor("#4f9230"))
+            if rng.random() < 0.5:
+                p.fillRect(QRectF(xx, tab.top() + rng.choice((0, 2)), 2, 2), QColor("#79c24a"))
+            xx += 2
+        p.restore()
+        p.save()                                      # block bevel: light top/left, dark bottom/right
+        p.setClipPath(body_path)
+        p.setPen(QPen(QColor(255, 255, 255, int(60 * tex)), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+        p.drawLine(QPointF(body.left() + 2, body.top() + 3), QPointF(body.right() - 2, body.top() + 3))
+        p.drawLine(QPointF(body.left() + 3, body.top() + 2), QPointF(body.left() + 3, body.bottom() - 2))
+        p.setPen(QPen(QColor(0, 0, 0, int(90 * tex)), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+        p.drawLine(QPointF(body.left() + 2, body.bottom() - 3), QPointF(body.right() - 2, body.bottom() - 3))
+        p.drawLine(QPointF(body.right() - 3, body.top() + 2), QPointF(body.right() - 3, body.bottom() - 2))
+        p.restore()
+        stroke(QColor(17, 17, 17, 240), max(2.0, bw + 1), Qt.PenJoinStyle.MiterJoin)
+        p.drawPath(shape)
     else:                                             # pubg
         p.save()
         p.setClipPath(tab_path)
@@ -585,7 +662,7 @@ def _pentagon(cx, cy, r, rot) -> QPolygonF:
 
 
 def draw_ball(p: QPainter, cx: float, cy: float, r: float):
-    """A classic black-and-white football (truncated icosahedron look), drawn from scratch."""
+    """A classic black-and-white football: white panels, black pentagons, seams – drawn from scratch."""
     p.save()
     circle = QPainterPath()
     circle.addEllipse(QPointF(cx, cy), r, r)
@@ -596,20 +673,25 @@ def draw_ball(p: QPainter, cx: float, cy: float, r: float):
     p.fillPath(circle, QBrush(g))
     p.setClipPath(circle)
     dark = QColor("#16181c")
-    pr = r * 0.36
+    pr = r * 0.33
     centre = _pentagon(cx, cy, pr, 0)
-    p.setPen(QPen(QColor(40, 44, 50, 200), max(0.8, r * 0.05)))
-    for i in range(5):                                 # seams from the centre patch outwards
+    outer = []
+    for i in range(5):                                 # five pentagons around, near the edge
+        a = i * 2 * math.pi / 5 - math.pi / 2 + math.pi / 5
+        outer.append((cx + r * 0.84 * math.cos(a), cy + r * 0.84 * math.sin(a), a))
+    p.setPen(QPen(QColor(60, 64, 70, 220), max(0.7, r * 0.06)))
+    for i in range(5):                                 # seams: centre patch → outer patches, and around
         a = i * 2 * math.pi / 5 - math.pi / 2
-        p.drawLine(QPointF(cx + pr * math.cos(a), cy + pr * math.sin(a)),
-                   QPointF(cx + r * 0.72 * math.cos(a), cy + r * 0.72 * math.sin(a)))
+        mid = (cx + r * 0.62 * math.cos(a), cy + r * 0.62 * math.sin(a))
+        p.drawLine(QPointF(cx + pr * math.cos(a), cy + pr * math.sin(a)), QPointF(*mid))
+        for ox, oy, _ in (outer[i - 1], outer[i]):
+            p.drawLine(QPointF(*mid), QPointF(ox, oy))
+        p.drawLine(QPointF(*mid), QPointF(cx + r * 1.1 * math.cos(a), cy + r * 1.1 * math.sin(a)))
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(dark)
     p.drawPolygon(centre)
-    for i in range(5):                                 # outer patches, cut by the ball's edge
-        a = i * 2 * math.pi / 5 - math.pi / 2 + math.pi / 5
-        ox, oy = cx + r * 0.92 * math.cos(a), cy + r * 0.92 * math.sin(a)
-        p.drawPolygon(_pentagon(ox, oy, pr * 0.95, a + math.pi / 2))
+    for ox, oy, a in outer:
+        p.drawPolygon(_pentagon(ox, oy, pr * 0.8, a + math.pi / 2))
     p.setClipping(False)
     shade = QRadialGradient(QPointF(cx - r * 0.3, cy - r * 0.35), r * 1.25)
     shade.setColorAt(0.6, QColor(0, 0, 0, 0))
@@ -716,83 +798,447 @@ def rain_pixmap(kind: str, size: int, dpr: float = 1.0) -> QPixmap:
     return _tile(("rain", kind, size, dpr), size, size, draw, dpr)
 
 
-def button_icon(fx: str, th: dict, size: int = 24) -> QPixmap:
-    """Small round preview for the theme button: the theme's texture with a little emblem."""
-    dpr = 2.0
+def _P(*pts) -> QPolygonF:
+    return QPolygonF([QPointF(x, y) for x, y in pts])
 
-    def draw(p, w, h):
+
+def _icon(key, draw, bg_draw, ring: QColor, size: int = 24) -> QPixmap:
+    """Round 24 px icon (drawn at 2× for sharp edges): background, picture, coloured ring."""
+    def full(p, w, h):
         c = QPainterPath()
         c.addEllipse(QRectF(0.5, 0.5, w - 1, h - 1))
-        p.fillPath(c, QColor(th["name_bg"] if fx in ("football", "pubg") else th["bubble_bg"]))
-        part = "tab" if fx in ("football", "pubg") else "body"
-        _texture(p, c, QRectF(0, 0, w, h), tile(fx, part), 1.0)
+        p.save()
         p.setClipPath(c)
-        cx, cy = w / 2, h / 2
-        user, border = QColor(th["color_user"]), QColor(th["border_color"])
-        if fx == "football":
-            draw_ball(p, cx, cy, w * 0.27)
-        elif fx == "valorant":                         # a sharp diamond cut by a slash (no game logo)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(user, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, Qt.PenJoinStyle.MiterJoin))
-            p.drawPolygon(QPolygonF([QPointF(cx, h * 0.2), QPointF(w * 0.8, cy), QPointF(cx, h * 0.8), QPointF(w * 0.2, cy)]))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#ece8e1"))
-            p.drawPolygon(QPolygonF([QPointF(w * 0.30, h * 0.70), QPointF(w * 0.36, h * 0.74),
-                                     QPointF(w * 0.72, h * 0.30), QPointF(w * 0.66, h * 0.26)]))
-            p.setBrush(QColor("#3ee6c1"))
-            p.drawPolygon(QPolygonF([QPointF(w * 0.74, h * 0.2), QPointF(w * 0.86, h * 0.2), QPointF(w * 0.86, h * 0.32)]))
-        elif fx == "cs":
-            p.setPen(QPen(user, 2.4))
-            for k in range(-2, 3):
-                x0 = cx + k * 6
-                p.drawLine(QPointF(x0 - h, h), QPointF(x0 + h * 0.0, 0))
-            p.setPen(QPen(QColor("#e8e2d0"), 1.6))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawEllipse(QPointF(cx, cy), w * 0.2, w * 0.2)
-            p.drawLine(QPointF(cx, cy - w * 0.32), QPointF(cx, cy + w * 0.32))
-            p.drawLine(QPointF(cx - w * 0.32, cy), QPointF(cx + w * 0.32, cy))
-        elif fx == "fortnite":
-            g = QConicalGradient(QPointF(cx, cy), 0)
-            g.setColorAt(0, _rgba(border, 0.9))
-            g.setColorAt(0.5, _rgba(QColor("#3df2ff"), 0.2))
-            g.setColorAt(1, _rgba(border, 0.9))
-            p.setPen(QPen(QBrush(g), 3))
-            p.drawArc(QRectF(cx - 7, cy - 7, 14, 14), 30 * 16, 300 * 16)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(user)
-            p.drawPolygon(_star(cx, cy, w * 0.17, 0))
-        elif fx == "dota":
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(user, 1.4))
-            p.drawEllipse(QPointF(cx, cy), w * 0.30, w * 0.30)
-            p.setPen(QPen(_rgba(user, 0.8), 1.0))
-            p.drawPolygon(_pentagon(cx, cy, w * 0.27, 0))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#ff5a1f"))
-            p.drawEllipse(QPointF(cx, cy), w * 0.08, w * 0.08)
-        elif fx == "gta":
-            g = QLinearGradient(0, h * 0.2, 0, h * 0.62)
-            g.setColorAt(0, QColor("#ffb347"))
-            g.setColorAt(1, QColor("#ff5fa2"))
-            sun = QPainterPath()
-            sun.addEllipse(QPointF(cx, h * 0.55), w * 0.28, w * 0.28)
-            cut = QPainterPath()
-            cut.addRect(QRectF(0, h * 0.58, w, h))
-            for yy in (0.44, 0.50):
-                cut.addRect(QRectF(0, h * yy, w, h * 0.025))
-            p.fillPath(sun.subtracted(cut), QBrush(g))
-            p.setPen(QPen(QColor("#2de2e6"), 1.0))
-            for yy in (0.66, 0.74, 0.82):
-                p.drawLine(QPointF(w * 0.2, h * yy), QPointF(w * 0.8, h * yy))
-            _palm(p, w * 0.26, h * 0.86, h * 0.48, QColor(10, 4, 22))
-        else:
-            draw_chute(p, cx, h * 0.12, w * 0.6, h * 0.42)
-            draw_crate(p, cx, h * 0.68, w * 0.36)
-        p.setClipping(False)
-        p.setPen(QPen(border, 1.2))
+        bg_draw(p, w, h)
+        draw(p, w, h)
+        p.restore()
+        p.setPen(QPen(ring, 1.3))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawEllipse(QRectF(0.8, 0.8, w - 1.6, h - 1.6))
-    return _tile(("btn", fx, th["bubble_bg"], th["name_bg"], th["border_color"], size), size, size, draw, dpr)
+    return _tile(("icon",) + tuple(key) + (size,), size, size, full, 2.0)
+
+
+def _radial_bg(c0, c1):
+    def f(p, w, h):
+        g = QRadialGradient(QPointF(w / 2, h / 2), w * 0.7)
+        g.setColorAt(0, QColor(c0))
+        g.setColorAt(1, QColor(c1))
+        p.fillRect(QRectF(0, 0, w, h), QBrush(g))
+    return f
+
+
+def _lin_bg(c0, c1, vertical=True):
+    def f(p, w, h):
+        g = QLinearGradient(0, 0, 0, h) if vertical else QLinearGradient(0, 0, w, h)
+        g.setColorAt(0, QColor(c0))
+        g.setColorAt(1, QColor(c1))
+        p.fillRect(QRectF(0, 0, w, h), QBrush(g))
+    return f
+
+
+def _ink(p, c="#120c08", wdt=0.9):
+    p.setPen(QPen(QColor(c), wdt, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+
+
+# ── game themes: the game's most iconic object, in its colours ──
+def _ic_football(p, w, h):
+    draw_ball(p, w / 2, h / 2, w * 0.36)
+
+
+def _ic_minecraft(p, w, h):                      # isometric grass block
+    rng = random.Random(5)
+    top = _P((12, 4), (19.5, 7.8), (12, 11.6), (4.5, 7.8))
+    left = _P((4.5, 7.8), (12, 11.6), (12, 20.5), (4.5, 16.7))
+    right = _P((12, 11.6), (19.5, 7.8), (19.5, 16.7), (12, 20.5))
+    p.setPen(Qt.PenStyle.NoPen)
+    for poly, col in ((top, "#6cbb3c"), (left, "#8b5a2b"), (right, "#6a4220")):
+        p.setBrush(QColor(col))
+        p.drawPolygon(poly)
+    p.setBrush(QColor("#5aa332"))                  # grass hanging over the sides
+    p.drawPolygon(_P((4.5, 7.8), (12, 11.6), (12, 13.8), (4.5, 10.0)))
+    p.setBrush(QColor("#4a8a2a"))
+    p.drawPolygon(_P((12, 11.6), (19.5, 7.8), (19.5, 10.0), (12, 13.8)))
+    for _ in range(14):                            # pixel speckles
+        u, v = rng.random(), rng.random()
+        side = rng.random() < 0.5
+        if side:
+            x, y = 4.5 + 7.5 * u, 7.8 + 3.8 * u + 3 + 6 * v
+        else:
+            x, y = 12 + 7.5 * u, 11.6 - 3.8 * u + 3 + 6 * v
+        p.setBrush(QColor(0, 0, 0, 60) if rng.random() < 0.6 else QColor(255, 230, 180, 40))
+        p.drawRect(QRectF(x, y, 1.2, 1.2))
+    for _ in range(8):
+        u, v = rng.random(), rng.random()
+        p.setBrush(QColor("#7fd04a") if rng.random() < 0.5 else QColor("#4f9a2c"))
+        p.drawRect(QRectF(6 + 11 * u, 6 + 3.5 * v + 1.5 * math.sin(u * 3), 1.2, 1.2))
+    _ink(p, "#1c1208", 0.7)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for poly in (top, left, right):
+        p.drawPolygon(poly)
+
+
+def _ic_pubg(p, w, h):                           # the frying pan
+    p.save()
+    p.translate(w / 2, h / 2)
+    p.rotate(-35)
+    _ink(p, "#141414", 0.8)
+    p.setBrush(QColor("#6b4a2a"))
+    p.drawRoundedRect(QRectF(1, -1.4, 11, 2.8), 1.2, 1.2)
+    g = QRadialGradient(QPointF(-5.5, -1.5), 7)
+    g.setColorAt(0, QColor("#80868f"))
+    g.setColorAt(1, QColor("#2a2d32"))
+    p.setBrush(QBrush(g))
+    p.drawEllipse(QPointF(-4, 0), 6.6, 6.6)
+    p.setPen(QPen(QColor(220, 225, 232, 170), 0.9))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(-4, 0), 5.3, 5.3)
+    p.setPen(QPen(QColor(255, 255, 255, 140), 1.0))
+    p.drawArc(QRectF(-8.4, -4.4, 6, 6), 100 * 16, 70 * 16)
+    p.restore()
+
+
+def _ic_fortnite(p, w, h):                       # the loot llama
+    body = QPainterPath()
+    body.addRoundedRect(QRectF(4.5, 11.5, 11.5, 6.5), 2.5, 2.5)
+    neck = QPainterPath()
+    neck.addRoundedRect(QRectF(12.8, 5.5, 3.8, 9), 1.5, 1.5)
+    head = QPainterPath()
+    head.addRoundedRect(QRectF(12.8, 4.6, 7.2, 3.9), 1.8, 1.8)
+    shape = body.united(neck).united(head)
+    for lx in (5.6, 8.2, 11.6, 14.0):
+        leg = QPainterPath()
+        leg.addRoundedRect(QRectF(lx, 16.5, 1.9, 4.4), 0.8, 0.8)
+        shape = shape.united(leg)
+    for ex in (13.3, 15.4):
+        ear = QPainterPath()
+        ear.addPolygon(_P((ex, 5.2), (ex + 0.8, 1.8), (ex + 1.7, 5.2)))
+        shape = shape.united(ear)
+    p.fillPath(shape, QColor("#c26bff"))
+    p.save()                                       # piñata stripes
+    p.setClipPath(shape)
+    for i, col in enumerate(("#ff7ad9", "#42d4ff", "#ffe23d", "#ff7ad9")):
+        p.fillRect(QRectF(0, 12.2 + i * 1.6, w, 0.8), QColor(col))
+    p.fillRect(QRectF(12.8, 8.5, 4, 0.8), QColor("#42d4ff"))
+    p.fillRect(QRectF(12.8, 10.6, 4, 0.8), QColor("#ffe23d"))
+    p.restore()
+    _ink(p, "#2a0f5a", 0.8)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPath(shape)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#1a0838"))
+    p.drawEllipse(QPointF(17.6, 6.3), 0.7, 0.7)
+    p.setBrush(QColor("#ff7ad9"))                  # tail
+    p.drawEllipse(QPointF(4.3, 12.4), 1.2, 1.2)
+
+
+def _ic_cs(p, w, h):                             # the planted bomb with an orange glow
+    g = QRadialGradient(QPointF(12, 13), 11)
+    g.setColorAt(0, QColor(255, 150, 40, 200))
+    g.setColorAt(1, QColor(255, 120, 20, 0))
+    p.fillRect(QRectF(0, 0, w, h), QBrush(g))
+    _ink(p, "#141210", 0.7)
+    for i in range(4):                             # explosive bricks
+        p.setBrush(QColor("#cdb67c") if i % 2 == 0 else QColor("#b9a066"))
+        p.drawRoundedRect(QRectF(4 + i * 4, 9, 4, 9.5), 0.8, 0.8)
+    p.setBrush(QColor("#1a1a1a"))
+    p.drawRect(QRectF(3.6, 11.6, 16.8, 1.6))       # tape
+    p.drawRect(QRectF(3.6, 15.0, 16.8, 1.6))
+    p.setBrush(QColor("#2b2f2a"))
+    p.drawRoundedRect(QRectF(7.5, 5.2, 9, 5.6), 0.8, 0.8)   # timer / keypad
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#ff3a2a"))
+    p.drawRect(QRectF(8.6, 6.2, 6.8, 1.8))
+    p.setBrush(QColor("#9aa092"))
+    for i in range(3):
+        p.drawRect(QRectF(8.8 + i * 2.3, 8.7, 1.5, 1.2))
+    p.setPen(QPen(QColor("#e8352a"), 0.9))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath(QPointF(16.5, 7))
+    path.cubicTo(20, 6, 21, 10, 19, 12)
+    p.drawPath(path)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 60, 40, 230))
+    p.drawEllipse(QPointF(16.2, 8.9), 0.9, 0.9)
+
+
+def _ic_valorant(p, w, h):                       # the spike, between sharp red/off-white fangs
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#ff4655"))
+    p.drawPolygon(_P((2.5, 20), (7.5, 5), (8.5, 12), (6, 21)))
+    p.drawPolygon(_P((21.5, 20), (16.5, 5), (15.5, 12), (18, 21)))
+    p.setBrush(QColor("#ece8e1"))
+    p.drawPolygon(_P((4, 22), (8.5, 14), (7.5, 22)))
+    p.drawPolygon(_P((20, 22), (15.5, 14), (16.5, 22)))
+    cap = _P((12, 2.5), (15.6, 6.5), (15.6, 17.5), (12, 21.5), (8.4, 17.5), (8.4, 6.5))
+    g = QLinearGradient(8.4, 0, 15.6, 0)
+    g.setColorAt(0, QColor("#2c3946"))
+    g.setColorAt(0.5, QColor("#4a5a68"))
+    g.setColorAt(1, QColor("#1c2630"))
+    p.setBrush(QBrush(g))
+    _ink(p, "#ece8e1", 0.7)
+    p.drawPolygon(cap)
+    gl = QRadialGradient(QPointF(12, 12), 5)
+    gl.setColorAt(0, QColor(255, 70, 85, 230))
+    gl.setColorAt(1, QColor(255, 70, 85, 0))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(gl))
+    p.drawEllipse(QPointF(12, 12), 5, 5)
+    p.setBrush(QColor("#ff8a94"))
+    p.drawRect(QRectF(11.3, 6.5, 1.4, 11))
+    p.setBrush(QColor("#3ee6c1"))
+    p.drawRect(QRectF(9.4, 8.2, 5.2, 0.8))
+    p.drawRect(QRectF(9.4, 15.0, 5.2, 0.8))
+
+
+def _ic_dota(p, w, h):                           # a golden aegis-style shield with a red gem
+    shield = QPainterPath(QPointF(6, 5))
+    shield.quadTo(12, 7.5, 18, 5)
+    shield.lineTo(18.4, 11)
+    shield.quadTo(17.5, 17.5, 12, 21)
+    shield.quadTo(6.5, 17.5, 5.6, 11)
+    shield.closeSubpath()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#d9a441"))                  # wing flares
+    p.drawPolygon(_P((6, 5.5), (1.8, 3.2), (4.2, 8.6)))
+    p.drawPolygon(_P((18, 5.5), (22.2, 3.2), (19.8, 8.6)))
+    g = QLinearGradient(6, 5, 18, 21)
+    g.setColorAt(0, QColor("#ffe7a0"))
+    g.setColorAt(0.5, QColor("#e0ae4a"))
+    g.setColorAt(1, QColor("#8a5a1c"))
+    p.setBrush(QBrush(g))
+    _ink(p, "#2a1606", 0.8)
+    p.drawPath(shield)
+    p.setPen(QPen(QColor(120, 70, 20, 200), 0.7))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    inner = QPainterPath(QPointF(8, 7.6))
+    inner.quadTo(12, 9.4, 16, 7.6)
+    inner.lineTo(16.2, 11.4)
+    inner.quadTo(15.4, 16, 12, 18.6)
+    inner.quadTo(8.6, 16, 7.8, 11.4)
+    inner.closeSubpath()
+    p.drawPath(inner)
+    gem = QRadialGradient(QPointF(11.4, 11.4), 3.6)
+    gem.setColorAt(0, QColor("#ff9a7a"))
+    gem.setColorAt(1, QColor("#b3160e"))
+    p.setBrush(QBrush(gem))
+    _ink(p, "#3a0a04", 0.6)
+    p.drawPolygon(_P((12, 8.8), (14.6, 12.2), (12, 15.8), (9.4, 12.2)))
+
+
+def _ic_gta(p, w, h):                            # sunset, palm, wanted stars
+    g = QLinearGradient(0, 9, 0, 15)
+    g.setColorAt(0, QColor("#ffb347"))
+    g.setColorAt(1, QColor("#ff5fa2"))
+    sun = QPainterPath()
+    sun.addEllipse(QPointF(13, 15), 6, 6)
+    cut = QPainterPath()
+    cut.addRect(QRectF(0, 16, w, h))
+    for yy in (12.6, 14.4):
+        cut.addRect(QRectF(0, yy, w, 0.7))
+    p.fillPath(sun.subtracted(cut), QBrush(g))
+    p.setPen(QPen(QColor("#2de2e6"), 0.8))
+    for yy in (17.5, 19.3, 21.1):
+        p.drawLine(QPointF(3, yy), QPointF(21, yy))
+    _palm(p, 7, 21.5, 12.5, QColor(12, 4, 26), 0.22)
+    for i, sx in enumerate((7.5, 12, 16.5)):
+        p.setPen(QPen(QColor(20, 8, 30), 0.7))
+        p.setBrush(QColor("#ffffff"))
+        p.drawPolygon(_star(sx, 5.0, 2.5, 0))
+
+
+_GAME_ICON = {
+    "football": (_ic_football, _radial_bg("#3aa64a", "#1e6b2a"), "#f4fff6"),
+    "minecraft": (_ic_minecraft, _lin_bg("#8cc0ff", "#5f8fd8"), "#5fa83a"),
+    "pubg": (_ic_pubg, _radial_bg("#c2b27a", "#7d7048"), "#e8b84a"),
+    "fortnite": (_ic_fortnite, _lin_bg("#3a8bff", "#6a3cff"), "#b44dff"),
+    "cs": (_ic_cs, _radial_bg("#3a3326", "#141210"), "#f5a623"),
+    "valorant": (_ic_valorant, _radial_bg("#1b2733", "#0b121a"), "#ff4655"),
+    "dota": (_ic_dota, _radial_bg("#7a2218", "#2a0a06"), "#e8b25a"),
+    "gta": (_ic_gta, _lin_bg("#2a1050", "#6a2070"), "#ff5fa2"),
+}
+
+
+def button_icon(fx: str, th: dict, size: int = 24) -> QPixmap:
+    """Round theme-button picture that says which game it is (drawn by RetChat, no logos)."""
+    spec = _GAME_ICON.get(fx)
+    if spec is None:
+        return _icon((fx, "plain"), lambda p, w, h: None, _lin_bg(th.get("bubble_bg", "#222"), th.get("bg", "#111")),
+                     QColor(th.get("border_color", "#888")), size)
+    draw, bg, ring = spec
+    return _icon((fx,), draw, bg, QColor(ring), size)
+
+
+# ── effect themes ──
+def _ic_matrix(p, w, h):
+    rng = random.Random(3)
+    p.setPen(Qt.PenStyle.NoPen)
+    for cx in (4.5, 8.5, 12.5, 16.5, 20.0):
+        head = rng.uniform(8, 20)
+        for j in range(7):
+            y = head - j * 2.6
+            if y < 0:
+                break
+            p.setBrush(QColor("#d8ffd8") if j == 0 else QColor(0, 255, 65, int(230 * (1 - j / 7))))
+            if rng.random() < 0.5:
+                p.drawRect(QRectF(cx - 1, y - 1, 2, 2))
+            else:
+                p.drawRect(QRectF(cx - 0.4, y - 1.2, 0.8, 2.4))
+                p.drawRect(QRectF(cx - 1.1, y - 0.4, 2.2, 0.8))
+
+
+def _ic_thunder(p, w, h):
+    bolt = _P((13.5, 2.5), (6.5, 13.2), (11.4, 13.2), (8.8, 21.5), (17.5, 9.8), (12.6, 9.8), (15.6, 2.5))
+    for wd, a in ((4.5, 60), (2.4, 120)):
+        p.setPen(QPen(QColor(90, 209, 255, a), wd, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPolygon(bolt)
+    g = QLinearGradient(8, 3, 16, 21)
+    g.setColorAt(0, QColor("#ffffff"))
+    g.setColorAt(1, QColor("#5ad1ff"))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(g))
+    p.drawPolygon(bolt)
+
+
+def _flame(p, cx, base, wdt, hgt, c0, c1):
+    f = QPainterPath(QPointF(cx, base))
+    f.cubicTo(cx - wdt, base - 1, cx - wdt * 0.9, base - hgt * 0.55, cx - wdt * 0.15, base - hgt * 0.75)
+    f.cubicTo(cx - wdt * 0.25, base - hgt * 0.95, cx + wdt * 0.1, base - hgt, cx, base - hgt)
+    f.cubicTo(cx + wdt * 0.7, base - hgt * 0.7, cx + wdt * 1.0, base - hgt * 0.3, cx, base)
+    g = QLinearGradient(0, base, 0, base - hgt)
+    g.setColorAt(0, QColor(c0))
+    g.setColorAt(1, QColor(c1))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(g))
+    p.drawPath(f)
+
+
+def _ic_fire(p, w, h):
+    _flame(p, 12, 21, 7.5, 18, "#ff3b00", "#ffb000")
+    _flame(p, 12, 21, 4.4, 11, "#ffcf3a", "#fff6c8")
+
+
+def _ic_lava(p, w, h):
+    rng = random.Random(8)
+    p.setPen(Qt.PenStyle.NoPen)
+    for _ in range(9):                             # dark crust plates
+        cx, cy, r = rng.uniform(2, 22), rng.uniform(2, 16), rng.uniform(3, 5)
+        p.setBrush(QColor(40 + rng.randint(0, 20), 14, 10))
+        p.drawPolygon(_P(*[(cx + math.cos(a) * r * rng.uniform(0.7, 1), cy + math.sin(a) * r * rng.uniform(0.7, 1))
+                           for a in (0, 1.3, 2.5, 3.7, 5.0)]))
+    g = QLinearGradient(0, 14, 0, 24)
+    g.setColorAt(0, QColor("#ff6b1a"))
+    g.setColorAt(1, QColor("#ffd23a"))
+    wave = QPainterPath(QPointF(0, 16))
+    for i in range(7):
+        wave.quadTo(i * 4 + 2, 13.5 if i % 2 else 18, i * 4 + 4, 16)
+    wave.lineTo(24, 24)
+    wave.lineTo(0, 24)
+    wave.closeSubpath()
+    p.setBrush(QBrush(g))
+    p.drawPath(wave)
+    p.setPen(QPen(QColor("#ff5a1f"), 0.9))
+    p.drawPolyline(_P((5, 2), (7, 6), (6, 10), (9, 13)))
+    p.drawPolyline(_P((17, 3), (15, 7), (17, 11)))
+
+
+def _ic_aurora(p, w, h):
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 255, 255, 180))
+    for sx, sy in ((5, 4), (18, 3), (14, 6.5), (8, 7)):
+        p.drawEllipse(QPointF(sx, sy), 0.5, 0.5)
+    for i, (col, y0) in enumerate((("#7cffcb", 11), ("#4dd8ff", 14), ("#a77bff", 17))):
+        path = QPainterPath(QPointF(0, y0))
+        path.cubicTo(6, y0 - 5, 12, y0 + 4, 24, y0 - 3)
+        c = QColor(col)
+        for wd, a in ((4.5, 70), (2.2, 200)):
+            c.setAlpha(a)
+            p.setPen(QPen(c, wd, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
+
+
+def _ic_cyberpunk(p, w, h):                      # yellow, cyan glitch slices, red accent
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#0a0a12"))
+    p.drawPolygon(_P((3, 7), (17, 7), (21, 11), (21, 17), (7, 17), (3, 13)))
+    p.setBrush(QColor("#fcee0a"))
+    p.drawPolygon(_P((5, 9), (16, 9), (19, 12), (19, 15), (8, 15), (5, 12)))
+    p.setBrush(QColor("#00f0ff"))
+    p.drawRect(QRectF(2, 10.2, 9, 1.4))
+    p.drawRect(QRectF(13, 13.4, 9, 1.2))
+    p.setBrush(QColor("#ff2a6d"))
+    p.drawRect(QRectF(16.5, 4.5, 4, 1.6))
+    p.drawRect(QRectF(3.5, 18.4, 2.6, 1.6))
+    p.setBrush(QColor("#0a0a12"))
+    p.drawRect(QRectF(9, 11.2, 6.5, 1.0))
+
+
+def _ic_synthwave(p, w, h):                      # sunset over a neon grid
+    g = QLinearGradient(0, 5, 0, 13)
+    g.setColorAt(0, QColor("#ffe66b"))
+    g.setColorAt(1, QColor("#ff3fb4"))
+    sun = QPainterPath()
+    sun.addEllipse(QPointF(12, 12), 6.6, 6.6)
+    cut = QPainterPath()
+    cut.addRect(QRectF(0, 13, w, h))
+    for yy in (9.2, 11.2):
+        cut.addRect(QRectF(0, yy, w, 0.8))
+    p.fillPath(sun.subtracted(cut), QBrush(g))
+    p.fillRect(QRectF(0, 13, w, 11), QColor("#1a0630"))
+    p.setPen(QPen(QColor("#ff2fd6"), 0.7))
+    for i, yy in enumerate((13.2, 14.4, 16.0, 18.3, 21.4)):
+        p.drawLine(QPointF(0, yy), QPointF(w, yy))
+    for xb in range(-30, 55, 6):
+        p.drawLine(QPointF(12 + (xb - 12) * 0.12, 13.2), QPointF(xb, 24))
+    p.setPen(QPen(QColor("#36f9f6"), 0.8))
+    p.drawLine(QPointF(0, 13.1), QPointF(w, 13.1))
+
+
+def _ic_toxic(p, w, h):                          # hazard trefoil in lime
+    cx, cy = 12.0, 12.4
+    g = QRadialGradient(QPointF(cx, cy), 11)
+    g.setColorAt(0, QColor(182, 255, 0, 70))
+    g.setColorAt(1, QColor(182, 255, 0, 0))
+    p.fillRect(QRectF(0, 0, w, h), QBrush(g))
+    lime = QColor("#b6ff00")
+    for k in range(3):
+        a0 = -90 - 30 + k * 120                    # three 60° blades
+        blade = QPainterPath()
+        outer = QRectF(cx - 9, cy - 9, 18, 18)
+        inner = QRectF(cx - 3.2, cy - 3.2, 6.4, 6.4)
+        blade.arcMoveTo(outer, -a0)
+        blade.arcTo(outer, -a0, -60)
+        blade.arcTo(inner, -(a0 + 60), 60)
+        blade.closeSubpath()
+        p.fillPath(blade, lime)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(lime)
+    p.drawEllipse(QPointF(cx, cy), 2.0, 2.0)
+
+
+_FX_ICON = {
+    "Matrix": (_ic_matrix, _radial_bg("#04140a", "#000000"), "#00ff41"),
+    "Thunder": (_ic_thunder, _radial_bg("#0c1d3a", "#020610"), "#5ad1ff"),
+    "Fire": (_ic_fire, _radial_bg("#3a1004", "#0a0200"), "#ff6a00"),
+    "Lava": (_ic_lava, _radial_bg("#2a0805", "#0a0201"), "#e0220b"),
+    "Aurora": (_ic_aurora, _lin_bg("#0a1830", "#03070b"), "#7cffcb"),
+    "Cyberpunk": (_ic_cyberpunk, _lin_bg("#fff36b", "#e6d200"), "#ff2a6d"),
+    "Synthwave": (_ic_synthwave, _lin_bg("#2d0a52", "#7a1a6a"), "#ff7edb"),
+    "Toxic": (_ic_toxic, _radial_bg("#102208", "#020500"), "#b6ff00"),
+}
+
+
+def theme_icon(name: str, th: dict) -> Optional[QPixmap]:
+    """Icon for a theme button by theme name (effect themes) or game (game themes); None if unknown."""
+    spec = _FX_ICON.get(name)
+    if spec is not None:
+        draw, bg, ring = spec
+        return _icon(("fx", name), draw, bg, QColor(ring))
+    fx = (th or {}).get("theme_fx")
+    if fx in _GAME_ICON:
+        return button_icon(fx, th)
+    return None
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -956,6 +1402,49 @@ def _make_bg(fx: str, w: int, h: int, dpr: float, st) -> QPixmap:
         _palm(p, w * 0.06, h + 4, min(h * 0.42, w * 0.7), pc, 0.22)
         _palm(p, w * 0.16, h + 4, min(h * 0.30, w * 0.5), pc, 0.30)
         _palm(p, w * 0.93, h + 4, min(h * 0.36, w * 0.6), pc, -0.20)
+    elif fx == "minecraft":                           # blocky landscape: banded sky, square sun, terrain, trees
+        B = 16
+        bands = 8
+        for i in range(bands):
+            c = _mix(QColor("#3f6fc0"), QColor("#a9c8ff"), i / (bands - 1))
+            c.setAlpha(110)
+            p.fillRect(QRectF(0, h * 0.62 * i / bands, w, h * 0.62 / bands + 1), c)
+        p.fillRect(QRectF(w - 70, 28, 34, 34), QColor(255, 244, 150, 170))
+        p.fillRect(QRectF(w - 64, 34, 22, 22), QColor(255, 255, 220, 190))
+        cols = w // B + 2
+        base = h // B - 4
+        hgt = []
+        y_ = base
+        for _ in range(cols):
+            y_ = max(base - 4, min(base + 1, y_ + rng.choice((-1, 0, 0, 0, 1))))
+            hgt.append(y_)
+        for ci, top in enumerate(hgt):
+            x0 = ci * B
+            for row in range(top, h // B + 2):
+                y0 = row * B
+                if row == top:
+                    col = QColor("#6a4528")
+                    p.fillRect(QRectF(x0, y0, B, B), _rgba(col, 0.75))
+                    p.fillRect(QRectF(x0, y0, B, 5), QColor(95, 168, 58, 200))
+                    for k in range(0, B, 2):
+                        if rng.random() < 0.45:
+                            p.fillRect(QRectF(x0 + k, y0 + 5, 2, rng.choice((2, 4))), QColor(79, 146, 48, 190))
+                elif row < top + 3:
+                    p.fillRect(QRectF(x0, y0, B, B), QColor(106, 69, 40, 190))
+                else:
+                    p.fillRect(QRectF(x0, y0, B, B), QColor(110, 110, 110, 190))
+                for _ in range(5):                    # pixel noise per block
+                    p.fillRect(QRectF(x0 + rng.randrange(0, B, 2), y0 + rng.randrange(0, B, 2), 2, 2),
+                               QColor(0, 0, 0, rng.randint(25, 60)) if rng.random() < 0.6 else QColor(255, 255, 255, 25))
+                p.fillRect(QRectF(x0, y0 + B - 1, B, 1), QColor(0, 0, 0, 40))
+            if rng.random() < 0.12 and 1 < ci < cols - 2:          # a tree
+                tx = x0 + B / 2 - 3
+                for k in range(1, 4):
+                    p.fillRect(QRectF(tx, (top - k) * B, 6, B), QColor(102, 74, 42, 200))
+                for lx in (-1, 0, 1):
+                    for ly in (4, 5):
+                        p.fillRect(QRectF(x0 + lx * B, (top - ly) * B, B, B), QColor(58, 120, 40, 190))
+                p.fillRect(QRectF(x0, (top - 6) * B, B, B), QColor(58, 120, 40, 190))
     else:                                             # pubg: camo + map grid
         _camo(p, w, h, rng, max(10, w * h // 9000), 10, 20, 3.0)
         p.setPen(QPen(QColor(232, 220, 180, 18), 1))
@@ -1106,6 +1595,18 @@ def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float):
             depth = (q[1] - hz) / max(1.0, h - hz)
             p.setPen(QPen(QColor(255, 190, 220, int(255 * 0.35 * op * a * (1 - depth * 0.6))), 1.2))
             p.drawLine(QPointF(q[0] - q[2] / 2, q[1]), QPointF(q[0] + q[2] / 2, q[1]))
+    elif fx == "minecraft":                           # blocky clouds drifting by
+        cl = s.setdefault("clouds", [[rng.uniform(0, w), rng.uniform(16, h * 0.3), rng.uniform(6, 14),
+                                      rng.randint(4, 7)] for _ in range(4)])
+        p.setPen(Qt.PenStyle.NoPen)
+        for q in cl:
+            q[0] += q[2] * dt
+            if q[0] > w + 120:
+                q[0], q[1] = -q[3] * 16 - 20, rng.uniform(16, h * 0.3)
+            n = q[3]
+            p.setBrush(QColor(255, 255, 255, int(255 * 0.55 * op)))
+            p.drawRect(QRectF(q[0], q[1], n * 16, 12))
+            p.drawRect(QRectF(q[0] + 16, q[1] - 8, (n - 2) * 16, 8))
     elif fx == "pubg":                                # a plane crosses now and then and drops a crate
         period, fly = 18.0, 7.0
         t = (now - s["t0"]) % period
@@ -1149,9 +1650,23 @@ def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float):
 # Big one-off effects
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _original(b: dict) -> bool:
+    if b["fx"] == "minecraft":
+        return False
+    v = b.get("v")
+    return v is None or v == VARIANTS[b["fx"]][0] or (b["fx"] == "cs" and v == "smoke")
+
+
 def burst_init(b: dict, w: float, h: float):
     fx, x, y = b["fx"], b["x"], b["y"]
     rnd = random.uniform
+    vs = VARIANTS.get(fx, ("",))
+    b["v"] = FORCE_VARIANT if FORCE_VARIANT in vs else random.choice(vs)
+    if b["v"] in VARIANT_DUR:
+        b["dur"] = VARIANT_DUR[b["v"]]
+    if not _original(b):
+        _init_extra(b, w, h)
+        return
     if fx == "football":
         left = random.random() < 0.5
         b["sx"], b["sy"] = (-30.0 if left else w + 30.0), h + 30.0
@@ -1164,8 +1679,7 @@ def burst_init(b: dict, w: float, h: float):
                         random.choice(("#ff4655", "#ece8e1", "#3ee6c1")), rnd(0.55, 1.0)) for _ in range(18)]
         b["ang"] = rnd(18, 34)
     elif fx == "cs":
-        b["kind"] = "flash" if random.random() < 0.6 else "smoke"
-        b["dur"] = 1.6 if b["kind"] == "flash" else 2.4
+        b["kind"] = b["v"]
         b["puffs"] = [(rnd(0, 6.283), rnd(20, 90), rnd(50, 105), rnd(0, 0.5), rnd(0.75, 1.0)) for _ in range(14)]
     elif fx == "fortnite":
         b["stars"] = [(rnd(0, 6.283), rnd(160, 420), rnd(6, 13), rnd(0, 6.28), rnd(-6, 6),
@@ -1189,6 +1703,9 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
     fx, x, y = b["fx"], b["x"], b["y"]
     c1, c2 = b["c1"], b["c2"]
     full = QRectF(0, 0, w, h)
+    if not _original(b):
+        _paint_extra(p, b, t, k, w, h)
+        return
     if fx == "football":
         T_HIT = 0.42
         if t < T_HIT + 0.35:                          # the shot: a curling ball into the message
@@ -1475,3 +1992,560 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
         p.setOpacity(fade)
         draw_crate(p, cx_, cy_ - bounce, 34)
         p.restore()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# More big effects (the extra variants)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _init_extra(b: dict, w: float, h: float):
+    v, x, y = b["v"], b["x"], b["y"]
+    rnd = random.uniform
+    if v == "redcard":
+        b["rot"] = rnd(-14, -4) * random.choice((1, -1))
+    elif v == "volley":
+        b["bits"] = [(rnd(0, 6.283), rnd(160, 460), rnd(3, 6), rnd(0, 360), random.random() < 0.7) for _ in range(34)]
+    elif v == "wall":
+        b["n"] = 5
+    elif v == "dash":
+        b["dir"] = random.choice((1, -1))
+        b["rows"] = [(rnd(-26, 26), rnd(0, 0.25), random.random() < 0.6) for _ in range(5)]
+    elif v == "spray":
+        side = random.choice((0.0, w))
+        b["shots"] = [(i * 0.075, side, y + rnd(-40, 40), x + rnd(-70, 70), y + rnd(-22, 22)) for i in range(9)]
+    elif v == "build":
+        s_ = 34.0
+        cells = [(-2, -1), (-1, -1), (0, -1), (1, -1), (-2, 0), (1, 0), (-2, 1), (-1, 1), (0, 1), (1, 1)]
+        b["tiles"] = [((cx + 0.5) * s_, cy * s_, i * 0.045) for i, (cx, cy) in enumerate(cells)]
+        b["shards"] = [(rnd(0, 6.283), rnd(120, 320), rnd(5, 10), rnd(0, 360)) for _ in range(24)]
+    elif v == "rays":
+        b["rot"] = rnd(0, 360)
+        b["stars"] = [(rnd(0, 6.283), rnd(140, 380), rnd(6, 12), rnd(0, 6.28), rnd(-6, 6),
+                       random.choice(("#ffe23d", "#3df2ff", "#ff5ad7", "#ffffff"))) for _ in range(14)]
+    elif v == "bombard":
+        pts = [(x + rnd(-30, 30), y + rnd(-10, 10))] + [(rnd(w * 0.1, w * 0.9), rnd(h * 0.15, h * 0.9)) for _ in range(4)]
+        b["booms"] = [(px, py, i * 0.22 + rnd(0, 0.1), rnd(46, 72)) for i, (px, py) in enumerate(random.sample(pts, len(pts)))]
+    elif v == "pan":
+        b["side"] = random.choice((1, -1))
+    elif v == "meteor":
+        side = random.choice((1, -1))
+        b["sx"], b["sy"] = x - side * (w * 0.6 + 60), -80.0
+        b["sparks"] = [(rnd(0, 6.283), rnd(80, 280), rnd(1.5, 3.4), rnd(0.5, 1.0)) for _ in range(34)]
+    elif v == "arcane":
+        b["orbs"] = [(i * 6.283 / 6, random.choice(("#8a5cff", "#4dd8ff", "#c9a7ff"))) for i in range(6)]
+    elif v == "cash":
+        b["bills"] = [(rnd(-200, 200), rnd(-520, -220), rnd(0, 6.28), rnd(2, 5), rnd(0, 0.25)) for _ in range(28)]
+    elif v == "tnt":
+        b["bits"] = [(rnd(0, 6.283), rnd(110, 420), rnd(5, 12), random.choice(("#6f6f6f", "#9a9a9a", "#ff9a2a", "#fff1a0", "#3a3a3a")))
+                     for _ in range(64)]
+        b["smoke"] = [(rnd(-50, 50), rnd(-36, 12), rnd(14, 26), rnd(0, 0.3)) for _ in range(16)]
+    elif v == "blockbreak":
+        b["bits"] = [(rnd(-1, 1), rnd(-1, 0.2), rnd(4, 8), random.choice(("#86603a", "#6b4a2a", "#5fa83a", "#4f9230")))
+                     for _ in range(42)]
+    elif v == "xp":
+        b["orbs"] = [(rnd(0, 6.283), rnd(50, 150), rnd(0, 6.28), rnd(4, 7)) for _ in range(18)]
+    elif v == "speed":
+        b["lines"] = [(y + rnd(-90, 90), rnd(40, 160), rnd(0, 0.35), random.random() < 0.5, rnd(1.2, 3.0)) for _ in range(16)]
+
+
+def draw_block(p: QPainter, cx: float, cy: float, s: float, kind: str = "grass"):
+    """Front face of a block: grass (green top over dirt) or TNT (red with a white band)."""
+    r = QRectF(cx - s / 2, cy - s / 2, s, s)
+    px = s / 8
+    rng = random.Random(7 if kind == "grass" else 9)
+    p.setPen(Qt.PenStyle.NoPen)
+    if kind == "tnt":
+        p.fillRect(r, QColor("#d4321e"))
+        for i in range(8):
+            p.fillRect(QRectF(r.left() + i * px, r.top(), px * 0.5, s), QColor(150, 20, 10, 120))
+        p.fillRect(QRectF(r.left(), cy - s * 0.18, s, s * 0.36), QColor("#f2f2f2"))
+        f = QFont("Consolas")
+        f.setPixelSize(max(6, int(s * 0.26)))
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(QColor("#111111"))
+        p.drawText(QRectF(r.left(), cy - s * 0.18, s, s * 0.36), Qt.AlignmentFlag.AlignCenter, "TNT")
+        p.setPen(Qt.PenStyle.NoPen)
+    else:
+        p.fillRect(r, QColor("#86603a"))
+        for i in range(8):
+            for j in range(8):
+                if rng.random() < 0.4:
+                    p.fillRect(QRectF(r.left() + i * px, r.top() + j * px, px, px),
+                               QColor("#6b4a2a") if rng.random() < 0.6 else QColor("#a07a4c"))
+        p.fillRect(QRectF(r.left(), r.top(), s, px * 2), QColor("#5fa83a"))
+        for i in range(8):
+            d = rng.choice((0, 1, 1, 2))
+            if d:
+                p.fillRect(QRectF(r.left() + i * px, r.top() + px * 2, px, px * d), QColor("#4f9230"))
+    p.setPen(QPen(QColor(0, 0, 0, 200), max(1.0, s / 24)))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRect(r)
+
+
+def _rings(p: QPainter, x, y, t, col: QColor, n=3, gap=0.1, life=0.6, rmax=150.0, wdt=3.0):
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for i in range(n):
+        kk = (t - i * gap) / life
+        if 0 < kk < 1:
+            p.setPen(QPen(_rgba(col, 0.9 * (1 - kk)), wdt * (1 - kk) + 0.5))
+            r_ = 10 + rmax * _ease_out(kk)
+            p.drawEllipse(QPointF(x, y), r_, r_)
+
+
+def _flash(p: QPainter, full: QRectF, col: QColor, t: float, length: float, a: float):
+    if t < length:
+        p.fillRect(full, _rgba(col, a * (1 - t / length)))
+
+
+def _draw_pan(p: QPainter, s: float):
+    """Frying pan lying along +x from the origin (the handle end)."""
+    p.setPen(QPen(QColor(20, 20, 22), 1.2))
+    p.setBrush(QColor("#5a3a22"))
+    p.drawRoundedRect(QRectF(0, -s * 0.09, s * 0.9, s * 0.18), s * 0.06, s * 0.06)
+    g = QRadialGradient(QPointF(s * 1.35, -s * 0.12), s * 0.6)
+    g.setColorAt(0, QColor("#7b8088"))
+    g.setColorAt(1, QColor("#2b2e33"))
+    p.setBrush(QBrush(g))
+    p.drawEllipse(QPointF(s * 1.4, 0), s * 0.5, s * 0.5)
+    p.setPen(QPen(QColor(200, 205, 212, 160), 1.4))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(s * 1.4, 0), s * 0.42, s * 0.42)
+
+
+def _draw_bill(p: QPainter, wdt: float):
+    hgt = wdt * 0.48
+    r = QRectF(-wdt / 2, -hgt / 2, wdt, hgt)
+    p.setPen(QPen(QColor("#0f4d24"), 1.0))
+    p.setBrush(QColor("#5fbf6b"))
+    p.drawRect(r)
+    p.setPen(QPen(QColor(255, 255, 255, 90), 0.8))
+    p.drawRect(r.adjusted(2, 2, -2, -2))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#2e8a43"))
+    p.drawEllipse(QPointF(0, 0), hgt * 0.32, hgt * 0.32)
+
+
+def _paint_extra(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
+    v, x, y, c1, c2 = b["v"], b["x"], b["y"], b["c1"], b["c2"]
+    full = QRectF(0, 0, w, h)
+    fade = max(0.0, min(1.0, (b["dur"] - t) / 0.4))
+    if v == "redcard":                                # whistle rings + a red card pops up
+        _flash(p, full, QColor(255, 40, 40), t, 0.25, 0.18)
+        _rings(p, x, y, t, WHITE, 3, 0.1, 0.6, 170)
+        u = _ease_out(min(1.0, t / 0.35))
+        pop = 1 + 0.25 * math.exp(-max(0.0, t - 0.35) * 8) * math.sin(max(0.0, t - 0.35) * 20)
+        cx_, cy_ = w / 2 + (x - w / 2) * 0.3, h + 60 - (h + 60 - max(70.0, y - 80)) * u
+        p.save()
+        p.translate(cx_, cy_)
+        p.rotate(b["rot"] * (2 - u))
+        p.scale(pop, pop)
+        p.setOpacity(fade)
+        cw, ch = 48.0, 66.0
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 90))
+        p.drawRoundedRect(QRectF(-cw / 2 + 4, -ch / 2 + 5, cw, ch), 6, 6)
+        g = QLinearGradient(-cw / 2, -ch / 2, cw / 2, ch / 2)
+        g.setColorAt(0, QColor("#ff4a4a"))
+        g.setColorAt(1, QColor("#c41422"))
+        p.setBrush(QBrush(g))
+        p.setPen(QPen(QColor(255, 255, 255, 220), 1.6))
+        p.drawRoundedRect(QRectF(-cw / 2, -ch / 2, cw, ch), 6, 6)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 60))
+        p.drawPolygon(QPolygonF([QPointF(-cw / 2 + 3, -ch / 2 + 3), QPointF(cw / 2 - 8, -ch / 2 + 3),
+                                 QPointF(-cw / 2 + 3, ch * 0.1)]))
+        p.restore()
+    elif v == "volley":                               # the ball flies at the camera
+        T_ = 0.6
+        if t < T_ + 0.25:
+            u = min(1.0, t / T_)
+            r = 8 + (min(w, h) * 0.32) * u ** 2.2
+            op = 1.0 if t < T_ else max(0.0, 1 - (t - T_) / 0.25)
+            p.setPen(QPen(QColor(255, 255, 255, int(150 * op)), 2))
+            for i in range(18):                       # speed lines
+                a = i * 6.283 / 18 + 0.15
+                p.drawLine(QPointF(x + math.cos(a) * (r + 10), y + math.sin(a) * (r + 10)),
+                           QPointF(x + math.cos(a) * (r + 30 + 80 * u), y + math.sin(a) * (r + 30 + 80 * u)))
+            p.save()
+            p.setOpacity(op)
+            p.translate(x, y)
+            p.rotate(t * 520)
+            draw_ball(p, 0, 0, r)
+            p.restore()
+        if t >= T_:
+            tt = t - T_
+            _flash(p, full, WHITE, tt, 0.2, 0.35)
+            _rings(p, x, y, tt, WHITE, 2, 0.12, 0.5, max(w, h) * 0.5, 5)
+            p.setPen(Qt.PenStyle.NoPen)
+            for a, sp, sz, rot, green in b["bits"]:
+                kk = tt / (b["dur"] - T_)
+                p.save()
+                p.translate(x + math.cos(a) * sp * tt, y + math.sin(a) * sp * tt + 200 * tt * tt)
+                p.rotate(rot + 400 * tt)
+                p.fillRect(QRectF(-sz / 2, -sz / 4, sz, sz / 2), _rgba(QColor("#4ade80" if green else "#ffffff"), 1 - kk))
+                p.restore()
+    elif v == "wall":                                 # angular barrier panels rise up and shatter
+        teal, n = QColor("#3ee6c1"), b["n"]
+        pw = min(w * 0.82, 360.0) / n
+        x0 = x - pw * n / 2
+        for i in range(n):
+            u = _ease_out((t - i * 0.06) / 0.3)
+            if u <= 0:
+                continue
+            hh = 74 * u
+            px = x0 + i * pw
+            br = 1.0 if t < 1.0 else max(0.0, 1 - (t - 1.0) / 0.45)
+            poly = QPolygonF([QPointF(px + 4, y + 24), QPointF(px + pw - 2, y + 24), QPointF(px + pw + 4, y + 24 - hh),
+                              QPointF(px + 10, y + 24 - hh)])
+            g = QLinearGradient(0, y + 24, 0, y + 24 - hh)
+            g.setColorAt(0, _rgba(teal, 0.42 * br))
+            g.setColorAt(1, _rgba(teal, 0.10 * br))
+            p.setBrush(QBrush(g))
+            p.setPen(QPen(_rgba(_mix(teal, WHITE, 0.4), 0.95 * br), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap,
+                          Qt.PenJoinStyle.MiterJoin))
+            p.drawPolygon(poly)
+            p.setPen(QPen(_rgba(WHITE, 0.18 * br), 1))
+            yy = y + 20 - ((t * 60) % 8)
+            while yy > y + 24 - hh:
+                p.drawLine(QPointF(px + 6 + (y + 24 - yy) * 0.08, yy), QPointF(px + pw - 2 + (y + 24 - yy) * 0.08, yy))
+                yy -= 8
+        if t > 1.0:                                   # shards
+            tt = t - 1.0
+            p.setPen(Qt.PenStyle.NoPen)
+            rng = random.Random(int(b["t0"] * 1000))
+            for _ in range(22):
+                a, sp, sz = rng.uniform(3.4, 6.0), rng.uniform(80, 260), rng.uniform(4, 9)
+                p.setBrush(_rgba(teal, max(0.0, 1 - tt / 0.5)))
+                px, py = x + rng.uniform(-pw * 2.5, pw * 2.5) + math.cos(a) * sp * tt, y - rng.uniform(0, 60) + math.sin(a) * sp * tt + 300 * tt * tt
+                p.drawPolygon(QPolygonF([QPointF(px, py - sz), QPointF(px + sz * 0.6, py + sz * 0.5), QPointF(px - sz * 0.6, py + sz * 0.5)]))
+    elif v == "dash":                                 # chevrons streaking past
+        d = b["dir"]
+        _flash(p, full, c1, max(0.0, t - 0.45), 0.15, 0.15)
+        for dy, delay, red, in b["rows"]:
+            u = (t - delay) / 0.55
+            if not 0 < u < 1:
+                continue
+            hx = (-60 + (w + 120) * _ease_out(u)) if d > 0 else (w + 60 - (w + 120) * _ease_out(u))
+            col = c1 if red else QColor("#ece8e1")
+            g = QLinearGradient(hx - d * 220, 0, hx, 0)
+            g.setColorAt(0, _rgba(col, 0))
+            g.setColorAt(1, _rgba(col, 0.6))
+            p.fillRect(QRectF(min(hx, hx - d * 220), y + dy - 2, 220, 4), QBrush(g))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(col)
+            for j in range(3):
+                cx_ = hx - d * j * 16
+                s_ = 12 - j * 2
+                p.setOpacity(1 - j * 0.3)
+                p.drawPolygon(QPolygonF([QPointF(cx_ - d * s_, y + dy - s_), QPointF(cx_ - d * s_ + d * 6, y + dy - s_),
+                                         QPointF(cx_ + d * 6, y + dy), QPointF(cx_ - d * s_ + d * 6, y + dy + s_),
+                                         QPointF(cx_ - d * s_, y + dy + s_), QPointF(cx_, y + dy)]))
+            p.setOpacity(1.0)
+    elif v == "spray":                                # tracers, muzzle flashes, sparks and bullet holes
+        for t0, ox, oy, ix, iy in b["shots"]:
+            lt = t - t0
+            if lt < 0:
+                continue
+            if lt < 0.07:                             # tracer + muzzle flash
+                u = lt / 0.07
+                hx, hy = ox + (ix - ox) * u, oy + (iy - oy) * u
+                g = QLinearGradient(ox, oy, hx, hy)
+                g.setColorAt(0, QColor(255, 220, 120, 0))
+                g.setColorAt(1, QColor(255, 245, 200, 230))
+                p.setPen(QPen(QBrush(g), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawLine(QPointF(ox + (ix - ox) * max(0.0, u - 0.4), oy + (iy - oy) * max(0.0, u - 0.4)), QPointF(hx, hy))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(255, 210, 90, 220))
+                p.drawPolygon(_star(ox + (14 if ox == 0 else -14), oy, 16, lt * 40))
+            if lt > 0.07:
+                il = lt - 0.07
+                if il < 0.18:                         # sparks
+                    p.setPen(QPen(QColor(255, 220, 140, int(255 * (1 - il / 0.18))), 1.4))
+                    for j in range(6):
+                        a = j * 1.05 + t0 * 7
+                        p.drawLine(QPointF(ix + math.cos(a) * 3, iy + math.sin(a) * 3),
+                                   QPointF(ix + math.cos(a) * (6 + 40 * il), iy + math.sin(a) * (6 + 40 * il)))
+                p.setPen(QPen(QColor(0, 0, 0, int(150 * fade)), 0.8))
+                for j in range(3):
+                    a = j * 2.1 + t0 * 11
+                    p.drawLine(QPointF(ix, iy), QPointF(ix + math.cos(a) * 9, iy + math.sin(a) * 9))
+                p.setPen(QPen(QColor(200, 200, 190, int(200 * fade)), 1.0))
+                p.setBrush(QColor(10, 10, 10, int(230 * fade)))
+                p.drawEllipse(QPointF(ix, iy), 3.2, 3.2)
+    elif v == "build":                                # building tiles pop up around the message, then break
+        blue = QColor("#3a8bff")
+        for dx, dy, delay in b["tiles"]:
+            u = (t - delay) / 0.22
+            if u <= 0 or t > 1.05:
+                continue
+            sc = min(1.0, u) * (1 + 0.2 * math.exp(-max(0.0, u - 1) * 6) * (1 if u > 1 else 0))
+            r_ = QRectF(-16 * sc, -16 * sc, 32 * sc, 32 * sc)
+            p.save()
+            p.translate(x + dx, y + dy)
+            p.setBrush(_rgba(blue, 0.38))
+            p.setPen(QPen(_rgba(QColor("#9fd2ff"), 0.95), 2))
+            p.drawRect(r_)
+            p.setPen(QPen(_rgba(QColor("#9fd2ff"), 0.45), 1))
+            p.drawLine(QPointF(r_.left(), r_.bottom()), QPointF(r_.right(), r_.top()))
+            p.drawLine(QPointF(0, r_.top()), QPointF(0, r_.bottom()))
+            p.restore()
+        if t > 1.05:
+            tt = t - 1.05
+            p.setPen(Qt.PenStyle.NoPen)
+            for a, sp, sz, rot in b["shards"]:
+                p.save()
+                p.translate(x + math.cos(a) * sp * tt, y + math.sin(a) * sp * tt + 260 * tt * tt)
+                p.rotate(rot + 500 * tt)
+                p.setBrush(_rgba(blue if sz > 7 else QColor("#9fd2ff"), max(0.0, 1 - tt / 0.45)))
+                p.drawRect(QRectF(-sz / 2, -sz / 2, sz, sz))
+                p.restore()
+    elif v == "rays":                                 # victory sunburst + stars
+        grow = _ease_out(t / 0.35)
+        R = max(w, h) * 0.9 * grow
+        p.save()
+        p.translate(x, y)
+        p.rotate(b["rot"] + t * 40)
+        p.setPen(Qt.PenStyle.NoPen)
+        for i in range(14):
+            a0 = i * 360 / 14
+            col = QColor("#ffe23d") if i % 2 == 0 else c2
+            g = QRadialGradient(QPointF(0, 0), max(1.0, R))
+            g.setColorAt(0, _rgba(col, 0.28 * fade))
+            g.setColorAt(1, _rgba(col, 0))
+            p.setBrush(QBrush(g))
+            p.drawPolygon(QPolygonF([QPointF(0, 0), QPointF(math.cos(math.radians(a0)) * R, math.sin(math.radians(a0)) * R),
+                                     QPointF(math.cos(math.radians(a0 + 12)) * R, math.sin(math.radians(a0 + 12)) * R)]))
+        p.restore()
+        for a, sp, sz, rot, vr, col in b["stars"]:
+            kk = t / b["dur"]
+            d = sp * _ease_out(kk)
+            p.setBrush(_rgba(QColor(col), 1 - kk))
+            p.drawPolygon(_star(x + math.cos(a) * d, y + math.sin(a) * d + 50 * t * t, sz, rot + vr * t))
+    elif v == "bombard":                              # explosions around the chat
+        _flash(p, full, QColor(255, 60, 30), t, b["dur"], 0.07)
+        for bx, by, delay, size in b["booms"]:
+            lt = t - delay
+            if lt <= 0:
+                continue
+            if lt < 0.12:
+                p.fillRect(full, QColor(255, 230, 180, int(60 * (1 - lt / 0.12))))
+            kk = min(1.0, lt / 1.1)
+            r_ = size * (0.3 + 1.2 * _ease_out(lt / 0.4))
+            g = QRadialGradient(QPointF(bx, by), r_)
+            hot = 1 - min(1.0, lt / 0.5)
+            g.setColorAt(0, _rgba(_mix(QColor("#fff2b0"), QColor("#3a3532"), 1 - hot), 0.9 * (1 - kk)))
+            g.setColorAt(0.5, _rgba(_mix(QColor("#ff7a1a"), QColor("#4a4440"), 1 - hot), 0.7 * (1 - kk)))
+            g.setColorAt(1, _rgba(QColor("#4a4440"), 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(bx, by - lt * 20), r_, r_)
+            if lt < 0.5:
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(QColor(255, 230, 180, int(200 * (1 - lt / 0.5))), 2))
+                p.drawEllipse(QPointF(bx, by), size * 2.2 * lt / 0.5, size * 0.8 * lt / 0.5)
+    elif v == "pan":                                  # a frying pan swings in: CLANG + dizzy stars
+        sd = b["side"]
+        T_HIT = 0.32
+        s_ = 46.0
+        piv = QPointF(x - sd * s_ * 1.4, y)          # the pan head lands right on the message
+        if t < T_HIT:
+            ang = -120 + 120 * _ease_out(t / T_HIT) ** 0.6
+        else:
+            tt = t - T_HIT
+            ang = -14 * math.exp(-tt * 9) * math.sin(tt * 30) + max(0.0, tt - 0.5) * 120
+        p.save()
+        p.translate(piv)
+        if sd < 0:
+            p.scale(-1, 1)
+        p.rotate(ang)
+        p.setOpacity(fade)
+        _draw_pan(p, s_)
+        p.restore()
+        if t >= T_HIT:
+            tt = t - T_HIT
+            _flash(p, full, WHITE, tt, 0.12, 0.4)
+            _rings(p, x, y, tt, QColor("#ffe9a0"), 3, 0.07, 0.4, 110, 4)
+            p.setPen(QPen(QColor(30, 20, 0, int(200 * fade)), 1.2))
+            for i in range(5):
+                a = tt * 5 + i * 6.283 / 5
+                p.setBrush(_rgba(QColor("#ffe23d"), fade))
+                p.drawPolygon(_star(x + math.cos(a) * 34, y - 30 + math.sin(a) * 10, 7, a))
+    elif v == "meteor":                               # a burning rock crashes into the message
+        T_ = 0.5
+        if t < T_:
+            u = (t / T_) ** 1.6
+            mx, my = b["sx"] + (x - b["sx"]) * u, b["sy"] + (y - b["sy"]) * u
+            dx, dy = x - b["sx"], y - b["sy"]
+            ln = math.hypot(dx, dy) or 1
+            p.setPen(Qt.PenStyle.NoPen)
+            for i in range(10, 0, -1):                # fiery tail
+                tx, ty = mx - dx / ln * i * 12, my - dy / ln * i * 12
+                g = QRadialGradient(QPointF(tx, ty), 16 - i)
+                g.setColorAt(0, _rgba(_mix(QColor("#ffe7a8"), QColor("#ff3a10"), i / 10), 0.8 * (1 - i / 11)))
+                g.setColorAt(1, _rgba(QColor("#ff3a10"), 0))
+                p.setBrush(QBrush(g))
+                p.drawEllipse(QPointF(tx, ty), 16 - i, 16 - i)
+            p.setBrush(QColor("#3a2a22"))
+            p.setPen(QPen(QColor("#ff8a3a"), 2))
+            p.drawEllipse(QPointF(mx, my), 9, 9)
+        else:
+            tt = t - T_
+            _flash(p, full, QColor("#ffb060"), tt, 0.25, 0.4)
+            _rings(p, x, y, tt, QColor("#ff6a20"), 2, 0.1, 0.7, 160, 6)
+            g = QRadialGradient(QPointF(x, y), 90)
+            g.setColorAt(0, _rgba(QColor("#ffd27a"), 0.7 * max(0.0, 1 - tt / 0.6)))
+            g.setColorAt(1, _rgba(QColor("#ff3a10"), 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(x, y), 90, 90)
+            for a, sp, sz, life in b["sparks"]:
+                lk = tt / ((b["dur"] - T_) * life)
+                if lk >= 1:
+                    continue
+                d = sp * _ease_out(lk)
+                p.setBrush(_rgba(_mix(QColor("#ffe7a8"), QColor("#ff3a10"), lk), 1 - lk))
+                p.drawEllipse(QPointF(x + math.cos(a) * d, y + math.sin(a) * d * 0.6 - 40 * tt), sz, sz)
+    elif v == "arcane":                               # orbs spiral in and burst into a glyph ring
+        T_ = 0.8
+        if t < T_:
+            u = t / T_
+            R = 130 * (1 - u ** 1.5) + 4
+            p.setPen(Qt.PenStyle.NoPen)
+            for a0, col in b["orbs"]:
+                for j in range(6, -1, -1):            # trail
+                    a = a0 + (t - j * 0.025) * 9
+                    rr = 130 * (1 - max(0.0, (t - j * 0.025) / T_) ** 1.5) + 4
+                    g = QRadialGradient(QPointF(x + math.cos(a) * rr, y + math.sin(a) * rr * 0.6), 9 - j)
+                    g.setColorAt(0, _rgba(_mix(QColor(col), WHITE, 0.5 if j == 0 else 0), 0.9 * (1 - j / 7)))
+                    g.setColorAt(1, _rgba(QColor(col), 0))
+                    p.setBrush(QBrush(g))
+                    p.drawEllipse(QPointF(x + math.cos(a) * rr, y + math.sin(a) * rr * 0.6), 9 - j, 9 - j)
+        else:
+            tt = t - T_
+            g = QRadialGradient(QPointF(x, y), 120)
+            g.setColorAt(0, _rgba(QColor("#e6dcff"), 0.75 * max(0.0, 1 - tt / 0.3)))
+            g.setColorAt(1, _rgba(QColor("#8a5cff"), 0))
+            p.fillRect(full, QBrush(g))
+            kk = tt / (b["dur"] - T_)
+            R = 20 + 120 * _ease_out(kk)
+            p.save()
+            p.translate(x, y)
+            p.scale(1, 0.6)
+            p.rotate(tt * 120)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            col = _rgba(QColor("#b49bff"), 1 - kk)
+            p.setPen(QPen(col, 2))
+            p.drawEllipse(QPointF(0, 0), R, R)
+            p.setPen(QPen(col, 1.4))
+            for i in range(12):
+                a = i * math.pi / 6
+                p.drawLine(QPointF(math.cos(a) * R * 0.8, math.sin(a) * R * 0.8), QPointF(math.cos(a) * R, math.sin(a) * R))
+            p.drawPolygon(_pentagon(0, 0, R * 0.7, 0))
+            p.restore()
+    elif v == "cash":                                 # banknotes burst up and flutter down
+        _flash(p, full, QColor("#5fbf6b"), t, 0.2, 0.15)
+        for vx, vy, ph, spin, delay in b["bills"]:
+            lt = t - delay
+            if lt <= 0:
+                continue
+            px = x + vx * lt + 18 * math.sin(lt * spin + ph)
+            py = y + (vy * (1 - math.exp(-lt * 1.2)) / 1.2) + 160 * lt * lt
+            p.save()
+            p.translate(px, py)
+            p.rotate(25 * math.sin(lt * spin * 1.3 + ph))
+            p.scale(1, 0.4 + 0.6 * abs(math.cos(lt * spin + ph)))
+            p.setOpacity(fade)
+            _draw_bill(p, 28)
+            p.restore()
+    elif v == "tnt":                                  # a TNT block blinks… and goes off
+        T_ = 0.9
+        if t < T_:
+            sc = 1 + 0.18 * (t / T_) ** 2
+            p.save()
+            p.translate(x, y)
+            p.scale(sc, sc)
+            draw_block(p, 0, 0, 44, "tnt")
+            if int(t / 0.15) % 2 == 1:
+                p.fillRect(QRectF(-22, -22, 44, 44), QColor(255, 255, 255, 170))
+            p.restore()
+        else:
+            tt = t - T_
+            _flash(p, full, WHITE, tt, 0.22, 0.55)
+            p.setPen(Qt.PenStyle.NoPen)
+            for dx, dy, sz, delay in b["smoke"]:          # chunky grey smoke
+                lt = tt - delay
+                if lt <= 0:
+                    continue
+                kk = min(1.0, lt / (b["dur"] - T_ - delay))
+                q = sz * (1 + 1.5 * kk)
+                p.fillRect(QRectF(x + dx * (1 + kk) - q / 2, y + dy - 40 * lt - q / 2, q, q), QColor(120, 120, 120, int(160 * (1 - kk))))
+            for a, sp, sz, col in b["bits"]:
+                kk = tt / (b["dur"] - T_)
+                px_, py_ = x + math.cos(a) * sp * tt, y + math.sin(a) * sp * tt + 300 * tt * tt
+                p.fillRect(QRectF(px_ - sz / 2, py_ - sz / 2, sz, sz), _rgba(QColor(col), 1 - kk))
+    elif v == "blockbreak":                           # a block cracks and breaks into pixels
+        T_ = 0.8
+        if t < T_:
+            pop = 1 + 0.25 * math.exp(-t * 10)
+            p.save()
+            p.translate(x, y - 6)
+            p.scale(pop, pop)
+            draw_block(p, 0, 0, 44, "grass")
+            stage = int(t / T_ * 5)
+            p.setPen(Qt.PenStyle.NoPen)
+            rng = random.Random(3)
+            cracks = [(rng.randrange(-22, 20, 3), rng.randrange(-22, 20, 3)) for _ in range(50)]
+            for i, (cx_, cy_) in enumerate(cracks[:stage * 10]):
+                p.fillRect(QRectF(cx_, cy_, 3, 3), QColor(0, 0, 0, 170))
+            p.restore()
+        else:
+            tt = t - T_
+            p.setPen(Qt.PenStyle.NoPen)
+            for vx, vy, sz, col in b["bits"]:
+                kk = tt / (b["dur"] - T_)
+                px_, py_ = x + vx * 120 * tt, y - 6 + vy * 160 * tt + 420 * tt * tt
+                p.fillRect(QRectF(px_ - sz / 2, py_ - sz / 2, sz, sz), _rgba(QColor(col), 1 - kk))
+    elif v == "xp":                                   # experience orbs float in and are soaked up
+        T_ = 1.25
+        for a, r0, ph, sz in b["orbs"]:
+            if t < T_:
+                u = max(0.0, (t - 0.45) / (T_ - 0.45))
+                rr = r0 * (1 - u ** 1.6)
+                ox, oy = x + math.cos(a) * rr, y + math.sin(a) * rr * 0.7 - 6 * math.sin(t * 6 + ph)
+                g = QRadialGradient(QPointF(ox, oy), sz * 2.2)
+                g.setColorAt(0, QColor(220, 255, 110, 160))
+                g.setColorAt(1, QColor(150, 230, 40, 0))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QBrush(g))
+                p.drawEllipse(QPointF(ox, oy), sz * 2.2, sz * 2.2)
+                p.setBrush(QColor("#b8f03a"))
+                p.drawRect(QRectF(ox - sz / 2, oy - sz / 2, sz, sz))
+                p.setBrush(QColor("#f4ff9a"))
+                p.drawRect(QRectF(ox - sz / 2, oy - sz / 2, sz / 2, sz / 2))
+        if t >= T_:
+            tt = t - T_
+            g = QRadialGradient(QPointF(x, y), 110)
+            g.setColorAt(0, QColor(200, 255, 90, int(170 * max(0.0, 1 - tt / 0.3))))
+            g.setColorAt(1, QColor(200, 255, 90, 0))
+            p.fillRect(full, QBrush(g))
+            _rings(p, x, y, tt, QColor("#c8ff5a"), 2, 0.1, 0.45, 120, 4)
+    elif v == "speed":                                # neon speed streaks + a headlight sweep
+        for ly, ln, delay, pink, sp in b["lines"]:
+            u = (t - delay) / (1.0 / sp + 0.3)
+            if not 0 < u < 1:
+                continue
+            hx = w + ln - (w + 2 * ln) * u
+            col = QColor("#ff5fa2") if pink else QColor("#2de2e6")
+            g = QLinearGradient(hx, 0, hx + ln, 0)
+            g.setColorAt(0, _rgba(col, 0.95))
+            g.setColorAt(1, _rgba(col, 0))
+            p.fillRect(QRectF(hx, ly - 1.5, ln, 3), QBrush(g))
+        sx = -150 + (w + 300) * _ease_out(t / b["dur"])
+        for dy in (-14, 14):
+            g = QRadialGradient(QPointF(sx, y + dy), 80)
+            g.setColorAt(0, QColor(255, 250, 230, int(170 * fade)))
+            g.setColorAt(1, QColor(255, 250, 230, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(sx, y + dy), 80, 80)

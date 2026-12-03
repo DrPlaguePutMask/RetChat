@@ -31,7 +31,7 @@ import input_sender as isend
 import theme
 from i18n import T, translate_tree
 from binding_dialog import BindingDialog
-from bindings import DEFAULT_BOTS, Binding, BindingManager, bot_names, is_bot
+from bindings import DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 import game_themes
 from input_block import InputBlocker
@@ -43,7 +43,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "4.0"
+VERSION = "4.1"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -77,7 +77,7 @@ THEMES = [
 
 # themes with a live effect (glow, falling code, lightning…), shown in their own row.
 # They also give the chat area a background (85 %) so the falling code / lightning / embers show;
-# lower "Chat area opacity" to keep only the glow on the messages.
+# lower "Background opacity" to keep only the glow on the messages.
 FX_THEMES = [
     ("Matrix", _theme("#b6ffb0", "#00ff41", "#010a03", "#031a0a", "#00c832", "#000000", 0.92, "matrix", "Consolas")),
     ("Thunder", _theme("#e8f6ff", "#5ad1ff", "#03070f", "#0a1830", "#2aa7ff", "#000207", 0.92, "thunder")),
@@ -103,8 +103,63 @@ GAME_THEMES = [
     ("Dota 2 style", _theme("#ece3d0", "#e8b25a", "#1a1412", "#5a1a14", "#b8863b", "#0e0b0a", 0.92, "dota")),
     ("GTA 6 style", _theme("#fff4f0", "#ff5fa2", "#1b1030", "#251243", "#ff5fa2", "#120a24", 0.92, "gta")),
 ]
+GAME_THEMES += list(getattr(game_themes, "EXTRA_GAME_THEMES", []))     # e.g. Minecraft style
 for _n, _t in GAME_THEMES:
     _t["bg_alpha"] = 0.8
+
+
+def theme_grid(on_pick, cols: int = 6):
+    """The theme buttons (colour, effect and game themes) as a grid; on_pick(theme dict) is called
+    on a click.  Used in Appearance and in the welcome tutorial."""
+    from PyQt6.QtWidgets import QGridLayout
+    grid = QGridLayout()
+    grid.setSpacing(6)
+    for n_, (name_, th) in enumerate(THEMES):
+        b = QPushButton()
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_)
+        b.setStyleSheet(
+            "QPushButton{border:2px solid %s;border-radius:14px;background:qlineargradient("
+            "x1:0,y1:0,x2:1,y2:1,stop:0 %s,stop:0.5 %s,stop:0.51 %s,stop:1 %s);}"
+            "QPushButton:hover{border-color:white;}"
+            % (th["border_color"], th["bubble_bg"], th["bubble_bg"], th["color_user"], th["color_user"]))
+        b.clicked.connect(lambda _, t=th: on_pick(t))
+        grid.addWidget(b, n_ // cols, n_ % cols)
+    rows_ = (len(THEMES) + cols - 1) // cols
+    grid.addWidget(label("Effect themes", muted=True), rows_, 0, 1, cols)
+    icons_ = {"matrix": "01", "thunder": "⚡", "fire": "🔥", "neon": "✦", "aurora": "≈"}
+    theme_icon = getattr(game_themes, "theme_icon", None)
+    for n_, (name_, th) in enumerate(FX_THEMES):
+        pm_ = theme_icon(name_, th) if theme_icon else None
+        b = QPushButton("" if pm_ else icons_.get(th["theme_fx"], ""))
+        if pm_:
+            b.setIcon(QIcon(pm_))
+            b.setIconSize(QSize(24, 24))
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_)
+        b.setProperty("noTranslate", True)
+        b.setStyleSheet(
+            "QPushButton{border:2px solid %s;border-radius:14px;background:%s;color:%s;font-size:11px;"
+            "font-weight:700;padding:0;}QPushButton:hover{border-color:white;}"
+            % (th["color_user"], th["bg"], th["color_user"]))
+        b.clicked.connect(lambda _, t=th: on_pick(t))
+        grid.addWidget(b, rows_ + 1 + n_ // cols, n_ % cols)
+    grow_ = rows_ + 1 + (len(FX_THEMES) + cols - 1) // cols
+    grid.addWidget(label("Game themes", muted=True), grow_, 0, 1, cols)
+    for n_, (name_, th) in enumerate(GAME_THEMES):
+        b = QPushButton()
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_)
+        b.setIcon(QIcon(game_themes.button_icon(th["theme_fx"], th)))
+        b.setIconSize(QSize(24, 24))
+        b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
+                        "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
+        b.clicked.connect(lambda _, t=th: on_pick(t))
+        grid.addWidget(b, grow_ + 1 + n_ // cols, n_ % cols)
+    return grid
 
 FA_EN_RESTART = {"fa": "برای تغییر زبان به فارسی، RetChat دوباره اجرا شود؟",
                  "en": "Restart RetChat to switch the language to English?"}
@@ -114,6 +169,14 @@ OLD_SETTINGS = Path.home() / ".ret_chat_settings.json"
 def resource(rel: str) -> str:
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, rel)
+
+
+def app_logo() -> str:
+    """The app icon: the new logo/app.png (or app.ico), else the old logo/app.jpg; '' when none."""
+    for rel in ("logo/app.png", "logo/app.ico", "logo/app.jpg"):
+        if os.path.exists(resource(rel)):
+            return resource(rel)
+    return ""
 
 
 def lan_ips() -> List[str]:
@@ -166,6 +229,10 @@ class Bridge(QObject):
     proxy_result = pyqtSignal(bool, str)
     obs_result = pyqtSignal(bool, str)
     block_state = pyqtSignal(str)
+    update_found = pyqtSignal(object, bool)     # release info (or None), manual check?
+    update_failed = pyqtSignal(str, bool)       # error text, during download?
+    update_progress = pyqtSignal(int, int)
+    update_ready = pyqtSignal(str)              # path of the downloaded exe
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -453,6 +520,13 @@ class MainWindow(QMainWindow):
         self.sender = isend.InputSender(self.bridge.key_result.emit)
         self.blocker = InputBlocker(self.bridge.block_state.emit)
         self.bridge.block_state.connect(self._on_block_state)
+        self.bridge.update_found.connect(self._on_update_found)
+        self.bridge.update_failed.connect(self._on_update_failed)
+        self.bridge.update_progress.connect(self._on_update_progress)
+        self.bridge.update_ready.connect(self._on_update_ready)
+        self.check_updates = True
+        self._update_info = None
+        self._updating = False
         self._shutdown_box = None
         self.images = ImageCache(self)
         self.style_ = ChatStyle()
@@ -481,6 +555,8 @@ class MainWindow(QMainWindow):
 
         self._build()
         self.load_settings()
+        if self.check_updates:
+            QTimer.singleShot(4000, self.start_update_check)    # quietly look for a newer RetChat
         theme.fit_number_boxes(self)
 
         self._tick = QTimer(self)
@@ -493,9 +569,15 @@ class MainWindow(QMainWindow):
 
     # ── layout ────────────────────────────────────────────────────────────────
     def _build(self):
+        central = QWidget()
+        cl = QVBoxLayout(central)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addWidget(self._build_update_bar())
         split = QSplitter()
         split.setHandleWidth(1)
-        self.setCentralWidget(split)
+        cl.addWidget(split, 1)
+        self.setCentralWidget(central)
 
         side = QWidget()
         side.setObjectName("sidebar")
@@ -507,8 +589,8 @@ class MainWindow(QMainWindow):
 
         head = QHBoxLayout()
         logo = QLabel()
-        if os.path.exists(resource("logo/app.jpg")):
-            logo.setPixmap(QPixmap(resource("logo/app.jpg")).scaled(
+        if app_logo():
+            logo.setPixmap(QPixmap(app_logo()).scaled(
                 36, 36, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
             head.addWidget(logo)
         tcol = QVBoxLayout()
@@ -538,6 +620,7 @@ class MainWindow(QMainWindow):
             self._lang_group.addButton(b_)
             self.lang_btns[code] = b_
             head2.addWidget(b_)
+        head2.addWidget(button("❔", self.show_welcome, "iconBtn", "Show the welcome tutorial again"))
         head2.addStretch()
         self.admin_pill = QLabel()
         head2.addWidget(self.admin_pill)
@@ -790,50 +873,7 @@ class MainWindow(QMainWindow):
         l = label("Theme")
         l.setFixedWidth(130)
         r.addWidget(l, 0, Qt.AlignmentFlag.AlignTop)
-        from PyQt6.QtWidgets import QGridLayout
-        grid = QGridLayout()
-        grid.setSpacing(6)
-        for n_, (name_, th) in enumerate(THEMES):
-            b = QPushButton()
-            b.setFixedSize(28, 28)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setToolTip(name_)
-            b.setStyleSheet(
-                "QPushButton{border:2px solid %s;border-radius:14px;background:qlineargradient("
-                "x1:0,y1:0,x2:1,y2:1,stop:0 %s,stop:0.5 %s,stop:0.51 %s,stop:1 %s);}"
-                "QPushButton:hover{border-color:white;}"
-                % (th["border_color"], th["bubble_bg"], th["bubble_bg"], th["color_user"], th["color_user"]))
-            b.clicked.connect(lambda _, t=th: self.apply_theme(t))
-            grid.addWidget(b, n_ // 6, n_ % 6)           # 6 per row so all fit in the sidebar
-        rows_ = (len(THEMES) + 5) // 6
-        fxl = label("Effect themes", muted=True)
-        grid.addWidget(fxl, rows_, 0, 1, 6)
-        icons_ = {"matrix": "01", "thunder": "⚡", "fire": "🔥", "neon": "✦", "aurora": "≈"}
-        for n_, (name_, th) in enumerate(FX_THEMES):
-            b = QPushButton(icons_.get(th["theme_fx"], ""))
-            b.setFixedSize(28, 28)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setToolTip(name_)
-            b.setProperty("noTranslate", True)
-            b.setStyleSheet(
-                "QPushButton{border:2px solid %s;border-radius:14px;background:%s;color:%s;font-size:11px;"
-                "font-weight:700;padding:0;}QPushButton:hover{border-color:white;}"
-                % (th["color_user"], th["bg"], th["color_user"]))
-            b.clicked.connect(lambda _, t=th: self.apply_theme(t))
-            grid.addWidget(b, rows_ + 1 + n_ // 6, n_ % 6)
-        grow_ = rows_ + 1 + (len(FX_THEMES) + 5) // 6
-        grid.addWidget(label("Game themes", muted=True), grow_, 0, 1, 6)
-        for n_, (name_, th) in enumerate(GAME_THEMES):
-            b = QPushButton()
-            b.setFixedSize(28, 28)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setToolTip(name_)
-            b.setIcon(QIcon(game_themes.button_icon(th["theme_fx"], th)))
-            b.setIconSize(QSize(24, 24))
-            b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
-                            "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
-            b.clicked.connect(lambda _, t=th: self.apply_theme(t))
-            grid.addWidget(b, grow_ + 1 + n_ // 6, n_ % 6)
+        grid = theme_grid(self.apply_theme)
         r.addLayout(grid)
         r.addStretch()
         v.addLayout(r)
@@ -866,7 +906,7 @@ class MainWindow(QMainWindow):
         for key, text in (("color_text", "Message colour"), ("color_user", "Name colour"),
                           ("bubble_bg", "Message background"), ("name_bg", "Name background"),
                           ("border_color", "Message border"),
-                          ("bg", "Chat area background")):
+                          ("bg", "Background colour")):
             b = QPushButton()
             b.setFixedSize(46, 26)
             b.clicked.connect(lambda _, k=key: self._pick_color(k))
@@ -888,7 +928,7 @@ class MainWindow(QMainWindow):
             v.addLayout(r)
             return sl, val
         self.bub_sl, self.bub_lbl = pct_slider("Message opacity", "bubble_alpha")
-        self.alpha_sl, self.alpha_lbl = pct_slider("Chat area opacity", "bg_alpha")
+        self.alpha_sl, self.alpha_lbl = pct_slider("Background opacity", "bg_alpha")
         self.ns_sl, self.ns_lbl = pct_slider("Name size", "name_scale", 50, 130)
         self.ns_sl.setToolTip("Size of the user name compared with the message text")
         self.rad_sl, self.rad_lbl = pct_slider("Corner roundness", "radius", 0, 30, 1, "px")
@@ -1162,6 +1202,19 @@ class MainWindow(QMainWindow):
         self.obs_status.setWordWrap(True)
         v.addWidget(self.obs_status)
         self._refresh_obs_links()
+
+        v.addSpacing(8)
+        v.addWidget(label("Updates", "h2"))
+        self.upd_cb = QCheckBox("Check for updates when RetChat starts")
+        self.upd_cb.setToolTip("Asks GitHub once at start whether a newer RetChat is out (no personal data is sent)")
+        self.upd_cb.toggled.connect(lambda on: (setattr(self, "check_updates", on), self.save_settings()))
+        v.addWidget(self.upd_cb)
+        ur = QHBoxLayout()
+        ur.addWidget(button("Check now", lambda: self.start_update_check(manual=True)))
+        self.upd_status = label(T("You have version {v}.").format(v=VERSION), muted=True)
+        self.upd_status.setWordWrap(True)
+        ur.addWidget(self.upd_status, 1)
+        v.addLayout(ur)
         v.addStretch()
         # keep every row inside the sidebar: drop-downs may shrink and show "…" instead of widening the page
         for cb_ in w.findChildren(QComboBox):
@@ -1692,8 +1745,10 @@ class MainWindow(QMainWindow):
         if self.obs_cb.isChecked():
             self.obs.publish("delete", {"ids": [f"{src}|{m.get('id', '')}" for m in hit]})
 
-    BURST_GAP = 4.0          # at least this many seconds between big theme effects
-    BURST_CHANCE = 1 / 12    # "random": about one message in twelve
+    # big theme effects are meant to be rare surprises, not something every VIP message does
+    BURST_GAP = 45.0             # at least this many seconds between two big effects
+    BURST_SPECIAL_CHANCE = 0.15  # a VIP / mod / sub message gets one only now and then
+    BURST_CHANCE = 1 / 60        # "random": about one message in sixty
 
     def _maybe_burst(self, msg: dict):
         """Effect themes: a big theme effect (lightning strike, code storm, flames…) for some messages."""
@@ -1710,7 +1765,7 @@ class MainWindow(QMainWindow):
         special = bool(roles & {"vip", "moderator", "subscription"}) or any(
             "og" in str(b_.get("icon") or "").lower().split("_") for b_ in msg.get("badges") or [])
         mode = st.theme_bursts
-        if not ((mode in ("both", "special") and special) or
+        if not ((mode in ("both", "special") and special and random.random() < self.BURST_SPECIAL_CHANCE) or
                 (mode in ("both", "random") and random.random() < self.BURST_CHANCE)):
             return
         self._last_burst = now
@@ -2101,6 +2156,166 @@ class MainWindow(QMainWindow):
         else:
             self.elev_warn.hide()
 
+    # ── updates ─────────────────────────────────────────────────────────────────
+    def _build_update_bar(self) -> QWidget:
+        """A slim bar at the very top that appears when a newer RetChat is out."""
+        bar = QFrame()
+        bar.setObjectName("updateBar")
+        bar.setStyleSheet("QFrame#updateBar{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #5b3fd9,stop:1 #7c5cff);}"
+                          "QFrame#updateBar QLabel{color:white;background:transparent;}"
+                          "QFrame#updateBar QPushButton{background:white;color:#3b2a8f;border:none;border-radius:7px;"
+                          "padding:5px 14px;font-weight:700;}"
+                          "QFrame#updateBar QPushButton:disabled{background:#d9d2ff;color:#6b5fb0;}"
+                          "QFrame#updateBar QPushButton#updClose{background:transparent;color:white;padding:2px 8px;}")
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(14, 6, 10, 6)
+        self.upd_text = QLabel("")
+        self.upd_text.setTextFormat(Qt.TextFormat.RichText)
+        self.upd_text.setOpenExternalLinks(True)
+        h.addWidget(self.upd_text, 1)
+        self.upd_btn = QPushButton(T("Update now"))
+        self.upd_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.upd_btn.clicked.connect(self.download_update)
+        h.addWidget(self.upd_btn)
+        x = QPushButton("✕")
+        x.setObjectName("updClose")
+        x.setToolTip(T("Hide until RetChat starts again"))
+        x.clicked.connect(bar.hide)
+        h.addWidget(x)
+        bar.hide()
+        self.update_bar = bar
+        return bar
+
+    def start_update_check(self, manual: bool = False):
+        import threading
+        import updater
+        if manual:
+            self.upd_status.setText(T("Checking GitHub…"))
+
+        def work():
+            try:
+                self.bridge.update_found.emit(updater.check(VERSION), manual)
+            except Exception as exc:                      # offline etc.: only a manual check says so
+                if manual:
+                    self.bridge.update_failed.emit(str(exc), False)
+        threading.Thread(target=work, daemon=True, name="UpdateCheck").start()
+
+    def _on_update_found(self, info, manual: bool):
+        if not info:
+            if manual:
+                self.upd_status.setText(T("You have the latest version ({v}).").format(v=VERSION))
+            return
+        self._update_info = info
+        self.upd_status.setText(T("RetChat {v} is available.").format(v=info["version"]))
+        self.upd_text.setText("🎉  " + T("A new version is available: <b>RetChat {v}</b> (you have {cur}).").format(
+            v=info["version"], cur=VERSION) + f"  <a href='{info['page']}' style='color:white'>" + T("What's new") + "</a>")
+        self.upd_btn.setEnabled(bool(info.get("url")))
+        self.upd_btn.setText(T("Update now"))
+        self.update_bar.show()
+
+    def download_update(self):
+        import threading
+        import updater
+        info = self._update_info
+        if not info or self._updating:
+            return
+        self._updating = True
+        self.upd_btn.setEnabled(False)
+        self.upd_btn.setText(T("Downloading…"))
+
+        def work():
+            try:
+                path = updater.download(info, progress=lambda d, t: self.bridge.update_progress.emit(d, t))
+                self.bridge.update_ready.emit(str(path))
+            except Exception as exc:
+                self.bridge.update_failed.emit(str(exc), True)
+        threading.Thread(target=work, daemon=True, name="UpdateDownload").start()
+
+    def _on_update_progress(self, done: int, total: int):
+        pct = int(done * 100 / total) if total else 0
+        mb = done / 1048576
+        self.upd_btn.setText(T("Downloading… {p}%").format(p=pct) if total else f"{mb:.0f} MB")
+
+    def _on_update_ready(self, path: str):
+        import updater
+        self.upd_text.setText("✓  " + T("RetChat {v} is downloaded – starting it now…").format(
+            v=self._update_info["version"]))
+        self.upd_btn.setText(T("Starting…"))
+        self.save_settings()
+        try:
+            updater.launch(Path(path))
+        except Exception as exc:
+            self._on_update_failed(str(exc), True)
+            return
+        QTimer.singleShot(800, self.close)              # the new version takes over
+
+    def _on_update_failed(self, err: str, during_download: bool):
+        self._updating = False
+        page = (self._update_info or {}).get("page") or "https://github.com/DrPlaguePutMask/RetChat/releases/latest"
+        if during_download:
+            self.upd_text.setText("⚠  " + T("The update could not be downloaded ({e}).").format(e=err[:80]) +
+                                  f"  <a href='{page}' style='color:white'>" + T("Download it from GitHub") + "</a>")
+            self.upd_btn.setText(T("Try again"))
+            self.upd_btn.setEnabled(True)
+            self.update_bar.show()
+        else:
+            self.upd_status.setText(T("Could not check for updates ({e}).").format(e=err[:80]))
+
+    # ── welcome tutorial ────────────────────────────────────────────────────────
+    def show_welcome(self):
+        """Open the welcome tutorial again; its choices are added to the current settings."""
+        from onboarding import Welcome
+        old = i18n.LANG
+        wz = Welcome(self.images, theme_grid, app_logo(), self, self.style_)
+        wz.exec()
+        res = wz.result
+        new = res.get("lang", old)
+        i18n.LANG = old                                    # the tutorial switched it live; the window keeps its own
+        app_ = QApplication.instance()
+        app_.setLayoutDirection(Qt.LayoutDirection.RightToLeft if old == "fa" else Qt.LayoutDirection.LeftToRight)
+        app_.setStyleSheet(theme.STYLE + theme.checkbox_css())
+        if res.get("finished"):
+            self.apply_welcome(res)
+        if new != old:
+            self._change_language(new)
+
+    def apply_welcome(self, res: dict):
+        """Use what the user picked in the welcome tutorial."""
+        if res.get("theme"):
+            self.apply_theme(res["theme"])
+        extra = dict(res.get("colors") or {})
+        extra.update(res.get("look") or {})              # layout / new-message animation / fade picked there
+        if res.get("font_size"):
+            extra["font_size"] = int(res["font_size"])
+        if extra:
+            for k_, v_ in extra.items():
+                setattr(self.style_, k_, v_)
+            self._sync_look_widgets()
+            self._apply_style()
+        tr = res.get("trigger") or {}
+        if res.get("finished") and tr.get("on") and tr.get("word") and tr.get("key"):
+            try:
+                isend.parse_key(tr["key"])
+                ok_key = True
+            except ValueError:
+                ok_key = False
+            if ok_key and not any(b.word.lower() == tr["word"].lower() for b in self.bm.bindings):
+                self.bm.ensure_groups()
+                self.bm.bindings.append(Binding(word=tr["word"], key=tr["key"], threshold=max(1, int(tr["times"])),
+                                                match="word", weights={r: 1 for r in ROLES},
+                                                group=self._default_group()))
+                self.bm.ensure_groups()
+                self.rebuild_bindings()
+        links = res.get("links") or [] if res.get("finished") else []
+        px = res.get("proxy") or {}
+        if any(route == "custom" for _, route in links) and px:
+            self.proxy_type.setCurrentIndex(max(0, self.proxy_type.findData(px.get("type", "socks5"))))
+            self.proxy_host.setText(px.get("host") or "127.0.0.1")
+            self.proxy_port.setValue(int(px.get("port") or 10808))
+        for url, route in links:
+            self.add_target(url, connect=True, route=route)
+        self.save_settings()
+
     def _change_language(self, code: str):
         if code == i18n.LANG:
             self.lang_btns[code].setChecked(True)
@@ -2224,6 +2439,7 @@ class MainWindow(QMainWindow):
             "bindings": [b.to_dict() for b in self.bm.bindings],
             "groups": [{"name": k, **v} for k, v in self.bm.groups.items()],
             "exclusive_groups": self.exclusive_groups,
+            "check_updates": self.check_updates,
             "style": self.style_.to_dict(),
             "scancode": self.sender.use_scancode,
             "animate": self.images.animate,
@@ -2299,6 +2515,10 @@ class MainWindow(QMainWindow):
                 self.bm.groups[g["name"]] = {"active": bool(g.get("active", True)),
                                              "collapsed": bool(g.get("collapsed", False))}
         self.exclusive_groups = bool(data.get("exclusive_groups", False))
+        self.check_updates = bool(data.get("check_updates", True))
+        self.upd_cb.blockSignals(True)
+        self.upd_cb.setChecked(self.check_updates)
+        self.upd_cb.blockSignals(False)
         self.exclusive_cb.setChecked(self.exclusive_groups)
         self.rebuild_bindings()
         self._sync_look_widgets()
@@ -2344,19 +2564,35 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("drplague.retchat.2")
         except Exception:
             pass
+    first_run = not SETTINGS.exists() and not OLD_SETTINGS.exists()
     try:
         i18n.LANG = json.loads(SETTINGS.read_text(encoding="utf-8")).get("lang", "en") if SETTINGS.exists() else "en"
     except Exception:
         i18n.LANG = "en"
+    if first_run:                                   # suggest Persian when Windows is set to Persian
+        from PyQt6.QtCore import QLocale
+        if QLocale.system().language() == QLocale.Language.Persian:
+            i18n.LANG = "fa"
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     if i18n.LANG == "fa":
         app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
     app.setStyle("Fusion")
     app.setStyleSheet(theme.STYLE + theme.checkbox_css())
-    if os.path.exists(resource("logo/app.jpg")):
-        app.setWindowIcon(QIcon(resource("logo/app.jpg")))
+    if app_logo():
+        app.setWindowIcon(QIcon(app_logo()))
+    welcome = None
+    if first_run:                                   # first start: the welcome tutorial
+        from onboarding import Welcome
+        wz = Welcome(ImageCache(), theme_grid, app_logo())
+        wz.exec()
+        welcome = wz.result
+        i18n.LANG = welcome.get("lang", i18n.LANG)
+        app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if i18n.LANG == "fa" else Qt.LayoutDirection.LeftToRight)
+        app.setStyleSheet(theme.STYLE + theme.checkbox_css())
     w = MainWindow()
+    if welcome is not None:
+        w.apply_welcome(welcome)
     w.show()
     sys.exit(app.exec())
 

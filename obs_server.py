@@ -458,7 +458,7 @@ if(RAINONLY)document.body.classList.add('rainonly');
 const chat=document.getElementById('chat'), bars=document.getElementById('bars');
 if(!showChat) chat.style.display='none'; if(!showBars) bars.style.display='none';
 let cfg={};
-const GAMEFX=['football','valorant','cs','fortnite','pubg','dota','gta'];
+const GAMEFX=['football','valorant','cs','fortnite','pubg','dota','gta','minecraft'];
 function img(src,cls,title,fallback){const i=document.createElement('img');i.src=src;if(cls)i.className=cls;
   if(title)i.title=title;if(fallback)i.onerror=()=>{i.onerror=null;i.src=fallback};return i}
 function via(u,p){return '/img?u='+encodeURIComponent(u)+'&p='+encodeURIComponent(p||'')}
@@ -643,31 +643,76 @@ function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('f
   const add=(el,ms)=>{L.append(el);setTimeout(()=>el.remove(),ms)};
   const flash=(c,ms)=>{const f=document.createElement('div');f.className='fxflash';f.style.background=c;add(f,ms||1000)};
   if(GAMEFX.includes(b.fx)){gameBurst(b,x,y,L,add,flash,user,bc)}
-  else if(b.fx==='thunder'){flash(`color-mix(in srgb,${user} 50%,#fff)`);
-    const jag=(x0,y0,x1,y1,j)=>{const n=Math.max(6,Math.round(Math.abs(y1-y0)/26)),p=[[x0,y0]];
-      for(let i=1;i<n;i++){const t=i/n;p.push([x0+(x1-x0)*t+(Math.random()*2-1)*j,y0+(y1-y0)*t])}p.push([x1,y1]);return p};
-    const lines=[jag(x+(Math.random()-.5)*innerWidth*.6,0,x,y,30)];
-    for(let i=0;i<3;i++){const p0=lines[0][1+Math.floor(Math.random()*(lines[0].length-3))];
-      lines.push(jag(p0[0],p0[1],p0[0]+(Math.random()*2-1)*140,p0[1]+50+Math.random()*110,18))}
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','fxsvg');
+  else fxBurst(b,x,y,L,add,flash,user,bc)}
+// big effects of the effect themes: several variants, one picked at random each time
+const FXVAR={thunder:['strike','storm','arc'],matrix:['storm','glitch','wall'],fire:['burst','fireball','rise'],
+  aurora:['wave','curtain','ripple'],neon:['rings','sweep','spokes']};
+function fxBurst(b,x,y,L,add,flash,user,bc){
+  const pick=a=>a[Math.floor(Math.random()*a.length)], R=(a,b)=>a+Math.random()*(b-a), W=innerWidth, H=innerHeight;
+  const v=pick(FXVAR[b.fx]||['']);
+  const box=(css,ms)=>{const d=document.createElement('div');d.style.cssText='position:absolute;'+css;add(d,ms);return d};
+  const jag=(x0,y0,x1,y1,j,hor)=>{const n=Math.max(6,Math.round(Math.abs(hor?x1-x0:y1-y0)/26)),p=[[x0,y0]];
+    for(let i=1;i<n;i++){const t=i/n;p.push(hor?[x0+(x1-x0)*t,y0+(y1-y0)*t+(Math.random()*2-1)*j]:[x0+(x1-x0)*t+(Math.random()*2-1)*j,y0+(y1-y0)*t])}
+    p.push([x1,y1]);return p};
+  const bolts=(lines,ms,cls)=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class',cls||'fxsvg');
     for(const [w,o,c] of [[18,.12,user],[9,.3,user],[4.5,.8,`color-mix(in srgb,${user} 70%,#fff)`],[1.8,1,'#fff']])
       for(const ln of lines){const pl=document.createElementNS('http://www.w3.org/2000/svg','polyline');
         pl.setAttribute('points',ln.map(q=>q.join(',')).join(' '));pl.setAttribute('stroke',c);pl.setAttribute('stroke-width',w);
         pl.setAttribute('stroke-opacity',o);svg.append(pl)}
-    add(svg,1000)}
-  else if(b.fx==='matrix'){flash(user,500);
-    for(let i=0;i<Math.max(14,innerWidth/24);i++){const c=document.createElement('div');c.className='fxcode';
-      let t='';const n=8+Math.floor(Math.random()*10);for(let j=0;j<n;j++)t+=MCH[Math.floor(Math.random()*MCH.length)]+'\n';
-      c.textContent=t;c.style.left=(Math.random()*100)+'vw';c.style.setProperty('--d',(0.7+Math.random()*.6)+'s');
-      c.style.setProperty('--dl',(Math.random()*.45)+'s');add(c,1700)}}
-  else if(b.fx==='fire'){for(let i=0;i<70;i++){const e=document.createElement('div');e.className='fxember';
-      const s=6+Math.random()*14;e.style.setProperty('--s',s+'px');e.style.left=(x-s/2+(Math.random()-.5)*80)+'px';e.style.top=(y-s/2)+'px';
-      e.style.setProperty('--dx',((Math.random()*2-1)*140)+'px');e.style.setProperty('--dy',(-140-Math.random()*320)+'px');
-      e.style.setProperty('--d',(0.9+Math.random()*.7)+'s');add(e,1700)}
-    flash(`radial-gradient(circle at ${x}px ${y}px,color-mix(in srgb,${bc} 70%,transparent),transparent 40%)`,1000)}
-  else if(b.fx==='aurora'){const w=document.createElement('div');w.className='fxwave';add(w,1900)}
-  else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
-      r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}
+    add(svg,ms||1000);return svg};
+  const strike=(sx,sy)=>{const l=[jag(sx+R(-.3,.3)*W*.6,0,sx,sy,30)];
+    for(let i=0;i<3;i++){const p0=l[0][1+Math.floor(Math.random()*(l[0].length-3))];l.push(jag(p0[0],p0[1],p0[0]+R(-140,140),p0[1]+R(50,160),18))}
+    flash(`color-mix(in srgb,${user} 50%,#fff)`);bolts(l)};
+  const embers=(pts,dyMin,dyMax,ms)=>{for(const [ex,ey,dl] of pts){const e=document.createElement('div');e.className='fxember';
+    const s=6+Math.random()*14;e.style.setProperty('--s',s+'px');e.style.left=(ex-s/2)+'px';e.style.top=(ey-s/2)+'px';
+    e.style.setProperty('--dx',(R(-1,1)*140)+'px');e.style.setProperty('--dy',(-R(dyMin,dyMax))+'px');
+    e.style.setProperty('--d',R(.9,1.6)+'s');e.style.animationDelay=(dl||0)+'s';add(e,ms||2000)}};
+  if(b.fx==='thunder'){
+    if(v==='storm'){strike(x,y);setTimeout(()=>strike(R(.1,.9)*W,R(.4,.95)*H),R(300,450));setTimeout(()=>strike(R(.1,.9)*W,R(.4,.95)*H),R(650,900))}
+    else if(v==='arc'){const m=jag(0,y+R(-30,30),W,y+R(-30,30),26,true);const l=[m];
+      for(let i=0;i<4;i++){const q=m[1+Math.floor(Math.random()*(m.length-2))];l.push(jag(q[0],q[1],q[0]+R(30,120),q[1]+R(-90,90),14,true))}
+      const svg=bolts(l,1050,'fxsvg');svg.animate([{opacity:1},{opacity:.3},{opacity:1},{opacity:.5},{opacity:1},{opacity:0}],{duration:1000});
+      flash(`color-mix(in srgb,${user} 40%,#fff)`,700)}
+    else strike(x,y)}
+  else if(b.fx==='matrix'){
+    if(v==='glitch'){flash(user,400);for(let i=0;i<22;i++){const t0=R(0,600),d=box(`left:0;right:0;top:${R(0,H)}px;height:${R(4,26)}px;`+
+        `background:color-mix(in srgb,${user} 55%,transparent);opacity:0`,1200);
+        d.animate([{opacity:.75,transform:`translateX(${R(-60,60)}px)`},{opacity:0,transform:`translateX(${R(-60,60)}px)`}],{duration:R(80,250),delay:t0,fill:'forwards'})}}
+    else if(v==='wall'){let t='';for(let r=0;r<9;r++){let line='';for(let c=0;c<W/14;c++)line+=MCH[Math.floor(Math.random()*MCH.length)];t+=line+'\n'}
+      const d=box(`left:0;right:0;top:0;font:bold 15px Consolas,monospace;line-height:17px;white-space:pre;overflow:hidden;color:${user};text-shadow:0 0 6px ${user}`,1600);
+      d.textContent=t;d.animate([{transform:'translateY(-170px)'},{transform:`translateY(${H+20}px)`}],{duration:1500,fill:'forwards'})}
+    else{flash(user,500);
+      for(let i=0;i<Math.max(14,W/24);i++){const c=document.createElement('div');c.className='fxcode';
+        let t='';const n=8+Math.floor(Math.random()*10);for(let j=0;j<n;j++)t+=MCH[Math.floor(Math.random()*MCH.length)]+'\n';
+        c.textContent=t;c.style.left=(Math.random()*100)+'vw';c.style.setProperty('--d',R(.7,1.3)+'s');
+        c.style.setProperty('--dl',R(0,.45)+'s');add(c,1700)}}}
+  else if(b.fx==='fire'){
+    const boom=()=>{embers(Array.from({length:70},()=>[x+R(-40,40),y,0]),140,460,1800);
+      flash(`radial-gradient(circle at ${x}px ${y}px,color-mix(in srgb,${bc} 70%,transparent),transparent 40%)`,1000)};
+    if(v==='rise'){embers(Array.from({length:110},()=>[R(0,W),H+10,R(0,.7)]),220,H*.8,2600);
+      flash(`linear-gradient(to top,color-mix(in srgb,${bc} 55%,transparent),transparent 55%)`,1800)}
+    else if(v==='fireball'){const left=Math.random()<.5,x0=left?-40:W+40,y0=R(0,H*.35);
+      const d=box(`left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;`+
+        `background:radial-gradient(circle,#fffbe0,${user} 45%,${bc} 75%,transparent);box-shadow:0 0 30px ${bc}`,560);
+      d.animate([{transform:`translate(${x0}px,${y0}px)`},{transform:`translate(${(x0+x)/2}px,${Math.min(y0,y)-60}px)`},{transform:`translate(${x}px,${y}px)`}],{duration:500,fill:'forwards'});
+      setTimeout(boom,500)}
+    else boom()}
+  else if(b.fx==='aurora'){
+    if(v==='curtain'){for(let i=0;i<7;i++){const hue=Math.round(R(100,300)),w=R(40,110);
+        const d=box(`top:0;bottom:0;left:${R(0,W)}px;width:${w}px;filter:blur(6px);opacity:0;`+
+          `background:linear-gradient(transparent,hsla(${hue},90%,65%,.45) 45%,hsla(${hue},90%,65%,.06))`,2200);
+        d.animate([{opacity:0,transform:'translateX(0)'},{opacity:1,transform:`translateX(${R(-40,40)}px)`,offset:.5},{opacity:0,transform:`translateX(${R(-40,40)}px)`}],{duration:2100,fill:'forwards'})}}
+    else if(v==='ripple'){[0,150,300,450].forEach((dl,i)=>setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
+        r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',`hsl(${130+i*45},90%,65%)`);add(r,1200)},dl))}
+    else{const w=document.createElement('div');w.className='fxwave';add(w,1900)}}
+  else{                                                     // neon themes
+    if(v==='sweep'){flash(bc,350);const d=box(`left:0;right:0;top:0;height:4px;background:${user};box-shadow:0 0 12px ${bc},0 0 26px ${bc}`,1200);
+      d.animate([{transform:'translateY(-10px)'},{transform:`translateY(${H+10}px)`}],{duration:1100,fill:'forwards'})}
+    else if(v==='spokes'){for(let i=0;i<14;i++){const a=R(0,360),c=i%2?user:bc;
+        const d=box(`left:${x}px;top:${y}px;width:${Math.max(W,H)*.9}px;height:3px;transform-origin:0 50%;background:linear-gradient(90deg,transparent 30%,${c});box-shadow:0 0 10px ${c};opacity:0`,1300);
+        d.animate([{transform:`rotate(${a}deg) scaleX(.05)`,opacity:1},{transform:`rotate(${a}deg) scaleX(1)`,opacity:0}],{duration:1200,fill:'forwards'})}}
+    else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
+        r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}}
 /*GAMEJS*/
 function connect(){const es=new EventSource('/events');
   es.addEventListener('burst',e=>burst(JSON.parse(e.data)));

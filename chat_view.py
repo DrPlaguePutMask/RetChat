@@ -505,6 +505,12 @@ class BurstLayer(QWidget):
     """Big one-off effects of the effect themes, drawn on top of the chat (click-through)."""
 
     DUR = {"thunder": 0.95, "matrix": 1.5, "fire": 1.6, "aurora": 1.8, "neon": 1.1}
+    # several big effects per theme, one picked at random each time
+    VARIANTS = {"thunder": ("strike", "storm", "arc"), "matrix": ("storm", "glitch", "wall"),
+                "fire": ("burst", "fireball", "rise"), "aurora": ("wave", "curtain", "ripple"),
+                "neon": ("rings", "sweep", "spokes")}
+    VAR_DUR = {"storm_thunder": 1.6, "arc": 1.0, "glitch": 0.95, "wall": 1.5, "fireball": 1.7, "rise": 1.9,
+               "curtain": 2.1, "ripple": 1.6, "sweep": 1.1, "spokes": 1.2}
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
@@ -518,30 +524,70 @@ class BurstLayer(QWidget):
         w, h = max(1, self.width()), max(1, self.height())
         b = {"fx": fx, "t0": time.time(), "x": x, "y": y, "dur": self.DUR.get(fx, gt.BURST_DUR.get(fx, 1.2)),
              "c1": QColor(style.color_user), "c2": QColor(style.border_color)}
+        rnd = random.uniform
         if fx in gt.GAME_FX:
             gt.burst_init(b, w, h)
-        elif fx == "thunder":
-            def bolt(x0, y0, x1, y1, jag):
-                pts, n = [QPointF(x0, y0)], max(6, int(abs(y1 - y0) / 26))
-                for i in range(1, n):
-                    t = i / n
-                    pts.append(QPointF(x0 + (x1 - x0) * t + random.uniform(-jag, jag), y0 + (y1 - y0) * t))
-                pts.append(QPointF(x1, y1))
-                return pts
-            main = bolt(x + random.uniform(-w * 0.3, w * 0.3), 0, x, y, 30)
-            branches = []
-            for _ in range(random.randint(2, 4)):
+        else:
+            b["var"] = random.choice(self.VARIANTS.get(fx, ("",)))
+            key = "storm_thunder" if (fx, b["var"]) == ("thunder", "storm") else b["var"]
+            if key in self.VAR_DUR and (fx, b["var"]) != ("matrix", "storm"):
+                b["dur"] = self.VAR_DUR[key]
+
+        def bolt(x0, y0, x1, y1, jag, horizontal=False):
+            n = max(6, int((abs(x1 - x0) if horizontal else abs(y1 - y0)) / 26))
+            pts = [QPointF(x0, y0)]
+            for i in range(1, n):
+                t = i / n
+                if horizontal:
+                    pts.append(QPointF(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + rnd(-jag, jag)))
+                else:
+                    pts.append(QPointF(x0 + (x1 - x0) * t + rnd(-jag, jag), y0 + (y1 - y0) * t))
+            pts.append(QPointF(x1, y1))
+            return pts
+
+        def branched(main, n, dy=(50, 160), dx=140):
+            out = [main]
+            for _ in range(n):
                 p0 = main[random.randint(1, max(1, len(main) - 3))]
-                branches.append(bolt(p0.x(), p0.y(), p0.x() + random.uniform(-140, 140),
-                                     p0.y() + random.uniform(50, 160), 18))
-            b["lines"] = [main] + branches
+                out.append(bolt(p0.x(), p0.y(), p0.x() + rnd(-dx, dx), p0.y() + rnd(*dy), 18))
+            return out
+
+        var = b.get("var", "")
+        if fx in gt.GAME_FX:
+            pass
+        elif fx == "thunder" and var == "storm":              # several strikes around the chat
+            b["strikes"] = []
+            for k_, t_ in enumerate((0.0, rnd(0.3, 0.45), rnd(0.65, 0.9))):
+                sx = rnd(w * 0.1, w * 0.9) if k_ else x
+                sy = rnd(h * 0.4, h * 0.95) if k_ else y
+                b["strikes"].append((t_, sx, sy, branched(bolt(sx + rnd(-80, 80), 0, sx, sy, 28), 2)))
+        elif fx == "thunder" and var == "arc":                # lightning arcs across the chat through the message
+            main = bolt(0, y + rnd(-30, 30), w, y + rnd(-30, 30), 26, horizontal=True)
+            b["lines"] = [main] + [bolt(main[i].x(), main[i].y(), main[i].x() + rnd(30, 120),
+                                        main[i].y() + rnd(-90, 90), 14, horizontal=True)
+                                   for i in random.sample(range(1, len(main) - 1), min(4, len(main) - 2))]
+        elif fx == "thunder":
+            b["lines"] = branched(bolt(x + rnd(-w * 0.3, w * 0.3), 0, x, y, 30), random.randint(2, 4))
+        elif fx == "matrix" and var == "glitch":              # the screen tears into shifted green slices
+            b["slices"] = [(rnd(0, h), rnd(4, 26), rnd(-60, 60), rnd(0, 0.6), rnd(0.08, 0.25)) for _ in range(22)]
+        elif fx == "matrix" and var == "wall":                # a wall of bright code sweeps down
+            b["seed"] = random.randint(0, 999)
         elif fx == "matrix":
             b["cols"] = [(random.uniform(0, w), random.uniform(500, 1100), random.uniform(0, 0.45),
                           random.randint(8, 18), random.randint(0, 999)) for _ in range(max(14, int(w / 22)))]
-        elif fx == "fire":
-            b["parts"] = [(random.uniform(-40, 40), random.uniform(-20, 10), random.uniform(-120, 120),
-                           random.uniform(-420, -140), random.uniform(5, 16), random.uniform(0.6, 1.0))
+        elif fx == "fire" and var == "rise":                  # flames rise along the whole bottom
+            b["rise"] = [(rnd(0, w), rnd(0, 0.7), rnd(-520, -220), rnd(-30, 30), rnd(6, 18), rnd(0.5, 1.0))
+                         for _ in range(130)]
+        elif fx == "fire":                                    # burst (and the explosion of a fireball)
+            b["parts"] = [(rnd(-40, 40), rnd(-20, 10), rnd(-120, 120), rnd(-420, -140), rnd(5, 16), rnd(0.6, 1.0))
                           for _ in range(90)]
+            if var == "fireball":
+                left = random.random() < 0.5
+                b["from"] = (-40.0 if left else w + 40.0, rnd(0, h * 0.35))
+        elif fx == "aurora" and var == "curtain":             # swaying curtains of light
+            b["curtains"] = [(rnd(0, w), rnd(40, 110), rnd(0.3, 0.85), rnd(0, 6.28)) for _ in range(7)]
+        elif fx == "neon" and var == "spokes":
+            b["spokes"] = [rnd(0, 6.283) for _ in range(14)]
         self.bursts.append(b)
         self.raise_()
         if not self._timer.isActive():
@@ -578,6 +624,23 @@ class BurstLayer(QWidget):
                 p.save()
                 gt.burst_paint(p, b, t, k, w, h)
                 p.restore()
+            elif fx == "thunder" and b.get("var") == "storm":
+                for t_, sx, sy, lines in b["strikes"]:
+                    tt = t - t_
+                    if tt < 0 or tt > 0.55:
+                        continue
+                    f = 1.0 if tt < 0.08 else 0.25 if tt < 0.15 else 0.8 if tt < 0.28 else 0.0
+                    f *= 1 - tt / 0.55
+                    fl = _mixc(c1, QColor("#ffffff"), 0.5)
+                    fl.setAlphaF(0.22 * f)
+                    p.fillRect(self.rect(), fl)
+                    self._strokes(p, lines, c1, f)
+            elif fx == "thunder" and b.get("var") == "arc":
+                f = (0.55 + 0.45 * math.sin(t * 55)) * max(0.0, 1 - k) ** 0.6
+                fl = _mixc(c1, QColor("#ffffff"), 0.4)
+                fl.setAlphaF(0.12 * f)
+                p.fillRect(self.rect(), fl)
+                self._strokes(p, b["lines"], c1, f)
             elif fx == "thunder":
                 f = 1.0 if t < 0.10 else 0.2 if t < 0.18 else 0.85 if t < 0.32 else 0.25 if t < 0.40 else 0.6 if t < 0.5 else 0.0
                 f = max(f, 0.0) * (1 - k * 0.5)
@@ -593,6 +656,37 @@ class BurstLayer(QWidget):
                 gc2.setAlphaF(0.0)
                 g.setColorAt(1, gc2)
                 p.fillRect(QRectF(b["x"] - 110, b["y"] - 110, 220, 220), g)
+            elif fx == "matrix" and b.get("var") == "glitch":
+                for sy, sh, dx, t_on, dur_ in b["slices"]:
+                    if not (t_on <= t <= t_on + dur_):
+                        continue
+                    a = 0.55 * (1 - (t - t_on) / dur_)
+                    c = QColor(c1)
+                    c.setAlphaF(a * 0.6)
+                    p.fillRect(QRectF(max(0.0, dx), sy, w, sh), c)
+                    c2_ = QColor("#eaffea")
+                    c2_.setAlphaF(a)
+                    p.fillRect(QRectF(max(0.0, -dx), sy + sh * 0.4, w * 0.6, 1.5), c2_)
+                if t < 0.12 or 0.3 < t < 0.36:
+                    fl = QColor(c1)
+                    fl.setAlphaF(0.18)
+                    p.fillRect(self.rect(), fl)
+            elif fx == "matrix" and b.get("var") == "wall":
+                fnt = QFont("Consolas")
+                fnt.setPixelSize(15)
+                fnt.setBold(True)
+                p.setFont(fnt)
+                head = -40 + (h + 160) * min(1.0, k * 1.15)
+                for row in range(9):
+                    yy = head - row * 17
+                    if yy < -17 or yy > h + 17:
+                        continue
+                    c = QColor("#eaffea") if row == 0 else QColor(c1)
+                    c.setAlphaF((1.0 if row == 0 else 0.8 * (1 - row / 9)) * (1 - max(0.0, k - 0.8) / 0.2))
+                    p.setPen(c)
+                    for col in range(0, w, 14):
+                        ch = MATRIX_CHARS[(b["seed"] + col * 3 + row * 11 + int(t * 18)) % len(MATRIX_CHARS)]
+                        p.drawText(QPointF(col, yy), ch)
             elif fx == "matrix":
                 fl = QColor(c1)
                 fl.setAlphaF(max(0.0, 0.22 * (1 - t / 0.3)))
@@ -615,7 +709,54 @@ class BurstLayer(QWidget):
                         c.setAlphaF(fade * (1.0 if j == 0 else 0.85 * (1 - j / ln)))
                         p.setPen(c)
                         p.drawText(QPointF(x, y), ch)
+            elif fx == "fire" and b.get("var") == "rise":
+                g = QLinearGradient(0, h, 0, h * 0.4)
+                gc = QColor(c2)
+                gc.setAlphaF(0.45 * math.sin(math.pi * min(1.0, k)))
+                g.setColorAt(0, gc)
+                gc2 = QColor(c2)
+                gc2.setAlphaF(0.0)
+                g.setColorAt(1, gc2)
+                p.fillRect(QRectF(0, h * 0.4, w, h * 0.6), g)
+                p.setPen(Qt.PenStyle.NoPen)
+                for px, delay, vy, vx, size, life in b["rise"]:
+                    tt = t - delay
+                    if tt < 0:
+                        continue
+                    lk = min(1.0, tt / (b["dur"] * life))
+                    if lk >= 1.0:
+                        continue
+                    c = _mixc(QColor("#fff3a0"), c1, min(1.0, lk * 1.5))
+                    if lk > 0.5:
+                        c = _mixc(c, c2, (lk - 0.5) / 0.5)
+                    c.setAlphaF(0.85 * (1 - lk))
+                    p.setBrush(c)
+                    r_ = size * (1 - 0.6 * lk)
+                    p.drawEllipse(QPointF(px + vx * tt + 10 * math.sin(tt * 9 + px), h + 10 + vy * tt), r_, r_ * 1.3)
+            elif fx == "fire" and b.get("var") == "fireball" and t < 0.5:
+                u = t / 0.5
+                fx0, fy0 = b["from"]
+                bx, by = fx0 + (b["x"] - fx0) * u, fy0 + (b["y"] - fy0) * u - 60 * math.sin(math.pi * u)
+                for i in range(10):                            # glowing trail
+                    uu = max(0.0, u - i * 0.035)
+                    tx = fx0 + (b["x"] - fx0) * uu
+                    ty = fy0 + (b["y"] - fy0) * uu - 60 * math.sin(math.pi * uu)
+                    c = _mixc(QColor("#fff3a0"), c2, i / 10)
+                    c.setAlphaF(0.75 * (1 - i / 10))
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(c)
+                    p.drawEllipse(QPointF(tx, ty), 16 - i, 16 - i)
+                g = QRadialGradient(QPointF(bx, by), 34)
+                g.setColorAt(0, QColor("#fffbe0"))
+                g.setColorAt(0.4, c1)
+                cc = QColor(c2)
+                cc.setAlphaF(0.0)
+                g.setColorAt(1, cc)
+                p.fillRect(QRectF(bx - 34, by - 34, 68, 68), g)
             elif fx == "fire":
+                if b.get("var") == "fireball":                 # the fireball hit: explode from here on
+                    t = t - 0.5
+                    k = t / (b["dur"] - 0.5)
                 g = QRadialGradient(QPointF(b["x"], b["y"]), 160)
                 gc = QColor(c2)
                 gc.setAlphaF(0.5 * (1 - k))
@@ -638,6 +779,34 @@ class BurstLayer(QWidget):
                     p.setBrush(c)
                     r_ = size * (1 - 0.6 * lk)
                     p.drawEllipse(QPointF(px, py), r_, r_ * 1.25)
+            elif fx == "aurora" and b.get("var") == "curtain":
+                env = math.sin(math.pi * min(1.0, k))
+                for cx_, cw, hue, ph in b["curtains"]:
+                    sway = 30 * math.sin(t * 2.2 + ph)
+                    g = QLinearGradient(0, 0, 0, h)
+                    cc = QColor.fromHsvF((hue + t * 0.08) % 1.0, 0.65, 1.0)
+                    cc.setAlphaF(0.0)
+                    g.setColorAt(0, cc)
+                    cc2 = QColor(cc)
+                    cc2.setAlphaF(0.32 * env)
+                    g.setColorAt(0.45, cc2)
+                    cc3 = QColor(cc)
+                    cc3.setAlphaF(0.05 * env)
+                    g.setColorAt(1, cc3)
+                    p.fillRect(QRectF(cx_ + sway - cw / 2, 0, cw, h), g)
+            elif fx == "aurora" and b.get("var") == "ripple":
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                for i in range(4):
+                    kk = k * 1.3 - i * 0.12
+                    if kk <= 0 or kk >= 1:
+                        continue
+                    r_ = 20 + max(w, h) * 0.8 * kk
+                    cc = QColor.fromHsvF((0.33 + i * 0.13 + t * 0.1) % 1.0, 0.6, 1.0)
+                    for wdt, a in ((22, 0.08), (10, 0.18), (4, 0.6)):
+                        c_ = QColor(cc)
+                        c_.setAlphaF(a * (1 - kk))
+                        p.setPen(QPen(c_, wdt))
+                        p.drawEllipse(QPointF(b["x"], b["y"]), r_, r_)
             elif fx == "aurora":
                 yc = -120 + (h + 240) * k
                 for i in range(-9, 10):
@@ -648,6 +817,27 @@ class BurstLayer(QWidget):
                         cc.setAlphaF(max(0.0, a))
                         g.setColorAt(st_, cc)
                     p.fillRect(QRectF(0, yc + i * 9, w, 9), g)
+            elif b.get("var") == "sweep":                  # neon: a bright line sweeps down the chat
+                yy = -20 + (h + 40) * k
+                for wdt, a in ((26, 0.10), (12, 0.25), (4, 0.95)):
+                    cc = QColor(c2 if wdt > 5 else c1)
+                    cc.setAlphaF(a * (1 - max(0.0, k - 0.85) / 0.15))
+                    p.setPen(QPen(cc, wdt))
+                    p.drawLine(QPointF(0, yy), QPointF(w, yy))
+                fl = QColor(c2)
+                fl.setAlphaF(max(0.0, 0.14 * (1 - t / 0.25)))
+                p.fillRect(self.rect(), fl)
+            elif b.get("var") == "spokes":                 # neon: glowing spokes burst out of the message
+                L = max(w, h) * 0.9 * (1 - (1 - min(1.0, k * 1.4)) ** 2)
+                for i, ang in enumerate(b["spokes"]):
+                    col = c1 if i % 2 else c2
+                    x2, y2 = b["x"] + math.cos(ang) * L, b["y"] + math.sin(ang) * L
+                    x1, y1 = b["x"] + math.cos(ang) * L * 0.12, b["y"] + math.sin(ang) * L * 0.12
+                    for wdt, a in ((12, 0.12), (5, 0.35), (2, 0.95)):
+                        cc = QColor(col)
+                        cc.setAlphaF(a * (1 - k))
+                        p.setPen(QPen(cc, wdt, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                        p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
             else:                                          # neon: expanding glowing rings + flash
                 fl = QColor(c2)
                 fl.setAlphaF(max(0.0, 0.16 * (1 - t / 0.3)))

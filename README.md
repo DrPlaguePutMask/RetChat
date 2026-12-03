@@ -38,13 +38,14 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 ## Features
 
 - **Five platforms at once**: Twitch, Kick, YouTube, Aparat and OneFa in one chat, no browser needed.
+- **Welcome tutorial**: on the first start a short guide walks you through language, look (with a live preview), your first trigger and your channels, then shows where everything is.
 - **Badges, emotes and profile pictures** from every platform, including animated GIF emotes.
 - **Triggers**: when chat types a word enough times (e.g. `shot`), RetChat presses a key or mouse button in your game. Points per role, thresholds, cooldowns and groups (e.g. *CS GO*, *Valorant*).
 - **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it).
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
 - **Works in games**: keys are sent as hardware scan codes, which games actually read.
-- **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes **effect themes** (Matrix, Thunder, Fire…) and **game themes** (Football, Valorant, Counter-Strike, Fortnite, PUBG, Dota 2, GTA 6 styles), glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
+- **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes **effect themes** (Matrix, Thunder, Fire…) and **game themes** (Football, Valorant, Counter-Strike, Fortnite, PUBG, Dota 2, GTA 6, Minecraft styles), glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
 - **Overlay and OBS**: a transparent always-on-top chat window, and a web page you add to OBS as a Browser source (even from another PC).
 - **Live viewer count**: viewers of every connected channel, in total and per site: above the chat, in **floating viewer counters** you can place anywhere on your screen, and as their own OBS source.
 - **Proxy per channel** for networks where some sites are blocked.
@@ -70,7 +71,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - In OBS: **Sources → + → Browser**, paste the link. The background is transparent, so only the messages and bars appear on top of your stream. See [OBS](#obs) for details, including OBS on another PC.
 
 **Tips for a good-looking overlay**
-- **Theme → Glass** (see-through messages) and **Chat area opacity 0%**, so only the messages are visible.
+- **Theme → Glass** (see-through messages) and **Background opacity 0%**, so only the messages are visible.
 - **Messages shown: 5** and/or **Fade out after: 10 s**, so the chat doesn't cover your game.
 - **New message: Slide in from its side**, **Glow on trigger messages** and **Emoji rain** make chat reactions visible to viewers.
 - Trigger **progress bars** appear at the top of the overlay and glow when a trigger fires.
@@ -82,6 +83,7 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 ## Privacy: RetChat does not send your data anywhere
 
 - RetChat has **no account, no login, no analytics and no telemetry**. It never sends anything to the developers or to any third party.
+- **Update check:** at start RetChat asks GitHub (api.github.com) whether a newer version of RetChat is out – it only reads the public release info and sends no personal data. Turn it off in *Appearance ▸ Updates*.
 - It only connects to **the chat servers of the channels you add** (and their picture servers for badges, emotes and profile pictures), to **read public chat**, the same way a browser does when you watch a stream. It does not post in chat.
 - Those connections go through the route you choose for each channel (direct, your proxy, or the Windows proxy).
 - Your settings are saved only on your own PC, in `%USERPROFILE%\.retchat2_settings.json`. Downloaded pictures are cached in `%USERPROFILE%\.ret_chat_cache`.
@@ -112,6 +114,8 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 | Item | What it does |
 |---|---|
 | **🌐 English / فارسی** | Two buttons side by side; the highlighted one is the current language. Click the other one and RetChat restarts in that language. |
+| **❔** | Opens the welcome tutorial again (language, look, first trigger, channels, and a guide to the overlay and OBS links). |
+| **Update bar** | When a newer RetChat is out, a bar at the top says so. **Update now** downloads it (next to your RetChat.exe, or to Downloads) and starts the new version. ✕ hides the bar. |
 | **🛡 Run as admin** | Games that run as administrator ignore keys from normal apps. Click this to restart RetChat with admin rights. When RetChat already has them, it shows **Admin ✓**. |
 
 ### Channels tab
@@ -185,11 +189,11 @@ A **trigger** does something when chat types a word enough times: press a key, b
 |---|---|
 | **Font / Size** | Chat font and text size. |
 | **Layout** | **Bubbles** (rounded, name on top) or **Compact** (one line per message). |
-| **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Matrix, Thunder, Fire and Lava set *Chat area opacity* to 85 % so their background shows; lower it to keep only the glow. You can still fine-tune each colour afterwards. |
-| **Big effects on messages** | Effect themes only: some messages get a big theme effect – **Thunder** strikes lightning onto the message, **Matrix** a code storm, **Fire / Lava** a burst of flames, **Aurora** a colour wave, the neon themes glowing rings – and the message flares up. **For:** VIP / mod / sub messages, random messages (about 1 in 12), or both. At most one every 4 seconds; also on the OBS chat page. Untick to turn them off. |
-| **Game themes** | Their own row under *Theme*: **Football** (grass name tab with mowing stripes and chalk lines, a pitch behind the chat, big effect: a ball curls into the net with confetti and **GOAL!**; tick **Footballs rain now and then** for footballs falling every few minutes), **Valorant style** (cut corners, sharp shards, slash effect), **Counter-Strike style** (brushed steel, hazard stripes, flashbang or smoke effect), **Fortnite style** (glossy blue, building grid, closing storm), **PUBG style** (camo, crate-wood tab, a plane drops a supply crate), **Dota 2 style** (cracked stone, crimson and gold, rune circle) and **GTA 6 style** (neon sunset, palms, police lights and wanted stars). All drawn by RetChat itself – no game logos or artwork. They work in the app, the chat overlay and on OBS. |
-| **Colours** | Message text, name, message background, name background, message border and chat-area background. |
-| **Message / chat area opacity** | How see-through the message boxes and the whole chat area are. |
+| **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Matrix, Thunder, Fire and Lava set *Background opacity* to 85 % so their background shows; lower it to keep only the glow. You can still fine-tune each colour afterwards. |
+| **Big effects on messages** | Effect and game themes: now and then a message gets a big theme effect and flares up – each theme has **three different effects, picked at random** (e.g. Thunder: lightning strike, storm or arc lightning; Football: goal, red card or volley; Minecraft: TNT, block break or XP orbs). They are rare surprises: **For:** some VIP / mod / sub messages, about 1 in 60 random messages, or both, and at most one every 45 seconds. Also on the OBS chat page. Untick to turn them off. |
+| **Game themes** | Their own row under *Theme*: **Football** (grass name tab with mowing stripes and chalk lines, a pitch behind the chat, big effect: a ball curls into the net with confetti and **GOAL!**; tick **Footballs rain now and then** for footballs falling every few minutes), **Valorant style** (cut corners, sharp shards, slash effect), **Counter-Strike style** (brushed steel, hazard stripes, flashbang or smoke effect), **Fortnite style** (glossy blue, building grid, closing storm), **PUBG style** (camo, crate-wood tab, a plane drops a supply crate), **Dota 2 style** (cracked stone, crimson and gold, rune circle) and **GTA 6 style** (neon sunset, palms, police lights and wanted stars) and **Minecraft style** (dirt and grass name tab, stone message box, a blocky landscape). Every theme button shows a picture of its game. All drawn by RetChat itself – no game logos or artwork. They work in the app, the chat overlay and on OBS. |
+| **Colours** | Message text, name, message background, name background, message border and background. |
+| **Message / background opacity** | How see-through the message boxes and the background behind them are. **Background opacity 0%** = fully transparent: only the messages show over your game or stream – what most streamers use. |
 | **Name size** | Name size compared with the message text. |
 | **Corner roundness / Border thickness** | Shape of the message boxes. |
 | **New message** | How new messages appear (slide in from their side / right / left, fade in, none). Older messages glide up. |
