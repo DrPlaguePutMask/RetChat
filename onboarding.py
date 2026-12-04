@@ -617,11 +617,12 @@ class Welcome(QDialog):
         self.viewer_bar.set_theme(self.style_)
 
     def _pick_theme(self, th: dict):
+        th = {k: v for k, v in th.items() if k != "bg_alpha"}   # a theme never changes the background opacity
         self.result["theme"] = dict(th)
         self.result["colors"] = {}
         self._set_style(th)
         look = self.result.setdefault("look", {})
-        for k in ("bg_alpha", "bubble_alpha"):          # a theme sets these: show its values on the sliders
+        for k in ("bubble_alpha",):                     # a theme sets this: show its value on the slider
             if k in th:
                 look[k] = th[k]
         for sl, k in ((getattr(self, "_bg_sl", None), "bg_alpha"), (getattr(self, "_bub_sl", None), "bubble_alpha")):

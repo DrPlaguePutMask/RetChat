@@ -224,7 +224,7 @@ class ObsServer:
         p = self.logo_dir / name
         if not p.exists():
             raise web.HTTPNotFound()
-        return web.Response(body=p.read_bytes(), content_type="image/png",
+        return web.Response(body=p.read_bytes(), content_type="image/gif" if p.suffix.lower() == ".gif" else "image/png",
                             headers={"Cache-Control": "max-age=86400"})
 
     def _fonts_then_config(self):
@@ -325,7 +325,19 @@ body.noav .avatar{display:none}
 .head{font-size:calc(var(--ns,.8) * 1em)}
 .sep{color:var(--muted)}
 .time{font-size:.75em;color:var(--muted);margin:0 6px}
-.reply{display:block;font-size:.8em;font-style:italic;color:var(--muted)}
+/* reply card: ┃ ↰ @name  quoted text… (same look as the app) */
+.reply{display:flex;align-items:center;gap:.45em;width:max-content;max-width:100%;box-sizing:border-box;
+  font-size:.8em;line-height:1.4;white-space:nowrap;overflow:hidden;margin:0 0 .35em;padding:.2em .75em .2em .6em;
+  border-radius:7px;border-inline-start:3px solid var(--user);text-shadow:none;
+  background:color-mix(in srgb,var(--user) 13%,transparent)}
+.reply svg{flex:none;width:1.05em;height:1.05em;fill:none;stroke:var(--user);stroke-width:2.2;
+  stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+[dir=rtl] .reply svg{transform:scaleX(-1)}
+.reply .rn{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--user)}
+.reply .rt{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text);opacity:.68}
+body:not(.bubbles) .reply{margin:.1em 0 .2em}
+body.tfx-minecraft .reply{border-radius:0}
+body.tfx-valorant .reply,body.tfx-cs .reply{border-radius:2px}
 /* compact: one line, optional border */
 body:not(.bubbles) .msg{flex:1;border:var(--bw,0px) solid var(--bc,#3a4158);border-radius:6px;padding:0 4px}
 body:not(.bubbles) .msg.trig{background:color-mix(in srgb,var(--tc,#7c5cff) 24%,transparent)}
@@ -448,6 +460,97 @@ body.viewersonly #viewers{display:flex}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
 /*GAMECSS*/
+/* ── special users (drplague / drxplague, ttvgirl, r3stive): own animated look, see special_users.py ── */
+.msg.sp{position:relative;--spw:3.9em;--sph:5em;min-height:var(--sph)}
+body:not(.bubbles) .msg.sp{--spw:2.8em;--sph:3.4em;padding-inline-end:calc(4px + var(--spw))!important}
+body.bubbles .msg.sp .box{position:relative;flex:1;padding-inline-end:calc(12px + var(--spw))!important}
+body.bubbles .msg.sp .head{margin-inline-end:calc(var(--spw) + 6px)}
+.msg.sp .box>:not(.sptint):not(.spfeather),
+body:not(.bubbles) .msg.sp>:not(.sptint):not(.spx):not(.sporb):not(.spfeather){position:relative}
+.sptint{position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-sizing:border-box}
+.msg.sp .head .sptint{z-index:-1}
+.spx{position:absolute;inset-inline-end:calc(var(--spw) * .02 + 4px);bottom:1px;width:var(--spw);height:calc(100% - 2px);
+  pointer-events:none;z-index:3;display:flex;align-items:flex-end;justify-content:center}
+.spc{position:relative;height:100%;max-width:100%;aspect-ratio:100/130;flex:none}
+.spc>svg,.spc>.tvh,.tvh>*{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tvh>*>svg{width:100%;height:100%;overflow:visible}
+/* plague: dark box, smoke, crows circling, Dr Plague's own figure in front of a pale moon */
+.sp-plague .sptint{background:radial-gradient(60% 90% at var(--sx1,20%) 110%,rgba(74,53,96,.45),transparent 70%),
+  radial-gradient(50% 80% at var(--sx2,70%) 115%,rgba(47,59,42,.45),transparent 70%),
+  linear-gradient(180deg,rgba(7,5,11,.62),rgba(30,15,40,.55));
+  border:1.5px solid rgba(154,108,196,.95);box-shadow:inset 0 0 6px rgba(127,191,90,.25),0 0 5px rgba(127,191,90,.2);
+  animation:spsmoke 9s ease-in-out infinite alternate}
+@property --sx1{syntax:'<percentage>';inherits:false;initial-value:20%}
+@property --sx2{syntax:'<percentage>';inherits:false;initial-value:70%}
+@keyframes spsmoke{to{--sx1:85%;--sx2:10%}}
+.sp-plague .spx{width:calc(var(--spw) * 1.1)}
+.spmoon{position:absolute;left:50%;top:40%;width:72%;max-height:72%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#f4f1dc,#b9c7a0);opacity:.9;
+  box-shadow:0 0 12px 6px rgba(217,242,196,.25),0 0 26px 12px rgba(127,191,90,.12)}
+.spfig{position:relative;height:100%;aspect-ratio:80/136;overflow:hidden;animation:spbob 4s ease-in-out infinite}
+.spfig img{position:absolute;height:calc(100% * 144 / 136);left:calc(-100% * 78 / 80);top:calc(-100% * 4 / 136);max-width:none;margin:0}
+[dir=ltr] .spfig{transform:scaleX(-1)}   /* the figure faces right; on the right side it turns to face the text */
+@keyframes spbob{50%{translate:0 -1px}}
+.sporb{position:absolute;inset:-6px -5px;pointer-events:none;z-index:4;animation:spox var(--od,3.5s) ease-in-out infinite alternate}
+.sporb>i{position:absolute;inset:0;animation:spoy var(--od,3.5s) ease-in-out infinite alternate;animation-delay:calc(var(--od,3.5s) / -2)}
+.sporb svg{position:absolute;left:50%;top:50%;width:1.25em;height:.85em;margin:-.42em 0 0 -.62em;overflow:visible;
+  animation:spface calc(var(--od,3.5s) * 2) steps(1) infinite}
+.sporb.r2{--od:4.7s;animation-direction:alternate-reverse;font-size:.8em}
+.sporb.r2>i{animation-direction:alternate-reverse}.sporb.r2 svg{animation-direction:reverse}
+@keyframes spox{from{transform:translateX(-50%)}to{transform:translateX(50%)}}
+@keyframes spoy{from{transform:translateY(-50%)}to{transform:translateY(50%)}}
+@keyframes spface{0%{transform:none}50%{transform:scaleX(-1)}}
+.crow .w1,.crow .w2{transform-origin:13px 10px;animation:spflap .3s ease-in-out infinite alternate}
+.crow .w2{animation-delay:-.15s}
+@keyframes spflap{to{transform:scaleY(-.55)}}
+.spfeather{position:absolute;top:0;width:.5em;height:.9em;pointer-events:none;z-index:2;opacity:0;animation:spfall 5.5s linear infinite}
+@keyframes spfall{0%{transform:translateY(0) rotate(-25deg);opacity:0}15%{opacity:.75}50%{transform:translateY(1.2em) rotate(25deg)}
+  85%{opacity:.6}100%{transform:translateY(2.6em) rotate(-20deg);opacity:0}}
+/* TV girl: static, scanlines, rolling bar, glitches, a TV-headed girl with a creepy smile */
+.sp-tvgirl .sptint{border:1.4px solid #ff7cc0;box-shadow:0 0 6px rgba(255,79,163,.35);overflow:hidden;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),rgba(6,8,18,.42);
+  animation:sptvflick 2.3s steps(1) infinite}
+.sp-tvgirl .sptint::before{content:"";position:absolute;inset:0;background:var(--spnoise);background-size:96px 64px;opacity:.1;
+  animation:spnoise .4s steps(4) infinite}
+.sp-tvgirl .sptint::after{content:"";position:absolute;left:0;right:0;height:20px;top:-20px;
+  background:linear-gradient(transparent,rgba(216,244,255,.1),transparent);animation:sproll 3.2s linear infinite}
+@keyframes spnoise{0%{background-position:0 0}25%{background-position:-37px 21px}50%{background-position:18px -43px}75%{background-position:-61px -9px}}
+@keyframes sproll{to{top:100%}}
+@keyframes sptvflick{0%,100%{border-color:#ff7cc0}31%{border-color:rgba(255,124,192,.55)}33%{border-color:#ff7cc0}
+  71%{border-color:rgba(255,124,192,.7)}72%{border-color:#ff7cc0}}
+.msg.sp-tvgirl .body{animation:spglitch 3.7s steps(1) infinite}
+@keyframes spglitch{0%{transform:translateX(2px);text-shadow:-2px 0 #ff2a6d,2px 0 #05d9e8}2.4%{transform:none;text-shadow:none}
+  4.4%{transform:translateX(-2px);text-shadow:2px 0 #ff2a6d,-2px 0 #05d9e8}7.3%{transform:none;text-shadow:none}}
+.tvh{transform-origin:50% 69%;animation:sptilt 5s ease-in-out infinite,sptiltg 3.7s steps(1) infinite}
+@keyframes sptilt{0%,100%{rotate:-11deg}50%{rotate:-6deg}}
+@keyframes sptiltg{0%{transform:rotate(6deg)}2.4%{transform:none}4.4%{transform:rotate(-6deg)}7.3%{transform:none}}
+.tvh>.tvs{left:26%;top:35.4%;right:auto;bottom:auto;width:38%;height:29.2%;border-radius:12%;overflow:hidden;
+  background:var(--spnoise);background-size:60px 40px;opacity:.55;animation:spnoise .3s steps(4) infinite}
+.tvh>.tvf{animation:spface2 4.6s steps(1) infinite}
+@keyframes spface2{0%{opacity:1}11%{opacity:0}12%{opacity:1}24%{opacity:0}25%{opacity:1}39%{opacity:0}}
+/* sausage: candy border, sprinkles, a dancing laughing sausage, "haha" bubbles */
+.sp-sausage .sptint{background:linear-gradient(135deg,rgba(255,207,63,.16),rgba(255,90,60,.18));
+  border:2px dashed #e8412c;outline:2px solid #ffd23f;outline-offset:-2px}
+.sp-sausage .sptint::before{content:"";position:absolute;inset:0;opacity:.33;
+  background:radial-gradient(circle,#ff6b6b 1.4px,transparent 2px) 10% 30%/37px 23px,radial-gradient(circle,#ffd93d 1.4px,transparent 2px) 60% 70%/29px 19px,
+  radial-gradient(circle,#6bcbff 1.4px,transparent 2px) 30% 80%/41px 27px;animation:sphop .53s ease-in-out infinite alternate}
+@keyframes sphop{to{transform:translateY(-1.5px)}}
+.ssg{transform-origin:50px 112px;animation:spdance 1.05s ease-in-out infinite}
+@keyframes spdance{0%,100%{transform:translateY(0) rotate(-13deg)}25%{transform:translateY(-11px) rotate(0deg) scaleY(1.05)}
+  50%{transform:translateY(0) rotate(13deg) scaleY(.94)}75%{transform:translateY(-11px) rotate(0deg) scaleY(1.05)}}
+.ssa{transform-origin:35px 80px;animation:sparm .52s ease-in-out infinite alternate}
+.ssa.b{transform-origin:65px 80px;animation-delay:-.26s}
+@keyframes sparm{from{transform:rotate(-30deg)}to{transform:rotate(30deg)}}
+.ssl{animation:spleg .52s ease-in-out infinite alternate}.ssl.b{animation-delay:-.52s}
+@keyframes spleg{to{transform:translateY(-8px)}}
+.ssm{transform-origin:50px 59px;animation:splaugh .24s ease-in-out infinite alternate}
+@keyframes splaugh{from{transform:scaleY(.5)}to{transform:scaleY(1.1)}}
+.spha{position:absolute;bottom:62%;left:50%;font:700 .72em 'Segoe UI',sans-serif;line-height:1.25;padding:0 .4em;border-radius:1em;
+  color:#2a0d06;background:#ff6b5a;border:1px solid #7a2c1b;white-space:nowrap;opacity:0;text-shadow:none;
+  animation:sphaha 2.4s ease-out infinite}
+.spha:nth-child(2){background:#ffd23f;animation-delay:-.8s;margin-left:-.9em}.spha:nth-child(3){animation-delay:-1.6s;margin-left:.6em}
+@keyframes sphaha{0%{transform:translate(-50%,0) scale(.7) rotate(-8deg);opacity:0}12%{opacity:1}
+  70%{opacity:.9}83%,100%{transform:translate(-50%,-2.6em) scale(1) rotate(8deg);opacity:0}}
 </style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div><div id="viewers"></div><div id="fxl"></div>
 <script>
 const Q=new URLSearchParams(location.search);
@@ -508,9 +611,12 @@ function addMsg(m){
   if(m.trig)d.style.setProperty('--tc',m.trig_color||'#7c5cff');
   d.style.setProperty('--td',(-Math.random()*8).toFixed(2)+'s');d.style.setProperty('--tp',(5+Math.random()*4).toFixed(2)+'s');
   if(m.fx){d.classList.add('fx-'+m.fx);d.style.setProperty('--fxc',m.fxc||'#a78bfa')}
-  const replyEl=()=>{const r=document.createElement('span');r.className='reply';
-    const b=document.createElement('bdi');b.textContent=(m.reply.user?'@'+m.reply.user+': ':'')+(m.reply.text||'').slice(0,70);
-    r.append('↪ ',b);return r};
+  const replyEl=()=>{const r=document.createElement('div');r.className='reply';
+    r.innerHTML='<svg viewBox="0 0 24 24"><path d="M20 22v-7a6 6 0 0 0-6-6H4"/><path d="M9 3 3 9l6 6"/></svg>';
+    if(m.reply.user){const n=document.createElement('bdi');n.className='rn';n.textContent='@'+m.reply.user;r.append(n)}
+    const txt=(m.reply.text||'').replace(/\s+/g,' ').trim();
+    if(txt){const b=document.createElement('bdi');b.className='rt';b.textContent=txt.slice(0,200);r.append(b)}
+    return r};
   const hasReply=m.reply&&(m.reply.user||m.reply.text);
   const head=document.createElement('span');head.className='head';
   if(cfg.show_platform!==false&&m.platform)head.append(img('/logo/'+m.platform+'.png','plat',m.platform));
@@ -533,6 +639,7 @@ function addMsg(m){
     const s=document.createElement('span');s.className='sep';s.textContent=': ';
     d.append(head,s,t);
   }
+  if(m.special)addSpecial(m,d,d.querySelector('.box'),bubbles);
   row.append(avatarEl(m),d);
   row.style.setProperty('--inanim',inAnim(m));
   // FLIP: remember where the others are, add the row, then glide them to their new place
@@ -714,6 +821,84 @@ function fxBurst(b,x,y,L,add,flash,user,bc){
     else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
         r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}}
 /*GAMEJS*/
+// ── special users: their own animated look (drawn here; Dr Plague's figure is logo/drplague.gif) ──
+const SP_CROW='<svg class="crow" viewBox="0 0 30 20"><path class="w2" fill="#1c1a22" d="M12 10Q15 2 20 2Q17 8 15 11Z"/>'+
+  '<path fill="#0a090d" d="M8 10 0 13 1 8Z"/><ellipse fill="#0a090d" cx="13" cy="11" rx="7" ry="4"/><circle fill="#0a090d" cx="20" cy="8" r="3.4"/>'+
+  '<path fill="#4a4652" d="M22.5 6.8 28 8.8 22.5 9.9Z"/><circle fill="#ffcc33" cx="21.2" cy="7.2" r=".9"/>'+
+  '<path class="w1" fill="#141218" d="M10 11Q12 0 18 0Q15 8 14 12Z"/></svg>';
+const SP_FEATHER='<svg viewBox="0 0 10 20"><path fill="#1a1622" d="M5 0Q9 10 5 20Q1 10 5 0Z"/><path stroke="#6a5c7a" stroke-width=".6" d="M5 0V22"/></svg>';
+const SP_TV_BODY='<svg viewBox="0 0 100 130"><defs><linearGradient id="sphg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1236"/>'+
+  '<stop offset="1" stop-color="#7a2a6a"/></linearGradient></defs>'+
+  '<path fill="url(#sphg)" d="M26 48C10 70 16 100 22 122L36 112 40 70H60L64 112 78 122C84 100 90 70 74 48Z"/>'+
+  '<path fill="#3a1846" d="M24 52C6 56 4 84 12 100C10 86 16 66 26 60Z"/><path fill="#3a1846" d="M76 52C94 56 96 84 88 100C90 86 84 66 74 60Z"/>'+
+  '<g fill="#ff4fa3"><ellipse cx="20" cy="52" rx="3.4" ry="2.4"/><ellipse cx="26" cy="52" rx="3.4" ry="2.4"/>'+
+  '<ellipse cx="74" cy="52" rx="3.4" ry="2.4"/><ellipse cx="80" cy="52" rx="3.4" ry="2.4"/></g>'+
+  '<path fill="#f2f2f6" d="M36 97H64L76 131H24Z"/><path fill="#1d2a55" d="M34 97H66L70 108 50 118 30 108Z"/>'+
+  '<path stroke="#fff" stroke-width="1.2" fill="none" d="M33 104 50 113 67 104"/>'+
+  '<path fill="#e0263f" d="M50 115 42 111 43 121ZM50 115 58 111 57 121Z"/><circle fill="#e0263f" cx="50" cy="115" r="2.2"/>'+
+  '<rect fill="#f1d3c0" x="46" y="88" width="8" height="10"/></svg>';
+const SP_TV_HEAD='<svg viewBox="0 0 100 130"><defs><linearGradient id="spcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7dcc4"/>'+
+  '<stop offset="1" stop-color="#a4977c"/></linearGradient></defs>'+
+  '<path stroke="#d9d2c2" stroke-width="1.4" d="M44 42 30 16M56 42 72 14"/><circle fill="#ff4fa3" cx="30" cy="16" r="2.4"/><circle fill="#ff4fa3" cx="72" cy="14" r="2.4"/>'+
+  '<rect fill="url(#spcg)" x="20" y="40" width="60" height="50" rx="9"/><rect fill="#6e6452" x="22" y="86" width="56" height="4" rx="2"/>'+
+  '<circle fill="#6e6452" cx="72" cy="54" r="3"/><circle fill="#6e6452" cx="72" cy="64" r="2.4"/>'+
+  '<g fill="#6e6452"><rect x="68.5" y="72" width="7" height="1.4"/><rect x="68.5" y="75.2" width="7" height="1.4"/><rect x="68.5" y="78.4" width="7" height="1.4"/></g>'+
+  '<rect fill="#0b0e14" x="26" y="46" width="38" height="38" rx="7"/></svg>';
+const SP_TV_FACE='<svg viewBox="0 0 100 130"><g stroke="#e9fbff" stroke-width="2.2" fill="none"><ellipse cx="37" cy="58" rx="4.2" ry="5"/>'+
+  '<ellipse cx="53" cy="58" rx="4.2" ry="5"/></g><circle fill="#ff2a6d" cx="37" cy="59" r="1.3"/><circle fill="#ff2a6d" cx="53" cy="59" r="1.3"/>'+
+  '<path fill="#e9fbff" fill-opacity=".9" stroke="#e9fbff" stroke-width="1.2" d="M30 68Q45 82 60 68Q45 76 30 68Z"/>'+
+  '<path stroke="#0b0e14" stroke-width=".9" d="M33.8 69V71.5M37.5 69V73.5M41.3 69V75M45 69V75.5M48.8 69V75M52.5 69V73.5M56.3 69V71.5"/>'+
+  '<rect x="26" y="46" width="38" height="38" rx="7" fill="none" stroke="#fff" stroke-opacity=".25"/></svg>';
+const SP_SAUSAGE='<svg viewBox="0 0 100 130"><defs><linearGradient id="spsg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f08a62"/>'+
+  '<stop offset=".45" stop-color="#cf5233"/><stop offset="1" stop-color="#8e2f1c"/></linearGradient></defs>'+
+  '<ellipse cx="50" cy="127" rx="17" ry="3" fill="#000" fill-opacity=".22"/>'+
+  '<g class="ssl"><path d="M41 104 37 123" stroke="#7a2c1b" stroke-width="3.6" stroke-linecap="round"/><ellipse cx="34.5" cy="124" rx="5.5" ry="3.2" fill="#2b2b38"/></g>'+
+  '<g class="ssl b"><path d="M59 104 63 123" stroke="#7a2c1b" stroke-width="3.6" stroke-linecap="round"/><ellipse cx="65.5" cy="124" rx="5.5" ry="3.2" fill="#2b2b38"/></g>'+
+  '<g class="ssg"><g class="ssa"><path d="M35 80Q22 82 18 64" stroke="#7a2c1b" stroke-width="4.6" stroke-linecap="round" fill="none"/>'+
+  '<circle cx="18" cy="64" r="5.6" fill="#fff" stroke="#556" stroke-width="1"/></g>'+
+  '<g class="ssa b"><path d="M65 80Q78 82 82 64" stroke="#7a2c1b" stroke-width="4.6" stroke-linecap="round" fill="none"/>'+
+  '<circle cx="82" cy="64" r="5.6" fill="#fff" stroke="#556" stroke-width="1"/></g>'+
+  '<rect x="33" y="34" width="34" height="78" rx="17" fill="url(#spsg)"/><rect x="37" y="42" width="5" height="30" rx="2.5" fill="#fff" fill-opacity=".32"/>'+
+  '<path d="M38 88 62 82M38 96 62 90M38 104 62 98" stroke="#6e2414" stroke-opacity=".8" stroke-width="2" stroke-linecap="round"/>'+
+  '<path d="M42 76 58 80 42 84 58 88 42 92 58 96 42 100 58 104 42 108" stroke="#ffd23f" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'+
+  '<path d="M39 53Q43 46 47 53M53 53Q57 46 61 53" stroke="#3a1408" stroke-width="2.3" fill="none" stroke-linecap="round"/>'+
+  '<ellipse cx="38.5" cy="60" rx="3.2" ry="2.2" fill="#ff8fa3" fill-opacity=".7"/><ellipse cx="61.5" cy="60" rx="3.2" ry="2.2" fill="#ff8fa3" fill-opacity=".7"/>'+
+  '<g class="ssm"><path d="M41 59H59C59 74 41 74 41 59Z" fill="#4a0f0a"/><ellipse cx="50" cy="69" rx="6" ry="3.4" fill="#ff6f7d"/>'+
+  '<rect x="43" y="59" width="14" height="2" fill="#fff"/></g></g></svg>';
+const SP_NOISE=(()=>{const c=document.createElement('canvas');c.width=96;c.height=64;const x=c.getContext('2d'),d=x.createImageData(96,64);
+  for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
+  x.putImageData(d,0,0);return 'url('+c.toDataURL()+')'})();
+document.documentElement.style.setProperty('--spnoise',SP_NOISE);
+function addSpecial(m,d,box,bubbles){
+  const k=m.special; if(!k)return;
+  d.classList.add('sp','sp-'+k);
+  const tint=()=>{const t=document.createElement('div');t.className='sptint';return t};
+  (bubbles?box:d).prepend(tint());
+  if(bubbles&&k!=='sausage'){const h=d.querySelector('.head');if(h){const t=tint();t.style.border='none';t.style.boxShadow='none';h.prepend(t)}}
+  const x=document.createElement('div');x.className='spx';
+  const c=document.createElement('div');c.className='spc';
+  const delay=-(Math.random()*6).toFixed(2)+'s';
+  if(k==='plague'){
+    c.style.aspectRatio='auto';c.style.width='100%';
+    c.innerHTML='<div class="spmoon"></div>';
+    const f=document.createElement('div');f.className='spfig';f.style.animationDelay=delay;
+    f.append(img('/logo/drplague.gif','',''));
+    c.style.display='flex';c.style.justifyContent='center';c.append(f);
+    for(const r of ['','r2']){const o=document.createElement('div');o.className='sporb '+r;o.innerHTML='<i>'+SP_CROW+'</i>';d.append(o)}
+    const host=bubbles?box:d;
+    for(const [l,dl] of [['22%','-1s'],['58%','-3.6s']]){const fe=document.createElement('div');fe.className='spfeather';
+      fe.style.left=l;fe.style.animationDelay=dl;fe.innerHTML=SP_FEATHER;host.append(fe)}
+  }else if(k==='tvgirl'){
+    c.innerHTML=SP_TV_BODY+'<div class="tvh">'+SP_TV_HEAD+'<div class="tvs"></div><div class="tvf">'+SP_TV_FACE+'</div></div>';
+    c.querySelector('.tvf').style.animationDelay=delay;
+  }else if(k==='sausage'){
+    c.innerHTML=SP_SAUSAGE;
+    const word=m.sp_text||'haha';
+    for(const w of [word,/^[\x00-\x7f]*$/.test(word)?word.slice(0,2).toUpperCase():word,word]){
+      const b=document.createElement('span');b.className='spha';b.textContent=w;x.append(b)}
+  }
+  x.prepend(c);d.append(x);
+}
 function connect(){const es=new EventSource('/events');
   es.addEventListener('burst',e=>burst(JSON.parse(e.data)));
   es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));

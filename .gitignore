@@ -9,3 +9,5 @@ __pycache__/
 .idea/
 Thumbs.db
 dist_new/
+dist_test/
+build_test/

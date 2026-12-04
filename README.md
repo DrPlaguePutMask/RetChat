@@ -8,14 +8,49 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-![RetChat](docs/screenshot.png)
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.2.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+
+**Version 4.2** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+
+<sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
+
+<br>
+
+![Some of RetChat's chat themes: Matrix, Valorant, Thunder, Minecraft, Fire, Football, GTA 6, Cyberpunk and Pink](docs/themes.png)
+
+<sub>9 of RetChat's 34 themes – colour themes, effect themes with live backgrounds, and game themes. Every one works in the app, the overlay and OBS.</sub>
 
 </div>
 
 ---
 
+<a id="triggers"></a>
+## 🎯 Let your chat play the game with you
+
+![Chat types a word, the bar fills up, RetChat does the action](docs/triggers.png)
+
+**Triggers are what make RetChat different.** Pick a word; when your chat types it enough times, RetChat does something **in your game or on your stream**:
+
+| | Action | Example |
+|---|---|---|
+| ⌨️ | **Press a key or mouse button** | chat types `jump` → you jump, `shot` → you shoot |
+| ⛔ | **Block keys** | `stop` → W A S D stop working for 5 seconds |
+| 🖱️ | **Block the whole keyboard or the mouse** | `freeze` → no mouse for 3 seconds |
+| 🖼️ | **Show a picture, GIF or video** | `clown` → a funny GIF with sound on your screen and on stream |
+| ⏻ | **Shut down the PC** | `bye` at 500 points → Windows shuts down (with a cancel window) |
+
+- Every trigger has its own **progress bar** above the chat, on the overlay and on OBS, so viewers see it filling up – and it glows when it fires.
+- **Mods, VIPs and subs can count more** than regular viewers, each viewer can count once per round, and cooldowns stop spam.
+- Keep **groups of triggers per game** (CS GO, Valorant…) and switch with one click. **▶ Test** tries an action before you go live.
+- Safe: blocks end by themselves, and **Esc ×5** unblocks everything at once.
+
+Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-tab).
+
+---
+
 ## Contents
 
+- [🎯 Let your chat play the game with you](#triggers)
 - [Features](#features)
 - [🎮 Use it as an overlay](#overlay)
 - [Privacy: RetChat does not send your data anywhere](#privacy)
@@ -48,6 +83,8 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 - **Good-looking chat**: rounded message bubbles with the name on top, ready-made colour themes **effect themes** (Matrix, Thunder, Fire…) and **game themes** (Football, Valorant, Counter-Strike, Fortnite, PUBG, Dota 2, GTA 6, Minecraft styles), glow on trigger messages, slide-in animations, fade-out, emoji rain (over the chat, over your whole screen, or as its own OBS source).
 - **Overlay and OBS**: a transparent always-on-top chat window, and a web page you add to OBS as a Browser source (even from another PC).
 - **Live viewer count**: viewers of every connected channel, in total and per site: above the chat, in **floating viewer counters** you can place anywhere on your screen, and as their own OBS source.
+- **Reply cards**: when someone replies, the message they answer shows in a neat card above the reply (name and one line of text), in the app, the overlay and OBS.
+- **Special animated messages** for DrPlague, ttvgirl and R3sTivE – look out for the crows, the TV girl and the dancing sausage.
 - **Proxy per channel** for networks where some sites are blocked.
 - **English and Persian** interface, with right-to-left support everywhere.
 
@@ -101,13 +138,15 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 
 ## Download and run
 
-1. Go to the **[Releases](../../releases)** page and download `RetChat_x.y.exe`.
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.2.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
 ---
 
 ## Tutorial
+
+![The RetChat window](docs/screenshot.png)
 
 ### Top of the window
 
@@ -189,7 +228,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 |---|---|
 | **Font / Size** | Chat font and text size. |
 | **Layout** | **Bubbles** (rounded, name on top) or **Compact** (one line per message). |
-| **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Matrix, Thunder, Fire and Lava set *Background opacity* to 85 % so their background shows; lower it to keep only the glow. You can still fine-tune each colour afterwards. |
+| **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Picking a theme never changes your *Background opacity*: raise it to see the live backgrounds of effect and game themes (falling code, lightning, embers, game scenes), or keep it at 0 % for only the messages. You can still fine-tune each colour afterwards. |
 | **Big effects on messages** | Effect and game themes: now and then a message gets a big theme effect and flares up – each theme has **three different effects, picked at random** (e.g. Thunder: lightning strike, storm or arc lightning; Football: goal, red card or volley; Minecraft: TNT, block break or XP orbs). They are rare surprises: **For:** some VIP / mod / sub messages, about 1 in 60 random messages, or both, and at most one every 45 seconds. Also on the OBS chat page. Untick to turn them off. |
 | **Game themes** | Their own row under *Theme*: **Football** (grass name tab with mowing stripes and chalk lines, a pitch behind the chat, big effect: a ball curls into the net with confetti and **GOAL!**; tick **Footballs rain now and then** for footballs falling every few minutes), **Valorant style** (cut corners, sharp shards, slash effect), **Counter-Strike style** (brushed steel, hazard stripes, flashbang or smoke effect), **Fortnite style** (glossy blue, building grid, closing storm), **PUBG style** (camo, crate-wood tab, a plane drops a supply crate), **Dota 2 style** (cracked stone, crimson and gold, rune circle) and **GTA 6 style** (neon sunset, palms, police lights and wanted stars) and **Minecraft style** (dirt and grass name tab, stone message box, a blocky landscape). Every theme button shows a picture of its game. All drawn by RetChat itself – no game logos or artwork. They work in the app, the chat overlay and on OBS. |
 | **Colours** | Message text, name, message background, name background, message border and background. |

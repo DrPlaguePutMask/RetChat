@@ -29,6 +29,7 @@ from PyQt6.QtGui import (QRadialGradient, QAbstractTextDocumentLayout, QColor, Q
 from PyQt6.QtWidgets import QApplication, QFrame, QMenu, QScrollArea, QVBoxLayout, QWidget
 
 import game_themes as gt
+import special_users as spu
 from images import ImageCache, badge_icon, platform_icon
 from i18n import T
 
@@ -178,7 +179,8 @@ def rain_symbol(msg: dict) -> Optional[dict]:
 
 class _Item:
     __slots__ = ("msg", "doc", "head", "urls", "rtl", "system", "x", "y", "w", "h", "tw", "th",
-                 "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst", "gdeco")
+                 "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst", "gdeco",
+                 "rep", "rw", "rh", "sp")
 
     def __init__(self, msg: dict):
         self.msg = msg
@@ -205,6 +207,9 @@ class _Item:
         self.nm: Optional[str] = None                 # shortened name in use (None = full name)
         self.fhw = 0.0                                # name-tab width with the full name
         self.gdeco: Optional[QPixmap] = None          # game theme: message box + tab drawn once
+        self.rep: Optional[dict] = None               # reply card (what this message answers), fitted text
+        self.rw = self.rh = 0.0                       # reply card size (0 = no reply)
+        self.sp: Optional[str] = spu.special_for(msg)  # built-in special style of a few streamers
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -348,7 +353,12 @@ class _Canvas(QWidget):
                     p.drawPath(shape)                  # one outline – no line where tab meets box
                 if fx == "shine":
                     v._shine(p, shape, it, now)
-                p.drawPixmap(QPointF(0, 0), v._text_pixmap(it, ctx))
+                if it.sp:
+                    v._paint_sp_under(p, it, shape, body_path, _body, now)
+                    p.drawPixmap(QPointF(spu.text_offset(it.sp, now, v._seed(it)), 0), v._text_pixmap(it, ctx))
+                    v._paint_sp_over(p, it, _body, now)
+                else:
+                    p.drawPixmap(QPointF(0, 0), v._text_pixmap(it, ctx))
             else:
                 r = QRectF(it.x + dx, y, it.w, it.h)
                 line = QPainterPath()
@@ -374,7 +384,15 @@ class _Canvas(QWidget):
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     hw = st.border_width / 2
                     p.drawRoundedRect(r.adjusted(hw, hw, -hw, -hw), 6, 6)
-                p.drawPixmap(QPointF(r.x(), r.y()), v._text_pixmap(it, ctx))
+                if it.sp:
+                    p.translate(r.x(), r.y())
+                    local = QRectF(0, 0, it.w, it.h)
+                    lp = line.translated(-r.x(), -r.y())
+                    v._paint_sp_under(p, it, lp, lp, local, now)
+                    p.drawPixmap(QPointF(spu.text_offset(it.sp, now, v._seed(it)), 0), v._text_pixmap(it, ctx))
+                    v._paint_sp_over(p, it, local, now)
+                else:
+                    p.drawPixmap(QPointF(r.x(), r.y()), v._text_pixmap(it, ctx))
             p.restore()
         p.end()
 
@@ -1243,30 +1261,36 @@ class ChatView(QWidget):
         av = 0 if it.system else self._av_size()
         avgap = 8 if av else 0
         inner = max(40.0, avail - 2 * self.SIDE - av - avgap - 2 * px)
+        spw = self._sp_w(it)                       # special users: room for their character at the end side
+        text_w = max(30.0, inner - spw)
         if not it.system:                          # shorten names that don't fit with …
             full = it.msg.get("username", "?")
             fm = QFontMetricsF(self._name_font())
             if st.layout == "bubbles":
-                room = inner - (it.fhw - fm.horizontalAdvance(full)) - 4 - self._tab_extra()
+                room = text_w - (it.fhw - fm.horizontalAdvance(full)) - 4 - self._tab_extra()
             else:
                 room = inner * 0.6
             self._apply_name(it, self._fit_name(full, room, fm))
-        it.doc.setTextWidth(inner)
+        it.doc.setTextWidth(text_w)
+        self._fit_reply(it, text_w)
+        rgap = (it.rh + self.REPLY_GAP) if it.rh else 0.0
         if st.layout == "bubbles" and not it.system:
             hx, hy = self._tab_pad()
             it.head.setTextWidth(-1)
-            hw = min(inner, math.ceil(it.head.idealWidth()) + 2)
+            hw = min(text_w, math.ceil(it.head.idealWidth()) + 2)
             it.head.setTextWidth(hw)
             it.tw = hw + 2 * hx + self._tab_extra()
             it.th = it.head.size().height() + 2 * hy
-            bw = min(inner, math.ceil(it.doc.idealWidth()) + 2)
-            box_w = min(inner + 2 * px, max(bw + 2 * px, it.tw + st.radius))
-            it.doc.setTextWidth(box_w - 2 * px)    # full width so RTL text sits flush right
+            bw = min(text_w, max(math.ceil(it.doc.idealWidth()) + 2, it.rw))
+            box_w = min(inner + 2 * px, max(bw + 2 * px + spw, it.tw + (6 + spw if spw else st.radius)))
+            it.doc.setTextWidth(box_w - 2 * px - spw)    # full width so RTL text sits flush right
             it.w = box_w
-            it.h = it.th - 1 + it.doc.size().height() + 2 * py
+            it.h = it.th - 1 + rgap + it.doc.size().height() + 2 * py
         else:
             it.w = inner + 2 * px
-            it.h = max(it.doc.size().height() + 2 * py, av + 2 * py if av else 0)
+            it.h = max(rgap + it.doc.size().height() + 2 * py, av + 2 * py if av else 0)
+        if spw:
+            it.h = max(it.h, spu.min_height(it.sp, st.font_size, st.layout == "bubbles"))
         it.cache = None
         it.shp = None
         it.gdeco = None
@@ -1281,6 +1305,153 @@ class ChatView(QWidget):
         else:
             it.ax = None
             it.x = avail - self.SIDE - it.w if right else self.SIDE
+
+    # ── reply card: ┃ ↰ @name  first line of the message it answers… ─────────────
+    REPLY_GAP = 5.0
+
+    def _reply_fonts(self):
+        st = self.style_
+        size = max(7.5, st.font_size - 2.0)
+        text_f = QFont(st.family())
+        text_f.setPointSizeF(size)
+        name_f = QFont(text_f)
+        name_f.setBold(True)
+        return name_f, text_f
+
+    def _fit_reply(self, it: _Item, room: float):
+        """Measure the reply card and cut the quoted text with … so it stays on one line."""
+        it.rep, it.rw, it.rh = None, 0.0, 0.0
+        rp = None if it.system else it.msg.get("reply")
+        if not rp or not (rp.get("user") or rp.get("text")):
+            return
+        name_f, text_f = self._reply_fonts()
+        fn, ft = QFontMetricsF(name_f), QFontMetricsF(text_f)
+        line = max(fn.height(), ft.height())
+        ico = round(line * 0.82)
+        lead = 3 + 8 + ico + 6                      # accent bar, gap, arrow, gap
+        trail = 10
+        avail = max(30.0, room - lead - trail)
+        user = (rp.get("user") or "").strip()
+        name = ("@" + user) if user else ""
+        text = " ".join((rp.get("text") or "").split())
+        nw = fn.horizontalAdvance(name)
+        if nw > avail * (0.55 if text else 1.0):
+            name = fn.elidedText(name, Qt.TextElideMode.ElideRight, avail * (0.55 if text else 1.0))
+            nw = fn.horizontalAdvance(name)
+        gap = ft.horizontalAdvance("  ") if (name and text) else 0.0
+        if text:
+            text = ft.elidedText(text, Qt.TextElideMode.ElideRight, max(0.0, avail - nw - gap))
+            if text in ("", "…"):
+                text = ""
+        tw = ft.horizontalAdvance(text)
+        it.rep = {"name": name, "text": text, "nw": nw, "tw": tw, "gap": gap, "ico": ico, "lead": lead,
+                  "line": line, "asc_n": fn.ascent(), "asc_t": ft.ascent()}
+        it.rw = math.ceil(lead + nw + gap + tw + trail)
+        it.rh = math.ceil(line + 2 * 4)
+
+    def _reply_accent(self) -> QColor:
+        st = self.style_
+        c = QColor(st.color_user)
+        if not c.isValid():
+            c = QColor("#7cc4ff")
+        return c
+
+    def _paint_reply(self, p: QPainter, it: _Item, width: float):
+        """Draw the card at the painter's origin; *width* is the text column (card sits at its start side)."""
+        r = it.rep
+        st = self.style_
+        acc = self._reply_accent()
+        w = min(it.rw, width)
+        x0 = (width - w) if it.rtl else 0.0
+        card = QRectF(x0, 0, w, it.rh)
+        rad = min(gt.radius(st.theme_fx, 7.0), it.rh / 2)       # square for Minecraft, sharp for Valorant / CS
+        if st.theme_fx in ("valorant", "cs"):
+            rad = min(rad, 2.0)
+        path = QPainterPath()
+        path.addRoundedRect(card, rad, rad)
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bg = QColor(acc)
+        bg.setAlphaF(0.13)
+        p.fillPath(path, bg)
+        p.setClipPath(path)
+        bar = QColor(acc)
+        bar.setAlphaF(0.95)
+        p.fillRect(QRectF(card.right() - 3 if it.rtl else card.left(), 0, 3, it.rh), bar)
+        p.setClipping(False)
+
+        # curved reply arrow ↰ (mirrored for right-to-left)
+        ico = r["ico"]
+        iy = (it.rh - ico) / 2
+        ix = (card.right() - 3 - 8 - ico) if it.rtl else (card.left() + 3 + 8)
+
+        def X(f):
+            return ix + (1 - f) * ico if it.rtl else ix + f * ico
+
+        arrow = QPainterPath()
+        arrow.moveTo(X(0.86), iy + ico * 0.92)
+        arrow.lineTo(X(0.86), iy + ico * 0.62)
+        arrow.quadTo(X(0.86), iy + ico * 0.34, X(0.56), iy + ico * 0.34)
+        arrow.lineTo(X(0.14), iy + ico * 0.34)
+        head = QPainterPath()
+        head.moveTo(X(0.40), iy + ico * 0.08)
+        head.lineTo(X(0.14), iy + ico * 0.34)
+        head.lineTo(X(0.40), iy + ico * 0.60)
+        ac = QColor(acc)
+        ac.setAlphaF(0.85)
+        pen = QPen(ac, max(1.4, ico / 9), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(arrow)
+        p.drawPath(head)
+
+        # @name, then the quoted text
+        name_f, text_f = self._reply_fonts()
+        base = (it.rh - r["line"]) / 2
+        room = max(0.0, w - r["lead"] - 10)
+        nw = min(r["nw"], room)
+        tw = max(0.0, min(r["tw"], room - nw - r["gap"]))
+        p.setClipRect(card)
+        if it.rtl:
+            nx = card.right() - r["lead"] - nw
+            tx = nx - r["gap"] - tw
+        else:
+            nx = card.left() + r["lead"]
+            tx = nx + nw + r["gap"]
+        if r["name"]:
+            p.setFont(name_f)
+            p.setPen(acc)
+            p.drawText(QRectF(nx, base, nw + 1, r["line"]),
+                       int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), r["name"])
+        if r["text"]:
+            p.setFont(text_f)
+            tc = QColor(st.color_text)
+            tc.setAlphaF(0.68)
+            p.setPen(tc)
+            p.drawText(QRectF(tx, base, tw + 1, r["line"]),
+                       int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), r["text"])
+        p.restore()
+
+    # ── special users (special_users.py): character strip + animated look ─────────
+    def _sp_w(self, it: _Item) -> float:
+        if not it.sp or it.system:
+            return 0.0
+        return spu.strip_width(it.sp, self.style_.font_size, self.style_.layout == "bubbles")
+
+    def _sp_strip(self, it: _Item) -> QRectF:
+        """Where the character stands, relative to the item (end side: right, or left for RTL)."""
+        spw = self._sp_w(it)
+        px = self._pads(it)[0]
+        x = px * 0.5 if it.rtl else it.w - spw - px * 0.5
+        return QRectF(x, 1.0, spw, it.h - 2.0)
+
+    def _paint_sp_under(self, p: QPainter, it: _Item, shape: QPainterPath, body_path: QPainterPath,
+                        body: QRectF, now: float):
+        spu.paint_under(p, it.sp, shape, body_path, body, now, self._seed(it), self.style_.font_size)
+
+    def _paint_sp_over(self, p: QPainter, it: _Item, body: QRectF, now: float):
+        spu.paint_over(p, it.sp, self._sp_strip(it), body, now, self._seed(it), it.rtl, self.style_.font_size,
+                       T("haha"))
 
     def _text_pixmap(self, it: _Item, ctx) -> QPixmap:
         """Message text (name tab + body) rendered once into an image."""
@@ -1305,6 +1476,12 @@ class ChatView(QWidget):
             p.translate(px, it.th - 1 + py)
         else:
             p.translate(px, py)
+        spw = self._sp_w(it)
+        if spw and it.rtl:
+            p.translate(spw, 0)
+        if it.rh:
+            self._paint_reply(p, it, (it.w - 2 * px - spw) if self.style_.layout == "bubbles" else it.doc.textWidth())
+            p.translate(0, it.rh + self.REPLY_GAP)
         it.doc.documentLayout().draw(p, ctx)
         p.end()
         it.cache = pm
@@ -1631,15 +1808,6 @@ class ChatView(QWidget):
         ico = int((name_fs if bubbles else fs) * 1.45)
         emo = int(fs * 1.9)
         mark = "‏" if it.rtl else "‎"
-        reply = m.get("reply")
-        has_reply = bool(reply and (reply.get("user") or reply.get("text")))
-
-        def reply_text() -> str:
-            txt = (reply.get("text") or "").replace("\n", " ")
-            txt = txt[:70] + ("…" if len(txt) > 70 else "")
-            who = f"⁨@{reply['user']}⁩:{mark} " if reply.get("user") else ""
-            return f"↪{mark} {who}⁨{txt}⁩"
-
         ucol = _readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user
         if bubbles:
             ucol = gt.tab_name_color(st.theme_fx, ucol, st.name_bg)
@@ -1669,13 +1837,8 @@ class ChatView(QWidget):
                               fmt(st.color_reply, max(7, name_fs - 2)))
             if name is None:
                 it.fhw = it.head.idealWidth()          # width the tab needs with the full name
-            # message box: [reply] text
-            if has_reply:
-                cur.insertText(reply_text(), fmt(st.color_reply, max(8, fs - 2), italic=True))
-                cur.insertBlock(blk(2))
+            # message box: text (the reply card is painted above it, see _reply_card)
         else:
-            if has_reply:
-                cur.insertText(reply_text() + " ", fmt(st.color_reply, max(8, fs - 2), italic=True))
             if st.show_time:
                 cur.insertText(time.strftime("%H:%M ", time.localtime(m.get("ts", time.time()))),
                                fmt(st.color_reply, max(8, fs - 2)))
@@ -1817,6 +1980,10 @@ class ChatView(QWidget):
             origin = QPointF(it.x + px, y + it.th - 1 + py)
         else:
             origin = QPointF(it.x + px, y + py)
+        if it.rh:
+            origin += QPointF(0, it.rh + self.REPLY_GAP)
+        if it.rtl:
+            origin += QPointF(self._sp_w(it), 0)
         return it.doc.documentLayout().anchorAt(pos - origin) or None
 
     @staticmethod
@@ -1904,7 +2071,8 @@ class ChatView(QWidget):
             if it.y + it.h < vr.top() or it.y > vr.bottom():
                 continue
             dirty = (bool(it.glow and now - it.born < 2.5 and self.style_.highlight_triggers) or it.fx in FX_ANIMATED
-                     or self.style_.theme_fx in THEME_FX_ANIMATED or (it.burst and now - it.burst < 1.7))
+                     or self.style_.theme_fx in THEME_FX_ANIMATED or (it.burst and now - it.burst < 1.7)
+                     or bool(it.sp and not it.system))
             for name, url in it.urls.items():
                 img = self.images._imgs.get(url)
                 if isinstance(img, QMovie):
@@ -1917,4 +2085,9 @@ class ChatView(QWidget):
             if it.av and isinstance(self.images._imgs.get(it.av), QMovie):
                 dirty = True
             if dirty:
-                self.canvas.update(int(it.x) - 60, int(it.y) - 12, int(it.w) + 120, int(it.h) + 24)
+                if it.sp:                                # special users: crows / bubbles reach a bit further
+                    yd = it.yd if it.yd is not None else it.y
+                    self.canvas.update(int(it.x) - 60, int(min(it.y, yd)) - 30, int(it.w) + 120,
+                                       int(it.h + abs(yd - it.y)) + 60)
+                else:
+                    self.canvas.update(int(it.x) - 60, int(it.y) - 12, int(it.w) + 120, int(it.h) + 24)

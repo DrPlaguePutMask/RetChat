@@ -42,6 +42,7 @@ FA = {
     "Copy text": "کپی متن",
     "Copy link": "کپی لینک",
     "Open link": "باز کردن لینک",
+    "haha": "هههه",                    # laugh bubbles of the dancing sausage (special user style)
     "Special effects": "جلوه‌های ویژه",
     "Subscribers, VIPs and OG users can get an effect on their messages. Pick one per site.":
         "پیام مشترک‌ها، VIPها و کاربران OG می‌تواند جلوه‌ی ویژه داشته باشد. برای هر سایت یکی انتخاب کنید.",

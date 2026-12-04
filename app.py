@@ -33,6 +33,7 @@ from i18n import T, translate_tree
 from binding_dialog import BindingDialog
 from bindings import DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
+from special_users import special_for
 import game_themes
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
@@ -43,7 +44,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "4.1"
+VERSION = "4.2"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -1434,6 +1435,8 @@ class MainWindow(QMainWindow):
             "trig": bool(m.get("_trigger") and st.highlight_triggers),
             "trig_color": m.get("_trigger_color") or "#7c5cff",
             **dict(zip(("fx", "fxc"), effect_for(m, st.effects))),
+            "special": special_for(m) or "",            # built-in look of a few streamers (special_users.py)
+            "sp_text": T("haha"),
             "proxy": m.get("proxy") or "",
             "avatar": m.get("avatar") or "",
             "user_key": m.get("user_key") or "",
@@ -1456,6 +1459,8 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self, theme_: dict):
         for k, val in theme_.items():
+            if k == "bg_alpha":                    # a theme never changes the user's background opacity
+                continue
             setattr(self.style_, k, val)
         self._sync_look_widgets()
         self._apply_style()
