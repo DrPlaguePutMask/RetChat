@@ -12,14 +12,14 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=_datas,
-    hiddenimports=['i18n', 'fonts', 'onboarding', 'updater', 'game_themes', 'obs_game', 'input_block', 'media_view', 'viewers_view', 'special_users', 'PyQt6.QtMultimedia', 'aiohttp', 'aiohttp_socks', 'python_socks', 'python_socks.async_.asyncio', 'truststore', 'PyQt6.QtNetwork'],
+    hiddenimports=['i18n', 'fonts', 'onboarding', 'updater', 'game_themes', 'obs_game', 'input_block', 'media_view', 'viewers_view', 'special_users', 'events', 'PyQt6.QtMultimedia', 'aiohttp', 'aiohttp_socks', 'python_socks', 'python_socks.async_.asyncio', 'truststore', 'PyQt6.QtNetwork'],
     excludes=['playwright', 'tkinter', 'cairosvg', 'cairocffi', 'bs4', 'lxml', 'matplotlib', 'numpy'],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
-    name='RetChat_4.2',
+    name='RetChat_4.3',
     debug=False,
     strip=False,
     upx=True,

@@ -16,12 +16,14 @@ import sys
 import time
 from collections import deque
 from pathlib import Path
+import re
+import shutil
 from typing import Dict, List, Optional
 
 from PyQt6.QtCore import QObject, QPoint, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QPixmap
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFileDialog,
-                             QFontComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                             QFontComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                              QSizeGrip, QSlider, QSpinBox, QSplitter, QTabWidget, QVBoxLayout,
                              QWidget)
@@ -34,6 +36,7 @@ from binding_dialog import BindingDialog
 from bindings import DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 from special_users import special_for
+from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
 import game_themes
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
@@ -44,7 +47,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "4.2"
+VERSION = "4.3"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -247,6 +250,205 @@ def label(text="", obj=None, muted=False) -> QLabel:
     if muted:
         l.setProperty("muted", True)
     return l
+
+
+# ── settings backup / export ─────────────────────────────────────────────────
+# What an export can hold, and which settings keys belong to each part.
+SETTING_PARTS = (
+    ("style", "Appearance (theme, colours, layout, effects, viewer counters)",
+     ("style", "animate", "viewer_windows", "overlay_geo", "look_section")),
+    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots")),
+    ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
+    ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
+    ("other", "OBS, language and updates", ("obs", "lang", "check_updates")),
+)
+BACKUP_KEEP = 7                                   # daily backup copies to keep
+
+
+def _local_dir() -> Path:
+    """%LOCALAPPDATA%\\RetChat – not one of the folders Windows Defender's "Controlled folder access" protects."""
+    return Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "RetChat"
+
+
+BACKUP_POINTER = "backup_folder.txt"            # remembers a backup folder the user picked (outside the settings)
+
+
+def default_backup_dir() -> Path:
+    if os.environ.get("RETCHAT_BACKUP_DIR"):
+        return Path(os.environ["RETCHAT_BACKUP_DIR"])
+    return _local_dir() / "Backups"
+
+
+def backup_dir() -> Path:
+    """Where the daily copies go: the folder the user picked, else %LOCALAPPDATA%\\RetChat\\Backups."""
+    try:
+        picked = (_local_dir() / BACKUP_POINTER).read_text(encoding="utf-8").strip()
+        if picked and not os.environ.get("RETCHAT_BACKUP_DIR"):
+            return Path(picked)
+    except Exception:
+        pass
+    return default_backup_dir()
+
+
+def set_backup_dir(folder: Optional[str]):
+    p = _local_dir() / BACKUP_POINTER
+    if folder:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(str(folder), encoding="utf-8")
+    else:
+        p.unlink(missing_ok=True)
+
+
+def _legacy_backup_dir() -> Optional[Path]:
+    """4.3 test builds kept copies in Documents\\RetChat (read only now: Defender may block writing there)."""
+    try:
+        from PyQt6.QtCore import QStandardPaths
+        docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        return Path(docs) / "RetChat" if docs else None
+    except Exception:
+        return None
+
+
+def backups() -> List[Path]:
+    """Backup copies from every place RetChat may have put them, newest first."""
+    found = {}
+    dirs = [backup_dir(), default_backup_dir()]
+    if not os.environ.get("RETCHAT_BACKUP_DIR"):
+        dirs.append(_legacy_backup_dir())
+    for d in dirs:
+        try:
+            for f in d.glob("RetChat-settings-*.json"):
+                found.setdefault(f.name, f) if d != backup_dir() else found.__setitem__(f.name, f)
+        except Exception:
+            pass
+    return [found[k] for k in sorted(found, reverse=True)]
+
+
+def downloads_dir() -> Path:
+    d = Path.home() / "Downloads"
+    return d if d.is_dir() else Path.home()
+
+
+def blocked_text(e: Exception) -> str:
+    """A clear message for a save that Windows refused (often Defender's Controlled folder access)."""
+    if isinstance(e, PermissionError):
+        return T("Windows didn't let RetChat save there. This is usually Windows Security's \"Controlled folder "
+                 "access\" protecting folders like Documents and Desktop. Pick another folder (for example "
+                 "Downloads), or allow RetChat in Windows Security ▸ Virus & threat protection ▸ Ransomware "
+                 "protection ▸ Allow an app through Controlled folder access.")
+    return T("Could not save the file ({e}).").format(e=e)
+
+
+def read_settings_file(path) -> Optional[dict]:
+    """A RetChat export or settings file → its settings (None if it isn't one)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data if parts_in(data) else None
+
+
+def parts_in(data: dict) -> List[str]:
+    return [key for key, _t, keys in SETTING_PARTS if any(k in data for k in keys)]
+
+
+def split_names(text) -> List[str]:
+    """'A, B  C' or ['A', 'B'] → ['A', 'B', 'C'] (keeps the spelling, drops repeats)."""
+    items = text if isinstance(text, (list, tuple)) else re.split(r"[,\s]+", text or "")
+    out, seen = [], set()
+    for n in items:
+        n = str(n).strip().lstrip("@")
+        if n and n.lower() not in seen:
+            seen.add(n.lower())
+            out.append(n)
+    return out
+
+
+class NameList(QWidget):
+    """Names with a ✕ on each row and an Add box (bot names, not-bots)."""
+    changed = pyqtSignal()
+
+    def __init__(self, placeholder: str, empty_text: str, min_h: int = 170):
+        super().__init__()
+        self._names: List[str] = []
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(6)
+        r = QHBoxLayout()
+        self.edit = QLineEdit()
+        self.edit.setPlaceholderText(T(placeholder))
+        self.edit.setProperty("noTranslate", True)
+        self.edit.returnPressed.connect(self._add_typed)
+        r.addWidget(self.edit, 1)
+        r.addWidget(button("+  Add", self._add_typed, "primary"))
+        v.addLayout(r)
+        self.listw = QListWidget()
+        self.listw.setMinimumHeight(min_h)
+        self.listw.setSelectionMode(QListWidget.SelectionMode.NoSelection)
+        self.listw.setStyleSheet("QListWidget{background:#151821;border:1px solid #2a3042;border-radius:8px;"
+                                 "padding:3px;} QListWidget::item{border-bottom:1px solid #1f2433;}")
+        v.addWidget(self.listw)
+        self.empty = label(empty_text, muted=True)
+        self.empty.setWordWrap(True)
+        v.addWidget(self.empty)
+
+    def names(self) -> List[str]:
+        return list(self._names)
+
+    def lower(self) -> set:
+        return {n.lower() for n in self._names}
+
+    def set_names(self, names, emit=False):
+        self._names = split_names(names)
+        self._rebuild()
+        if emit:
+            self.changed.emit()
+
+    def add(self, name: str) -> bool:
+        new = [n for n in split_names(name) if n.lower() not in self.lower()]
+        if not new:
+            return False
+        self._names.extend(new)
+        self._rebuild()
+        self.changed.emit()
+        return True
+
+    def remove(self, name: str):
+        low = name.lower()
+        if low in self.lower():
+            self._names = [n for n in self._names if n.lower() != low]
+            self._rebuild()
+            self.changed.emit()
+
+    def _add_typed(self):
+        if self.edit.text().strip():
+            self.add(self.edit.text())
+            self.edit.clear()
+
+    def _rebuild(self):
+        self.listw.clear()
+        for n in sorted(self._names, key=str.lower):
+            it = QListWidgetItem()
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(8, 2, 4, 2)
+            nm = QLabel(n)
+            nm.setProperty("noTranslate", True)
+            h.addWidget(nm, 1)
+            x = QPushButton("✕")
+            x.setObjectName("ghost")
+            x.setFixedSize(26, 22)
+            x.setToolTip(T("Remove"))
+            x.setProperty("noTranslate", True)
+            x.clicked.connect(lambda _, n_=n: self.remove(n_))
+            h.addWidget(x)
+            it.setSizeHint(QSize(10, 30))
+            self.listw.addItem(it)
+            self.listw.setItemWidget(it, row)
+        self.listw.setVisible(bool(self._names))
+        self.empty.setVisible(not self._names)
 
 
 def button(text, cb=None, obj=None, tip=None) -> QPushButton:
@@ -533,6 +735,8 @@ class MainWindow(QMainWindow):
         self.style_ = ChatStyle()
         self.bm = BindingManager()
         self._bots = bot_names(DEFAULT_BOTS)
+        self._not_bots: set = set()            # names always shown, even if they look like bots
+        self._settings_locked = False          # set after an import: don't overwrite the imported file
         self.obs = ObsServer(self.hub.loop, _logo_path("x").parent, self._render_icons())
         self.triggers_on = True
         self.messages: deque = deque(maxlen=1000)
@@ -555,6 +759,7 @@ class MainWindow(QMainWindow):
         self._rate: deque = deque(maxlen=600)
 
         self._build()
+        self.view.on_mark_bot = self.mark_bot
         self.load_settings()
         if self.check_updates:
             QTimer.singleShot(4000, self.start_update_check)    # quietly look for a newer RetChat
@@ -827,11 +1032,57 @@ class MainWindow(QMainWindow):
         self._refresh_master()
         return w
 
+    LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("bots", "🤖", "Bots"),
+                     ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("obs", "📺", "OBS"),
+                     ("backup", "💾", "Backup"))
+
+    def show_look_section(self, key: str):
+        if key not in self._look_index:
+            key = "style"
+        self.look_stack.setCurrentIndex(self._look_index[key])
+        self.look_btns[key].setChecked(True)
+        self._look_section = key
+
     def _tab_look(self) -> QWidget:
+        from PyQt6.QtWidgets import QButtonGroup, QStackedWidget
         w = QWidget()
-        v = QVBoxLayout(w)
-        v.setContentsMargins(0, 12, 4, 0)
-        v.setSpacing(10)
+        w.setStyleSheet("QPushButton#secBtn{padding:6px 2px;border-radius:8px;background:#1b1f2c;"
+                        "border:1px solid #2a3042;color:#c5c9d8;font-weight:600}"
+                        "QPushButton#secBtn:hover{border-color:#7c5cff}"
+                        "QPushButton#secBtn:checked{background:#7c3aed;border-color:#a78bfa;color:white}")
+        outer = QVBoxLayout(w)
+        outer.setContentsMargins(0, 12, 4, 0)
+        outer.setSpacing(8)
+        from PyQt6.QtWidgets import QGridLayout as _QGrid
+        nav = _QGrid()
+        nav.setSpacing(5)
+        self.look_btns, self._look_index, pages = {}, {}, {}
+        self.look_stack = QStackedWidget()
+        grp = QButtonGroup(w)
+        grp.setExclusive(True)
+        for n_, (key, ico, text) in enumerate(self.LOOK_SECTIONS):
+            b = QPushButton(f"{ico} {T(text)}")
+            b.setObjectName("secBtn")
+            b.setCheckable(True)
+            b.setProperty("noTranslate", True)
+            b.clicked.connect(lambda _, k=key: self.show_look_section(k))
+            grp.addButton(b)
+            nav.addWidget(b, n_ // 4, n_ % 4)
+            self.look_btns[key] = b
+            inner = QWidget()
+            lay = QVBoxLayout(inner)
+            lay.setContentsMargins(0, 4, 4, 0)
+            lay.setSpacing(10)
+            pages[key] = lay
+            self._look_index[key] = self.look_stack.count()
+            self.look_stack.addWidget(self._scroll(inner))
+        outer.addLayout(nav)
+        outer.addWidget(self.look_stack, 1)
+
+        def page(key):
+            return pages[key]
+
+        v = page("style")
         st = self.style_
 
         def row(text, widget, stretch=True):
@@ -935,6 +1186,7 @@ class MainWindow(QMainWindow):
         self.rad_sl, self.rad_lbl = pct_slider("Corner roundness", "radius", 0, 30, 1, "px")
         self.bw_sl, self.bw_lbl = pct_slider("Border thickness", "border_width", 0, 6, 1, "px")
 
+        v = page("messages")
         self.anim_box = QComboBox()
         for k, t in (("side", "Slide in from its side"), ("right", "Slide in from the right"),
                      ("left", "Slide in from the left"), ("fade", "Fade in"), ("none", "No animation")):
@@ -975,7 +1227,6 @@ class MainWindow(QMainWindow):
                           ("show_badges", "Show badges"),
                           ("show_time", "Show time"),
                           ("show_history", "Show messages sent before connecting"),
-                          ("show_bots", "Show bot messages"),
                           ("show_avatars", "Show profile pictures"),
                           ("highlight_triggers", "Glow on messages that count toward a trigger")):
             cb = QCheckBox(text)
@@ -986,7 +1237,7 @@ class MainWindow(QMainWindow):
         self.anim_cb.toggled.connect(lambda on: setattr(self.images, "animate", on))
         v.addWidget(self.anim_cb)
 
-        v.addSpacing(8)
+        v = page("rain")
         v.addWidget(label("Emoji rain", "h2"))
         self.rain_cb = QCheckBox("Rain the emoji / GIF emote of a message over the chat")
         self.rain_cb.toggled.connect(lambda on: self._set("rain_enabled", on))
@@ -1022,8 +1273,8 @@ class MainWindow(QMainWindow):
         self.rain_obs_cb.setToolTip("The OBS \"Rain + media\" page always rains")
         self.rain_obs_cb.toggled.connect(lambda on: (self._set("rain_obs_chat", on), self._obs_config()))
         v.addWidget(self.rain_obs_cb)
-        v.addSpacing(8)
 
+        v = page("viewers")
         v.addWidget(label("Viewer count", "h2"))
         vh = label("Live viewers of your connected channels. The total always counts every site; the site "
                    "ticks only choose which numbers are shown. Colours follow the theme. For OBS use the "
@@ -1075,8 +1326,38 @@ class MainWindow(QMainWindow):
         vw2.addWidget(button("Close counters", self.close_viewer_windows, "ghost", "Close all viewer counters"))
         vw2.addStretch()
         v.addLayout(vw2)
-        v.addSpacing(8)
 
+        v = page("messages")
+        v.addSpacing(8)
+        v.addWidget(label("Events", "h2"))
+        eh = label("Channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements "
+                   "show as a coloured card in the chat, the overlay and OBS.", muted=True)
+        eh.setWordWrap(True)
+        v.addWidget(eh)
+        self.events_cb = QCheckBox("Show events in the chat")
+        self.events_cb.toggled.connect(lambda on: (self._set("show_events", on),
+                                                   [c.setEnabled(on) for c in self.event_cbs.values()],
+                                                   self.events_bot_cb.setEnabled(on)))
+        v.addWidget(self.events_cb)
+        from PyQt6.QtWidgets import QGridLayout as _QGE
+        eg = _QGE()
+        eg.setContentsMargins(22, 0, 0, 0)
+        eg.setHorizontalSpacing(10)
+        self.event_cbs = {}
+        for n_, (kind, ico, text, _col) in enumerate(EVENT_KINDS):
+            c = QCheckBox(f"{ico} {T(text)}")
+            c.setProperty("noTranslate", True)
+            c.toggled.connect(lambda _on: self._set("event_kinds", [k for k, c_ in self.event_cbs.items()
+                                                                    if c_.isChecked()]))
+            self.event_cbs[kind] = c
+            eg.addWidget(c, n_ // 2, n_ % 2)
+        v.addLayout(eg)
+        self.events_bot_cb = QCheckBox("Show bot announcements as events")
+        self.events_bot_cb.setToolTip("For example KickBot's or BotRix's \"Thanks for the follow @name\" – Kick only "
+                                      "tells chat about follows through bots. Shown even while bot messages are hidden.")
+        self.events_bot_cb.toggled.connect(lambda on: self._set("events_from_bots", on))
+        v.addWidget(self.events_bot_cb)
+        v.addSpacing(8)
         v.addWidget(label("Special effects", "h2"))
         fx_hint = label("Subscribers, VIPs and OG users can get an effect on their messages. Pick one per site.",
                         muted=True)
@@ -1108,12 +1389,44 @@ class MainWindow(QMainWindow):
         v.addLayout(fxg)
         v.addSpacing(8)
 
-        self.bot_edit = QLineEdit(DEFAULT_BOTS)
-        self.bot_edit.setToolTip("Names treated as bots (comma separated). Names of 7+ letters ending "
-                                 "in 'bot' and platform-marked bots are detected automatically.")
-        self.bot_edit.textChanged.connect(lambda t: setattr(self, "_bots", bot_names(t)))
-        row("Bot names", self.bot_edit)
+        v = page("bots")
+        v.addWidget(label("Bots", "h2"))
+        bh = label("Messages from bots (Nightbot, StreamElements, RestreamBot…) are hidden from the chat, the overlay "
+                   "and OBS, and never count toward triggers. Every stream has its own bots: right-click a message "
+                   "in the chat ▸ \"Mark as a bot\" to add its name here.", muted=True)
+        bh.setWordWrap(True)
+        v.addWidget(bh)
+        cb = QCheckBox("Show bot messages")
+        cb.setToolTip("Off (recommended): bot messages are hidden")
+        cb.toggled.connect(lambda on: self._set("show_bots", on))
+        self.checks["show_bots"] = cb
+        v.addWidget(cb)
+        self.bot_count_lbl = label("", "h3")
+        v.addWidget(self.bot_count_lbl)
+        self.bot_list = NameList("Add a bot name…", "No bot names yet.")
+        self.bot_list.set_names(DEFAULT_BOTS)
+        self.bot_list.changed.connect(self._bots_changed)
+        v.addWidget(self.bot_list)
+        br = QHBoxLayout()
+        br.addWidget(button("Reset to the default list", lambda: self.bot_list.set_names(DEFAULT_BOTS, emit=True),
+                            "ghost", "Nightbot, StreamElements, Streamlabs, RestreamBot and other common bots"))
+        br.addStretch()
+        v.addLayout(br)
+        ah = label("Names of 7 or more letters ending in \"bot\" are treated as bots too.", muted=True)
+        ah.setWordWrap(True)
+        v.addWidget(ah)
+        v.addSpacing(6)
+        v.addWidget(label("Not bots", "h3"))
+        nh = label("These names are always shown, even if their name ends in \"bot\" or the site marks them as a bot. "
+                   "Right-click a message ▸ \"… is not a bot\" adds a name here.", muted=True)
+        nh.setWordWrap(True)
+        v.addWidget(nh)
+        self.not_bot_list = NameList("Add a name…", "Nobody here.", min_h=90)
+        self.not_bot_list.changed.connect(self._bots_changed)
+        v.addWidget(self.not_bot_list)
+        self._bots_changed(save=False)
 
+        v = page("style")
         v.addSpacing(8)
         v.addWidget(label("Progress bars", "h2"))
         v.addWidget(label("Each trigger's bar colour is set in the trigger editor (✎).", muted=True))
@@ -1135,7 +1448,7 @@ class MainWindow(QMainWindow):
         self.barh_sl, self.barh_lbl = slider_row("Bar height", 6, 60, "bar_height")
         self.barf_sl, self.barf_lbl = slider_row("Bar text size", 8, 32, "bar_font")
 
-        v.addSpacing(8)
+        v = page("obs")
         v.addWidget(label("OBS browser source", "h2"))
         r = QHBoxLayout()
         self.obs_cb = QCheckBox("Serve chat as a web page")
@@ -1204,7 +1517,31 @@ class MainWindow(QMainWindow):
         v.addWidget(self.obs_status)
         self._refresh_obs_links()
 
-        v.addSpacing(8)
+        v = page("backup")
+        v.addWidget(label("Backup", "h2"))
+        bk = label("RetChat saves your settings on this PC by itself. It also keeps a copy of them every day in a "
+                   "backup folder (the last 7 days), so they can come back if the settings file is ever deleted. "
+                   "Export them to keep a copy anywhere you like (a USB stick, the cloud, another PC).", muted=True)
+        bk.setWordWrap(True)
+        v.addWidget(bk)
+        er = QHBoxLayout()
+        er.addWidget(button("📤  Export settings…", self.export_settings, "primary",
+                            "Save your settings (all of them or only some parts) to a file"))
+        er.addWidget(button("📥  Import settings…", self.import_settings, None,
+                            "Load settings from an exported file or a backup"))
+        er.addStretch()
+        v.addLayout(er)
+        er2 = QHBoxLayout()
+        er2.addWidget(button("📁  Open backup folder", self.open_backup_folder, "ghost"))
+        er2.addWidget(button("Change folder…", self.change_backup_folder, "ghost",
+                             "Keep the daily copies somewhere else, e.g. another drive or a cloud folder"))
+        er2.addStretch()
+        v.addLayout(er2)
+        self.backup_lbl = label("", muted=True)
+        self.backup_lbl.setWordWrap(True)
+        self.backup_lbl.setProperty("noTranslate", True)
+        v.addWidget(self.backup_lbl)
+        v.addSpacing(10)
         v.addWidget(label("Updates", "h2"))
         self.upd_cb = QCheckBox("Check for updates when RetChat starts")
         self.upd_cb.setToolTip("Asks GitHub once at start whether a newer RetChat is out (no personal data is sent)")
@@ -1216,14 +1553,16 @@ class MainWindow(QMainWindow):
         self.upd_status.setWordWrap(True)
         ur.addWidget(self.upd_status, 1)
         v.addLayout(ur)
-        v.addStretch()
+        for lay_ in pages.values():
+            lay_.addStretch()
+        self.show_look_section("style")
         # keep every row inside the sidebar: drop-downs may shrink and show "…" instead of widening the page
         for cb_ in w.findChildren(QComboBox):
             if cb_.sizeAdjustPolicy() != QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon:
                 cb_.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                 cb_.setMinimumContentsLength(6)
         self.rain_mon_box.setMinimumContentsLength(12)          # "1: 3440×1440" stays readable
-        return self._scroll(w)
+        return w
 
     # ── appearance ────────────────────────────────────────────────────────────
     def _sync_look_widgets(self):
@@ -1232,7 +1571,8 @@ class MainWindow(QMainWindow):
                  self.rain_cb, self.rain_trig_cb,
                  self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb,
                  self.viewers_cb, self.viewers_ov_cb, self.viewers_total_cb, self.viewers_sites_cb,
-                 *self.viewers_pf.values(), self.burst_box, self.burst_cb, self.train_cb)
+                 *self.viewers_pf.values(), self.burst_box, self.burst_cb, self.train_cb,
+                 self.events_cb, self.events_bot_cb, *self.event_cbs.values())
         for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
                   self.barh_sl, self.barf_sl, *extra, *self.checks.values()):
             w.blockSignals(True)
@@ -1255,6 +1595,12 @@ class MainWindow(QMainWindow):
         self.viewers_ov_cb.setChecked(st.viewers_overlay)
         self.burst_box.setCurrentIndex(max(0, self.burst_box.findData(st.theme_bursts)))
         self.burst_cb.setChecked(st.theme_bursts_on)
+        self.events_cb.setChecked(st.show_events)
+        self.events_bot_cb.setChecked(st.events_from_bots)
+        self.events_bot_cb.setEnabled(st.show_events)
+        for k_, c_ in self.event_cbs.items():
+            c_.setChecked(k_ in (st.event_kinds or []))
+            c_.setEnabled(st.show_events)
         self.burst_box.setEnabled(st.theme_bursts_on)
         self.train_cb.setChecked(st.theme_rain)
         self.viewers_total_cb.setChecked(st.viewers_total)
@@ -1420,8 +1766,14 @@ class MainWindow(QMainWindow):
 
     def _obs_msg(self, m: dict) -> dict:
         st = self.style_
+        ev = None
+        if m.get("event"):
+            lk = event_look(m)
+            ev = {k: lk.get(k, "") for k in ("kind", "icon", "user", "rest", "note", "img")}
+            ev["color"] = lk["color"]
         return {
             "id": f"{m.get('source', '')}|{m.get('id', '')}",
+            "event": ev,
             "username": m.get("username", "?"),
             "color": game_themes.tab_name_color(
                 st.theme_fx, _readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user,
@@ -1620,8 +1972,16 @@ class MainWindow(QMainWindow):
             row.set_state("live", row.text if row.text.startswith("Connected") else "Connected")
         if not msg.get("history"):
             self._rate.append(time.time())
-        msg["bot"] = is_bot(msg, self._bots)
-        fired = self.bm.process(msg) if self.triggers_on else []   # paused = triggers off
+        msg.setdefault("_site_bot", bool(msg.get("bot")))      # what the site itself said
+        if msg.get("event"):
+            msg["bot"] = False
+        else:
+            msg["bot"] = (is_bot(msg, self._bots)
+                          and (msg.get("username") or "").strip().lower() not in self._not_bots)
+            kind = announce_kind(msg.get("text", "")) if msg["bot"] and self.style_.events_from_bots else None
+            if kind:                                # "Thanks for the follow @x" from KickBot → an event card
+                events_from_bot(msg, kind)
+        fired = (self.bm.process(msg) if self.triggers_on and not msg.get("event") else [])
         self.messages.append(msg)
         self.view.add_message(msg)
         if self.overlay:
@@ -1630,8 +1990,9 @@ class MainWindow(QMainWindow):
             self.obs.publish("msg", self._obs_msg(msg))
         if msg.get("_trigger"):
             self._dirty_bindings = True
-        self._maybe_rain(msg)
-        self._maybe_burst(msg)
+        if not msg.get("event"):
+            self._maybe_rain(msg)
+            self._maybe_burst(msg)
         for b in fired:
             self.progress.celebrate(b)
             if self.overlay:
@@ -1725,6 +2086,195 @@ class MainWindow(QMainWindow):
     def _drop_viewers(self, key: str):
         if self.viewer_counts.pop(key, None) is not None:
             self._refresh_viewers()
+
+    # ── bots ──────────────────────────────────────────────────────────────────
+    def _bots_changed(self, save: bool = True):
+        self._bots = self.bot_list.lower()
+        self._not_bots = self.not_bot_list.lower()
+        self.bot_count_lbl.setText(T("Bot names ({n})").format(n=len(self._bots)))
+        if save:
+            self.save_settings()
+
+    def mark_bot(self, msg: dict, on: bool):
+        """Right-click ▸ Mark as a bot / is not a bot."""
+        name = (msg.get("username") or "").strip()
+        if not name:
+            return
+        low = name.lower()
+        same = lambda m: (not m.get("system") and m.get("platform") == msg.get("platform")
+                          and (m.get("username") or "").strip().lower() == low)
+        if on:
+            self.not_bot_list.remove(name)
+            self.bot_list.add(name)
+            for m in self.messages:
+                if same(m):
+                    m["bot"] = True
+            if not self.style_.show_bots:
+                self._remove_messages(same)
+            self.log_activity(T("🤖 {name} is now treated as a bot").format(name=name))
+        else:
+            self.bot_list.remove(name)
+            if is_bot({"username": name, "bot": msg.get("_site_bot")}, self._bots):
+                self.not_bot_list.add(name)       # still looks like a bot (name ends in "bot" / site says so)
+            for m in self.messages:
+                if same(m):
+                    m["bot"] = False
+            self.log_activity(T("👤 {name} is not treated as a bot any more").format(name=name))
+
+    def _remove_messages(self, gone):
+        hit = [m for m in self.messages if gone(m)]
+        if not hit:
+            return
+        keep = [m for m in self.messages if not gone(m)]
+        self.messages.clear()
+        self.messages.extend(keep)
+        self.view.remove_messages(gone)
+        if self.overlay:
+            self.overlay.view.remove_messages(gone)
+        if self.obs_cb.isChecked():
+            self.obs.publish("delete", {"ids": [f"{m.get('source', '')}|{m.get('id', '')}" for m in hit]})
+
+    # ── settings backup / export / import ─────────────────────────────────────
+    def _write_backup(self, text: str):
+        """One copy a day in backup_dir(); the oldest are removed after BACKUP_KEEP days."""
+        try:
+            d = backup_dir()
+            d.mkdir(parents=True, exist_ok=True)
+            f = d / time.strftime("RetChat-settings-%Y-%m-%d.json")
+            f.write_text(text, encoding="utf-8")
+            mine = sorted(d.glob("RetChat-settings-*.json"), reverse=True)
+            for old in mine[BACKUP_KEEP:]:
+                old.unlink(missing_ok=True)
+            self._backup_error = ""
+            if hasattr(self, "backup_lbl"):
+                shown = "⁦" + str(f).replace("\\", "\\​") + "⁩"   # may wrap after each folder
+                self.backup_lbl.setText(T("Latest backup: {f}").format(f=shown))
+        except Exception as e:
+            if getattr(self, "_backup_error", None) != str(e):          # say it once, not on every save
+                self._backup_error = str(e)
+                if hasattr(self, "backup_lbl"):
+                    d_ = "⁦" + str(backup_dir()).replace("\\", "\​") + "⁩"   # may wrap after each folder
+                    self.backup_lbl.setText("⚠ " + T("The daily backup could not be saved in {d}.").format(d=d_)
+                                            + " " + blocked_text(e))
+
+    def change_backup_folder(self):
+        cur = backup_dir()
+        d = QFileDialog.getExistingDirectory(self, T("Folder for the daily backups"), str(cur))
+        if not d:
+            return
+        from updater import can_write
+        if not can_write(Path(d)):
+            QMessageBox.warning(self, "RetChat", blocked_text(PermissionError()))
+            return
+        set_backup_dir(None if Path(d) == default_backup_dir() else d)
+        self._backup_error = None
+        self.save_settings()                          # writes today's copy there right away
+        self.log_activity(T("💾 Daily backups now go to {d}").format(d=d))
+
+    def open_backup_folder(self):
+        d = backup_dir()
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+        from PyQt6.QtGui import QDesktopServices
+        from PyQt6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(d)))
+
+    def _parts_dialog(self, title: str, intro: str, parts: List[str], ok_text: str) -> Optional[List[str]]:
+        """Tick boxes for the setting parts → the ticked ones (None = cancelled)."""
+        from PyQt6.QtWidgets import QDialog, QDialogButtonBox
+        dlg = QDialog(self)
+        dlg.setWindowTitle(T(title))
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(18, 16, 18, 14)
+        lay.setSpacing(8)
+        t = label(T(intro))
+        t.setWordWrap(True)
+        t.setProperty("noTranslate", True)
+        lay.addWidget(t)
+        boxes = {}
+        for key, text, _keys in SETTING_PARTS:
+            if key in parts:
+                c = QCheckBox(T(text))
+                c.setProperty("noTranslate", True)
+                c.setChecked(True)
+                boxes[key] = c
+                lay.addWidget(c)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.button(QDialogButtonBox.StandardButton.Ok).setText(T(ok_text))
+        bb.button(QDialogButtonBox.StandardButton.Cancel).setText(T("Cancel"))
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        dlg.setMinimumWidth(420)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None
+        picked = [k for k, c in boxes.items() if c.isChecked()]
+        return picked or None
+
+    def export_settings(self):
+        picked = self._parts_dialog("Export settings", "What should the file contain?",
+                                    [k for k, _t, _k in SETTING_PARTS], "Export…")
+        if not picked:
+            return
+        start = downloads_dir() / time.strftime("RetChat-settings-%Y-%m-%d.json")
+        path, _ = QFileDialog.getSaveFileName(self, T("Export settings"), str(start),
+                                              T("RetChat settings") + " (*.json)")
+        if not path:
+            return
+        data = self._settings_data()
+        out = {"retchat_settings": 1, "app_version": VERSION, "exported": time.strftime("%Y-%m-%d %H:%M"),
+               "parts": picked}
+        for key, _t, keys in SETTING_PARTS:
+            if key in picked:
+                out.update({k: data[k] for k in keys if k in data})
+        try:
+            Path(path).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as e:
+            QMessageBox.warning(self, "RetChat", blocked_text(e))
+            return
+        self.log_activity(T("📤 Settings exported to {f}").format(f=path))
+        QMessageBox.information(self, "RetChat", T("Your settings were saved to:\n{f}").format(f=path))
+
+    def import_settings(self):
+        path, _ = QFileDialog.getOpenFileName(self, T("Import settings"), str(backup_dir()),
+                                              T("RetChat settings") + " (*.json)")
+        if not path:
+            return
+        data = read_settings_file(path)
+        if data is None:
+            QMessageBox.warning(self, "RetChat", T("This file doesn't contain RetChat settings."))
+            return
+        picked = self._parts_dialog("Import settings",
+                                    T("Which parts should RetChat use from this file? Parts you don't tick stay as "
+                                      "they are. RetChat restarts to use them."), parts_in(data), "Import and restart")
+        if not picked:
+            return
+        cur = self._settings_data()
+        for key, _t, keys in SETTING_PARTS:
+            if key in picked:
+                for k in keys:
+                    if k in data:
+                        cur[k] = data[k]
+        try:
+            SETTINGS.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as e:
+            QMessageBox.warning(self, "RetChat", T("Could not save the file ({e}).").format(e=e))
+            return
+        self._settings_locked = True                  # closing must not overwrite what was just imported
+        self._restart()
+
+    def _restart(self):
+        import subprocess
+        args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
+        # The one-file exe unpacks itself to a temp folder that is deleted when this copy closes.
+        # Without this flag the new copy would reuse that folder and fail with
+        # "no Qt platform plugin could be initialized" once it disappears.
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        subprocess.Popen([sys.executable] + args, env=env, close_fds=True)
+        self.close()
+        QApplication.quit()
 
     def _on_delete(self, ev: dict):
         """Remove messages a moderator deleted from the app, the overlay and OBS."""
@@ -2330,15 +2880,7 @@ class MainWindow(QMainWindow):
             return
         self._lang_next = code
         self.save_settings()
-        import subprocess
-        args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
-        # The one-file exe unpacks itself to a temp folder that is deleted when this copy closes.
-        # Without this flag the new copy would reuse that folder and fail with
-        # "no Qt platform plugin could be initialized" once it disappears.
-        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
-        subprocess.Popen([sys.executable] + args, env=env, close_fds=True)
-        self.close()
-        QApplication.quit()
+        self._restart()
 
     def restart_admin(self):
         if isend.is_admin():
@@ -2432,7 +2974,17 @@ class MainWindow(QMainWindow):
 
     # ── settings ──────────────────────────────────────────────────────────────
     def save_settings(self):
-        data = {
+        if self._settings_locked:
+            return
+        text = json.dumps(self._settings_data(), ensure_ascii=False, indent=2)
+        try:
+            SETTINGS.write_text(text, encoding="utf-8")
+        except Exception as e:
+            self.view.log(f"Could not save settings: {e}", "#ff8a8a")
+        self._write_backup(text)
+
+    def _settings_data(self) -> dict:
+        return {
             "version": VERSION,
             "geometry": bytes(self.saveGeometry().toBase64()).decode(),
             "targets": [r.target.to_str() for r in self.rows.values()],
@@ -2448,7 +3000,10 @@ class MainWindow(QMainWindow):
             "style": self.style_.to_dict(),
             "scancode": self.sender.use_scancode,
             "animate": self.images.animate,
-            "bots": self.bot_edit.text(),
+            "bots": ", ".join(self.bot_list.names()),
+            "not_bots": self.not_bot_list.names(),
+            "bots_hidden_v43": True,
+            "look_section": getattr(self, "_look_section", "style"),
             "count_bots": self.bm.count_bots,
             "obs": {"enabled": self.obs_cb.isChecked(), "port": self.obs_port.value(),
                     "lan": self.obs_lan.isChecked(), "ip": self.obs_ip.currentText().strip()},
@@ -2457,10 +3012,6 @@ class MainWindow(QMainWindow):
             "tab": self.tabs.currentIndex(),
             "lang": getattr(self, "_lang_next", i18n.LANG),
         }
-        try:
-            SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        except Exception as e:
-            self.view.log(f"Could not save settings: {e}", "#ff8a8a")
 
     def load_settings(self):
         data, migrated = {}, False
@@ -2493,7 +3044,12 @@ class MainWindow(QMainWindow):
         self.key_mode.setCurrentIndex(0 if self.sender.use_scancode else 1)
         self.images.animate = data.get("animate", True)
         self.anim_cb.setChecked(self.images.animate)
-        self.bot_edit.setText(data.get("bots", DEFAULT_BOTS))
+        self.bot_list.set_names(data.get("bots", DEFAULT_BOTS))
+        self.not_bot_list.set_names(data.get("not_bots") or [])
+        self._bots_changed(save=False)
+        if saved_style and not data.get("bots_hidden_v43"):  # 4.3: bot messages are hidden by default
+            self.style_.show_bots = False
+        self.show_look_section(data.get("look_section") or "style")
         self.bm.count_bots = bool(data.get("count_bots", False))
         self.count_bots_cb.setChecked(self.bm.count_bots)
         obs = data.get("obs") or {}
@@ -2586,15 +3142,63 @@ def main():
     app.setStyleSheet(theme.STYLE + theme.checkbox_css())
     if app_logo():
         app.setWindowIcon(QIcon(app_logo()))
+    def use_language():
+        try:
+            i18n.LANG = json.loads(SETTINGS.read_text(encoding="utf-8")).get("lang", i18n.LANG)
+        except Exception:
+            pass
+        app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if i18n.LANG == "fa" else Qt.LayoutDirection.LeftToRight)
+        app.setStyleSheet(theme.STYLE + theme.checkbox_css())
+
+    if first_run and backups():                     # the settings file is gone, but a backup copy exists
+        newest = backups()[0]
+        data = read_settings_file(newest)
+        if data:
+            i18n.LANG = data.get("lang", i18n.LANG)
+            use_language()
+            day = newest.stem.replace("RetChat-settings-", "")
+            ask = QMessageBox(QMessageBox.Icon.Question, "RetChat",
+                              T("RetChat couldn't find its settings, but there is a backup of them from {d}.\n\n"
+                                "Restore your channels, triggers and look from it?").format(d=day))
+            yes = ask.addButton(T("Restore"), QMessageBox.ButtonRole.YesRole)
+            ask.addButton(T("Start fresh"), QMessageBox.ButtonRole.NoRole)
+            ask.exec()
+            if ask.clickedButton() is yes:
+                try:
+                    shutil.copyfile(newest, SETTINGS)
+                    first_run = False
+                    use_language()
+                except Exception:
+                    pass
+
+    def import_first_run(parent) -> bool:
+        path, _ = QFileDialog.getOpenFileName(parent, T("Import settings"), str(backup_dir()),
+                                              T("RetChat settings") + " (*.json)")
+        if not path:
+            return False
+        data = read_settings_file(path)
+        if data is None:
+            QMessageBox.warning(parent, "RetChat", T("This file doesn't contain RetChat settings."))
+            return False
+        for k in ("retchat_settings", "app_version", "exported", "parts"):
+            data.pop(k, None)
+        try:
+            SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as e:
+            QMessageBox.warning(parent, "RetChat", T("Could not save the file ({e}).").format(e=e))
+            return False
+        return True
+
     welcome = None
     if first_run:                                   # first start: the welcome tutorial
         from onboarding import Welcome
-        wz = Welcome(ImageCache(), theme_grid, app_logo())
+        wz = Welcome(ImageCache(), theme_grid, app_logo(), import_settings=import_first_run)
         wz.exec()
         welcome = wz.result
         i18n.LANG = welcome.get("lang", i18n.LANG)
-        app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if i18n.LANG == "fa" else Qt.LayoutDirection.LeftToRight)
-        app.setStyleSheet(theme.STYLE + theme.checkbox_css())
+        if welcome.get("imported"):                 # settings came from a file: use them as they are
+            welcome = None
+        use_language()
     w = MainWindow()
     if welcome is not None:
         w.apply_welcome(welcome)

@@ -61,14 +61,35 @@ def check(current: str, timeout: float = 15.0) -> Optional[dict]:
             "name": exe.get("name") if exe else None, "size": int(exe.get("size") or 0) if exe else 0}
 
 
-def download_dir() -> Path:
-    """Next to the running RetChat.exe when that folder is writable, else the Downloads folder."""
+def can_write(folder: Path) -> bool:
+    """True if a file can really be created in *folder*. os.access is not enough: Windows Defender's
+    "Controlled folder access" (Desktop, Documents…) blocks the write itself, not the permission check."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / f".retchat_write_test_{os.getpid()}"
+        probe.write_bytes(b"ok")
+        probe.unlink()
+        return True
+    except Exception:
+        return False
+
+
+def download_dirs() -> list:
+    """Where an update may go, best first: next to RetChat.exe, Downloads, then RetChat's own folder."""
+    out = []
     if getattr(sys, "frozen", False):
-        here = Path(sys.executable).resolve().parent
-        if os.access(here, os.W_OK):
-            return here
-    down = Path.home() / "Downloads"
-    return down if down.is_dir() else Path.home()
+        out.append(Path(sys.executable).resolve().parent)
+    out.append(Path.home() / "Downloads")
+    out.append(Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "RetChat" / "Updates")
+    return out
+
+
+def download_dir() -> Path:
+    """The first of download_dirs() that can really be written."""
+    for d in download_dirs():
+        if can_write(d):
+            return d
+    return Path.home()
 
 
 def download(info: dict, folder: Optional[Path] = None,

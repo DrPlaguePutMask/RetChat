@@ -1,0 +1,126 @@
+"""Special chat events – channel point redeems, follows, subs, gifted subs, donations / tips, raids and
+announcements – and how they read and look (shared by the app, the overlay and the OBS page).
+
+Connectors send them as messages with ``"event": kind`` and the details in ``"ev"``
+(reward, amount, gift, months, count, target, viewers, note, color) or a ready ``text``.
+"""
+from __future__ import annotations
+
+import re
+from typing import Optional
+
+from i18n import T
+
+# kind, icon, label (for the options), accent colour
+EVENT_KINDS = (
+    ("redeem", "✨", "Redeems", "#53fc18"),
+    ("follow", "⭐", "Follows", "#facc15"),
+    ("sub", "🎉", "Subscriptions", "#a855f7"),
+    ("gift", "🎁", "Gifted subs", "#ec4899"),
+    ("donate", "💰", "Donations, tips and gifts", "#22c55e"),
+    ("raid", "🚀", "Raids", "#f97316"),
+    ("notice", "📢", "Announcements", "#38bdf8"),
+)
+KINDS = {k: (ico, label, col) for k, ico, label, col in EVENT_KINDS}
+ALL_KINDS = [k for k, *_ in EVENT_KINDS]
+
+# A bot's message that announces something (KickBot / BotRix "Thanks for the follow @x", "@x has subbed…")
+_ANNOUNCE = (
+    ("follow", r"thanks?(?: you)? for (?:the )?follow|for following|just followed|new follower|"
+               r"فالو(?:ت)? کرد|دنبال کرد|ممنون (?:از|بابت) فالو|gracias por (?:el )?follow|obrigad[oa] pelo follow"),
+    ("gift", r"\bgifted\b|gift(?:ed)? (?:a )?sub|هدیه داد"),
+    ("sub", r"\bsubbed\b|\bsubscribed\b|\bresubscribed\b|new sub(?:scriber)?\b|اشتراک (?:خرید|گرفت)"),
+    ("donate", r"\btipped\b|\bdonated\b|\bcheered\b|دونیت کرد|حمایت کرد"),
+    ("raid", r"\braid(?:ed|ing)?\b|is now hosting|\bhosted\b|ریدی?د"),
+)
+
+
+def from_bot(msg: dict, kind: str):
+    """Turn a bot's announcement into an event: "Thanks for the follow @x" → x followed the channel."""
+    text = msg.get("text", "")
+    mention = re.search(r"@([\w.\-]{2,40})", text)
+    msg["event"] = kind
+    if kind == "follow" and mention:
+        msg["username"] = mention.group(1)
+        msg["ev"] = {"via": msg.get("username")}
+    else:                                          # keep the bot's own words, without the bot's name
+        msg["ev"] = {"text": text}
+        msg["username"] = mention.group(1) if mention and text.lstrip().startswith("@") else ""
+        if msg["username"]:
+            msg["ev"]["text"] = text.lstrip()[1:]   # "@bigmamaa15 has subbed…" → "bigmamaa15 has subbed…"
+    msg["bot"] = False
+
+
+def announce_kind(text: str) -> Optional[str]:
+    """The event a bot's message announces (follow, sub, gift, donate, raid), or None."""
+    low = (text or "").lower()
+    for kind, rx in _ANNOUNCE:
+        if re.search(rx, low):
+            return kind
+    return None
+
+
+def event_look(msg: dict) -> dict:
+    """{kind, icon, color, user, rest, note}: the user (shown bold) is followed by *rest*."""
+    kind = msg.get("event") or "notice"
+    ev = msg.get("ev") or {}
+    icon, _label, color = KINDS.get(kind, KINDS["notice"])
+    user = msg.get("username") or ""
+    note = ev.get("note") or ""
+    if ev.get("color") and (kind == "redeem" or ev.get("rubies")):
+        color = ev["color"]
+    text = ev.get("text")
+    if text:                                       # a ready sentence (Twitch, YouTube, bots, notices)
+        if user and text.lower().startswith(user.lower()):
+            return {"kind": kind, "icon": icon, "color": color, "user": text[:len(user)],
+                    "rest": text[len(user):], "note": note}
+        if user and user.lower() not in text.lower():   # "Welcome to …!" → "Name · Welcome to …!"
+            return {"kind": kind, "icon": icon, "color": color, "user": user, "rest": " · " + text, "note": note}
+        return {"kind": kind, "icon": icon, "color": color, "user": "", "rest": text, "note": note}
+    def n(k):                                      # names inside the sentence keep their own direction
+        v = ev.get(k)
+        return f"⁨{v}⁩" if isinstance(v, str) and v else v
+    if ev.get("toman") and not ev.get("amount"):
+        ev = {**ev, "amount": T("{n} Toman").format(n=f"{int(ev['toman']):,}")}
+    if kind == "redeem":
+        rest = (T(" redeemed “{reward}”").format(reward="⁨" + T(ev["reward"]) + "⁩") if n("reward")
+                else T(" redeemed a reward"))
+    elif kind == "follow":
+        rest = T(" followed the channel")
+    elif kind == "sub":
+        rest = (T(" subscribed for {n} months").format(n=n("months")) if (ev.get("months") or 0) > 1
+                else T(" subscribed"))
+    elif kind == "gift":
+        if n("target"):
+            rest = T(" gifted a subscription to {target}").format(target=n("target"))
+        elif (ev.get("count") or 0) > 1:
+            rest = T(" gifted {n} subscriptions").format(n=n("count"))
+        else:
+            rest = T(" gifted a subscription")
+    elif kind == "donate" and ev.get("rubies"):     # Aparat ruby: "sent 30 rubies"
+        rest = T(" sent {n} rubies").format(n=ev["rubies"])
+    elif kind == "donate":
+        if n("gift") and n("amount"):
+            rest = T(" sent {gift} ({amount})").format(gift=n("gift"), amount=n("amount"))
+        elif n("gift"):
+            rest = T(" sent {gift}").format(gift=n("gift"))
+        elif n("amount"):
+            rest = T(" donated {amount}").format(amount=n("amount"))
+        else:
+            rest = T(" donated")
+    elif kind == "raid":
+        rest = (T(" is raiding with {n} viewers").format(n=n("viewers")) if n("viewers")
+                else T(" is raiding the channel"))
+    else:
+        rest = ""
+    if ev.get("rubies"):
+        icon = "💎"
+    return {"kind": kind, "icon": icon, "color": color, "user": user, "rest": rest, "note": note, "made": True,
+            "img": ev.get("img") or ""}
+
+
+def plain(msg: dict) -> str:
+    """The event as one line of text (copying, logs)."""
+    lk = event_look(msg)
+    s = f"{lk['icon']} {lk['user']}{lk['rest']}"
+    return s + (f" – “{lk['note']}”" if lk["note"] else "")

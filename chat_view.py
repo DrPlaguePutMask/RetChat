@@ -28,6 +28,8 @@ from PyQt6.QtGui import (QRadialGradient, QAbstractTextDocumentLayout, QColor, Q
                          QTextDocument, QTextImageFormat, QTextOption)
 from PyQt6.QtWidgets import QApplication, QFrame, QMenu, QScrollArea, QVBoxLayout, QWidget
 
+import i18n
+from events import event_look
 import game_themes as gt
 import special_users as spu
 from images import ImageCache, badge_icon, platform_icon
@@ -63,7 +65,7 @@ class ChatStyle:
     highlight_triggers: bool = True    # glow on messages that count toward a trigger
     max_messages: int = 150
     line_gap: int = 4
-    show_bots: bool = True
+    show_bots: bool = False            # bot messages (Nightbot, StreamElements…) are hidden
     bar_height: int = 22               # trigger progress bars
     bar_font: int = 12
     layout: str = "bubbles"            # bubbles | compact
@@ -92,6 +94,9 @@ class ChatStyle:
     viewers_sites: bool = True         # show one number per site (the total always counts every site)
     viewers_overlay: bool = True       # viewer count in the chat overlay (viewers_show = in the app)
     viewers_platforms: list = field(default_factory=lambda: ["twitch", "kick", "youtube", "aparat", "onefa"])
+    show_events: bool = True           # redeems, follows, subs, gifts, donations, raids, announcements
+    event_kinds: list = field(default_factory=lambda: ["redeem", "follow", "sub", "gift", "donate", "raid", "notice"])
+    events_from_bots: bool = True      # a bot's "Thanks for the follow @x" shows as an event card
 
     theme_fx: str = "none"             # effect theme: none / neon / matrix / thunder / fire / aurora
     theme_font: str = ""               # font an effect theme uses instead of font_family (Matrix: Consolas)
@@ -179,7 +184,7 @@ def rain_symbol(msg: dict) -> Optional[dict]:
 
 class _Item:
     __slots__ = ("msg", "doc", "head", "urls", "rtl", "system", "x", "y", "w", "h", "tw", "th",
-                 "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst", "gdeco",
+                 "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst", "gdeco", "event",
                  "rep", "rw", "rh", "sp")
 
     def __init__(self, msg: dict):
@@ -188,7 +193,8 @@ class _Item:
         self.head: Optional[QTextDocument] = None     # name tab (bubbles layout)
         self.urls: Dict[str, str] = {}                # resource name → image url
         self.rtl = False
-        self.system = bool(msg.get("system"))
+        self.event: Optional[str] = msg.get("event") or None   # redeem / follow / sub / gift / donate / raid / notice
+        self.system = bool(msg.get("system")) or bool(self.event)   # no avatar, name tab or bubble
         self.burst = 0.0                              # time of a big theme effect on this message
         self.x = self.y = self.w = self.h = 0.0       # message box (bubbles) / line (compact)
         self.tw = self.th = 0.0                       # name tab size
@@ -263,6 +269,16 @@ class _Canvas(QWidget):
             menu.addSeparator()
             menu.addAction(T("Copy link"), lambda: v.copy(target))
             menu.addAction(T("Open link"), lambda: v.open_link(target))
+        name = (m.get("username") or "").strip()
+        if v.on_mark_bot and name:
+            menu.addSeparator()
+            if m.get("bot"):
+                menu.addAction(T("👤 {name} is not a bot").format(name=name), lambda: v.on_mark_bot(m, False))
+            elif v.style_.show_bots:
+                menu.addAction(T("🤖 Mark {name} as a bot").format(name=name), lambda: v.on_mark_bot(m, True))
+            else:
+                menu.addAction(T("🤖 Mark {name} as a bot (hide their messages)").format(name=name),
+                               lambda: v.on_mark_bot(m, True))
         menu.exec(e.globalPos())
 
     def resizeEvent(self, e):
@@ -298,6 +314,8 @@ class _Canvas(QWidget):
             p.setOpacity(alpha)
             glow = bool(it.glow and st.highlight_triggers)
             if it.system:
+                if it.event:
+                    v._paint_event_card(p, it, it.x + dx, y, now)
                 p.drawPixmap(QPointF(it.x + dx, y), v._text_pixmap(it, ctx))
                 p.restore()
                 continue
@@ -913,6 +931,7 @@ class ChatView(QWidget):
 
     def __init__(self, images: ImageCache, style: ChatStyle, parent=None, main: bool = False):
         super().__init__(parent)
+        self.on_mark_bot = None                 # app window: callback(msg, is_bot) for the right-click menu
         self.main = main          # main app window: links + copy, and may skip fading
         self.setObjectName("chatView")
         self.images = images
@@ -971,12 +990,25 @@ class ChatView(QWidget):
         st = self.style_
         if msg.get("history") and not st.show_history:
             return False
+        if msg.get("event"):
+            return st.show_events and msg["event"] in (st.event_kinds or [])
         if msg.get("bot") and not st.show_bots:
             return False
         return True
 
     def is_rtl(self, msg: dict) -> bool:
+        if msg.get("event"):
+            return self._event_rtl(msg)
         return self._direction(msg.get("text", ""), msg.get("platform", ""))
+
+    def _event_rtl(self, msg: dict) -> bool:
+        """A sentence RetChat made (\"… redeemed …\") follows the app language; a site's own text its letters."""
+        if self.style_.direction in ("rtl", "ltr"):
+            return self.style_.direction == "rtl"
+        lk = event_look(msg)
+        if lk.get("made"):
+            return i18n.LANG == "fa"
+        return self._direction(lk["rest"] or lk["note"] or lk["user"], msg.get("platform", ""))
 
     def set_messages(self, msgs: List[dict]):
         self._msgs = list(msgs)
@@ -1239,6 +1271,8 @@ class ChatView(QWidget):
         return float(max(120, self.scroll.viewport().width()))
 
     def _pads(self, it: _Item):
+        if it.event:
+            return 14.0, 8.0
         if it.system:
             return 4.0, 2.0
         if self.style_.layout == "bubbles":
@@ -1272,6 +1306,16 @@ class ChatView(QWidget):
                 room = inner * 0.6
             self._apply_name(it, self._fit_name(full, room, fm))
         it.doc.setTextWidth(text_w)
+        if it.event:                               # card as wide as its text, on the text's side
+            bw = min(inner, math.ceil(it.doc.idealWidth()) + 2)
+            it.doc.setTextWidth(bw)
+            it.w = bw + 2 * px
+            it.h = it.doc.size().height() + 2 * py
+            it.rep, it.rw, it.rh = None, 0.0, 0.0
+            it.cache = it.shp = it.gdeco = None
+            it.ax = None
+            it.x = (avail - self.SIDE - it.w) if it.rtl else self.SIDE
+            return
         self._fit_reply(it, text_w)
         rgap = (it.rh + self.REPLY_GAP) if it.rh else 0.0
         if st.layout == "bubbles" and not it.system:
@@ -1282,7 +1326,8 @@ class ChatView(QWidget):
             it.tw = hw + 2 * hx + self._tab_extra()
             it.th = it.head.size().height() + 2 * hy
             bw = min(text_w, max(math.ceil(it.doc.idealWidth()) + 2, it.rw))
-            box_w = min(inner + 2 * px, max(bw + 2 * px + spw, it.tw + (6 + spw if spw else st.radius)))
+            box_w = min(inner + 2 * px, max(bw + 2 * px + spw,
+                                                 it.tw + (6 + spw + spu.tab_room(it.sp, st.font_size) if spw else st.radius)))
             it.doc.setTextWidth(box_w - 2 * px - spw)    # full width so RTL text sits flush right
             it.w = box_w
             it.h = it.th - 1 + rgap + it.doc.size().height() + 2 * py
@@ -1305,6 +1350,39 @@ class ChatView(QWidget):
         else:
             it.ax = None
             it.x = avail - self.SIDE - it.w if right else self.SIDE
+
+    # ── event card ────────────────────────────────────────────────────────────
+    def _paint_event_card(self, p: QPainter, it: _Item, x: float, y: float, now: float):
+        """Tinted card with an accent bar and a soft glow in the event's colour."""
+        st = self.style_
+        acc = QColor(event_look(it.msg)["color"])
+        if not acc.isValid():
+            acc = QColor("#7c5cff")
+        r = QRectF(0, 0, it.w, it.h)
+        rad = min(12.0, gt.radius(st.theme_fx, 12.0))
+        path = QPainterPath()
+        path.addRoundedRect(r, rad, rad)
+        p.save()
+        p.translate(x, y)
+        age = now - it.born
+        _Canvas._glow(p, path, acc, 0.55 + (0.6 * max(0.0, 1 - age / 1.5)))      # flares up when it arrives
+        bg = QColor(st.bubble_bg)
+        bg.setAlphaF(max(0.55, min(1.0, st.bubble_alpha)))
+        p.fillPath(path, bg)
+        g = QLinearGradient(r.topLeft() if not it.rtl else r.topRight(), r.topRight() if not it.rtl else r.topLeft())
+        c0 = QColor(acc); c0.setAlphaF(0.34)
+        c1 = QColor(acc); c1.setAlphaF(0.06)
+        g.setColorAt(0, c0)
+        g.setColorAt(1, c1)
+        p.fillPath(path, g)
+        p.setClipPath(path)
+        p.fillRect(QRectF(it.w - 4 if it.rtl else 0, 0, 4, it.h), acc)
+        p.setClipping(False)
+        pen_c = QColor(acc); pen_c.setAlphaF(0.75)
+        p.setPen(QPen(pen_c, 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        p.restore()
 
     # ── reply card: ┃ ↰ @name  first line of the message it answers… ─────────────
     REPLY_GAP = 5.0
@@ -1768,7 +1846,10 @@ class ChatView(QWidget):
         st = self.style_
         it = _Item(m)
         it.nm = name
-        it.rtl = False if it.system else self.is_rtl(m)
+        if it.event:
+            it.rtl = self._event_rtl(m)
+        else:
+            it.rtl = False if it.system else self.is_rtl(m)
         it.glow = (m.get("_trigger_color") or "#7c5cff") if m.get("_trigger") else None
         if not it.system:
             it.fx, it.fxc = effect_for(m, st.effects)
@@ -1797,6 +1878,25 @@ class ChatView(QWidget):
 
         cur = QTextCursor(it.doc)
         cur.setBlockFormat(blk())
+        if it.event:                               # ✨ [platform] Name redeemed “Hydrate”  /  “their message”
+            lk = event_look(m)
+            fs = st.font_size
+            ico = int(fs * 1.45)
+            if st.show_platform and m.get("platform"):
+                self._img(it.doc, cur, f"plat:{m['platform']}", platform_icon(m["platform"], ico), ico)
+                cur.insertText(" ", fmt(st.color_text))
+            cur.insertText(lk["icon"] + " ", fmt(st.color_text, fs + 1))
+            if lk.get("img"):                      # Aparat ruby: the emoji that was sent
+                self._url_img(it, it.doc, cur, lk["img"], int(fs * 2.2), "", m.get("proxy") or None)
+                cur.insertText(" ", fmt(st.color_text))
+            if lk["user"]:
+                cur.insertText("⁨" + lk["user"] + "⁩", fmt(_readable(lk["color"], st.color_user), bold=True))
+            iso = "⁧" if it.rtl else "⁦"          # the sentence follows the card's direction
+            cur.insertText(iso + lk["rest"] + "⁩", fmt(st.color_text))
+            if lk["note"]:
+                cur.insertBlock(blk(3))
+                cur.insertText("⁨“" + lk["note"] + "”⁩", fmt(st.color_text, max(8, fs - 1), italic=True))
+            return it
         if it.system:
             cur.insertText(m.get("text", ""), fmt(m.get("color") or st.color_reply,
                                                   max(8, st.font_size - 1), italic=True))
@@ -2087,7 +2187,7 @@ class ChatView(QWidget):
             if dirty:
                 if it.sp:                                # special users: crows / bubbles reach a bit further
                     yd = it.yd if it.yd is not None else it.y
-                    self.canvas.update(int(it.x) - 60, int(min(it.y, yd)) - 30, int(it.w) + 120,
-                                       int(it.h + abs(yd - it.y)) + 60)
+                    self.canvas.update(int(it.x) - 60, int(min(it.y, yd)) - 60, int(it.w) + 120,
+                                       int(it.h + abs(yd - it.y)) + 90)
                 else:
                     self.canvas.update(int(it.x) - 60, int(it.y) - 12, int(it.w) + 120, int(it.h) + 24)

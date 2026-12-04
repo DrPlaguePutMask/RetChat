@@ -326,6 +326,23 @@ body.noav .avatar{display:none}
 .sep{color:var(--muted)}
 .time{font-size:.75em;color:var(--muted);margin:0 6px}
 /* reply card: ┃ ↰ @name  quoted text… (same look as the app) */
+/* event cards: redeems, follows, subs, gifts, donations, raids, announcements */
+.row.evrow{align-self:flex-start}
+.row.evrow[dir=rtl]{align-self:flex-end}
+.evt{position:relative;display:block;max-width:100%;box-sizing:border-box;padding:.5em .9em .5em 1em;line-height:1.45;
+  border-radius:12px;border:1.2px solid color-mix(in srgb,var(--ec) 75%,transparent);overflow-wrap:anywhere;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--ec) 34%,transparent),color-mix(in srgb,var(--ec) 6%,transparent)),var(--bubble,rgba(29,33,48,.9));
+  box-shadow:0 0 10px color-mix(in srgb,var(--ec) 55%,transparent);animation:evflare 1.6s ease-out}
+.evt[dir=rtl]{background:linear-gradient(270deg,color-mix(in srgb,var(--ec) 34%,transparent),color-mix(in srgb,var(--ec) 6%,transparent)),var(--bubble,rgba(29,33,48,.9));padding:.5em 1em .5em .9em}
+.evt::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:4px;border-radius:12px 0 0 12px;background:var(--ec)}
+.evt[dir=rtl]::before{border-radius:0 12px 12px 0}
+.evt img.plat{height:1.3em;vertical-align:middle;margin-inline-end:.35em}
+.evt .ei{margin-inline-end:.3em}
+.evt img.eimg{height:2.2em;vertical-align:middle;margin-inline-end:.35em}
+.evt .eu{font-weight:800;color:color-mix(in srgb,var(--ec) 70%,white)}
+.evt .en{display:block;margin-top:.2em;font-style:italic;font-size:.92em;opacity:.85}
+body.tfx-minecraft .evt{border-radius:0}
+@keyframes evflare{0%{box-shadow:0 0 26px var(--ec);filter:brightness(1.35)}100%{box-shadow:0 0 10px color-mix(in srgb,var(--ec) 55%,transparent)}}
 .reply{display:flex;align-items:center;gap:.45em;width:max-content;max-width:100%;box-sizing:border-box;
   font-size:.8em;line-height:1.4;white-space:nowrap;overflow:hidden;margin:0 0 .35em;padding:.2em .75em .2em .6em;
   border-radius:7px;border-inline-start:3px solid var(--user);text-shadow:none;
@@ -551,6 +568,53 @@ body:not(.bubbles) .msg.sp>:not(.sptint):not(.spx):not(.sporb):not(.spfeather){p
 .spha:nth-child(2){background:#ffd23f;animation-delay:-.8s;margin-left:-.9em}.spha:nth-child(3){animation-delay:-1.6s;margin-left:.6em}
 @keyframes sphaha{0%{transform:translate(-50%,0) scale(.7) rotate(-8deg);opacity:0}12%{opacity:1}
   70%{opacity:.9}83%,100%{transform:translate(-50%,-2.6em) scale(1) rotate(8deg);opacity:0}}
+/* sausage routine (18 s, same order as the app): dance, spin, jelly, run along the box, rolling on the floor
+   laughing, backflip, disco, wave.  --tw: -1 = the text is on the left, 1 = on the right */
+.spc.ss{--tw:-1}[dir=rtl] .spc.ss{--tw:1}
+.spc.ss>svg{transform-origin:50% 86%;animation:ssroutine 18s linear infinite;animation-delay:var(--ssd,0s)}
+@keyframes ssroutine{0%,16.66%{transform:none}
+  19%{transform:translateY(-14%) rotate(calc(var(--tw) * 180deg))}
+  23.32%{transform:rotate(calc(var(--tw) * 360deg))}23.33%{transform:none}
+  24.6%{transform:scale(1.26,.74)}26%{transform:scale(.8,1.2)}27.4%{transform:scale(1.2,.82)}28.8%{transform:scale(.86,1.12)}
+  30.4%{transform:scale(1.08,.93)}32.22%{transform:none}
+  34.9%{transform:translate(0,var(--runy,0px)) scale(.6)}
+  36%{transform:translate(calc(var(--runx,0px) * .1),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * 12deg))}
+  43.3%{transform:translate(var(--runx,0px),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * 12deg))}
+  44%{transform:translate(var(--runx,0px),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * -12deg))}
+  51.8%{transform:translate(0,var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * -12deg))}
+  54.44%{transform:none}
+  56.4%{transform:translate(calc(var(--tw) * -39%),0) rotate(calc(var(--tw) * 90deg))}57.4%,59.4%,61.4%,63.4%{transform:translate(calc(var(--tw) * -39% + 2px),0) rotate(calc(var(--tw) * 90deg))}
+  58.4%,60.4%,62.4%,64.4%{transform:translate(calc(var(--tw) * -39% - 2px),0) rotate(calc(var(--tw) * 90deg))}
+  65.8%{transform:translate(calc(var(--tw) * -39%),0) rotate(calc(var(--tw) * 90deg))}67.78%{transform:none}
+  71.7%{transform:translateY(-30%) rotate(calc(var(--tw) * -180deg)) scale(1.06,.88)}
+  75.55%{transform:rotate(calc(var(--tw) * -360deg))}75.56%{transform:none}
+  78%{transform:translateX(7%) rotate(10deg)}80.6%{transform:translateX(-7%) rotate(-10deg)}83.2%{transform:translateX(7%) rotate(10deg)}
+  85.8%{transform:translateX(-7%) rotate(-10deg)}88.89%{transform:none}
+  91%{transform:translateY(-3%) rotate(4deg)}94%{transform:rotate(-4deg)}97%{transform:translateY(-3%) rotate(3deg)}100%{transform:none}}
+/* detective (mamad1139): coffee-noir box, magnifying glass, a smug detective sipping coffee, English one-liners */
+.sp-detective .sptint{overflow:hidden;border:1.4px solid #d8b54a;box-shadow:0 0 6px rgba(201,162,39,.25);
+  background:radial-gradient(circle at 1.6em calc(100% - .6em),transparent .75em,rgba(138,90,43,.22) .8em,rgba(138,90,43,.22) .9em,transparent .95em),
+  linear-gradient(180deg,rgba(42,29,18,.5),rgba(18,13,9,.55))}
+.spmag{position:absolute;top:50%;left:0;width:2.2em;height:2.2em;margin:-1.1em 0 0 -1.1em;border-radius:50%;box-sizing:border-box;
+  border:2px solid rgba(201,162,39,.85);background:radial-gradient(circle at 35% 35%,rgba(255,246,216,.2),rgba(255,246,216,.04));
+  animation:spmag 6s ease-in-out infinite}
+.spmag::after{content:"";position:absolute;left:85%;top:85%;width:.8em;height:3px;border-radius:2px;background:#5a3a1e;
+  transform:rotate(45deg);transform-origin:0 50%}
+@keyframes spmag{0%{left:-15%;opacity:1}36%{left:115%;opacity:1}37%,100%{left:115%;opacity:0}}
+.spsay{position:absolute;inset-inline-end:calc(100% - .4em);top:.1em;height:1.5em;width:8em;pointer-events:none}
+body:not(.bubbles) .spsay{top:-1.2em}
+.spsay span{position:absolute;right:0;top:0;white-space:nowrap;font:italic 700 .78em 'Segoe UI',sans-serif;line-height:1.5;
+  padding:0 .7em;border-radius:1em;background:#fbf6e9;color:#2a1d12;border:1px solid #c9a227;text-shadow:none;opacity:0;
+  animation:spsay 22.5s linear infinite}
+.spsay span::after{content:"";position:absolute;right:-8px;top:50%;margin-top:-3px;border:3px solid transparent;
+  border-left:6px solid #fbf6e9;border-right:none}
+[dir=rtl] .spsay span{right:auto;left:0}
+[dir=rtl] .spsay span::after{right:auto;left:-6px;border-left:none;border-right:6px solid #fbf6e9}
+@keyframes spsay{0%{opacity:0}1.6%,16.4%{opacity:1}18%,100%{opacity:0}}
+body.bubbles .msg.sp-detective .head{margin-inline-end:calc(var(--spw) + 7.6em)}
+[dir=ltr] .spc.dt>svg{transform:scaleX(-1)}   /* drawn facing right; on the right side he turns to the text */
+.dst path{animation:spsteam 1.8s linear infinite}.dst path:nth-child(2){animation-delay:-.6s}.dst path:nth-child(3){animation-delay:-1.2s}
+@keyframes spsteam{from{transform:translateY(0);opacity:0}30%{opacity:1}to{transform:translateY(-4px);opacity:0}}
 </style></head><body><div id="wrap"><div id="bars"></div><div id="chat"></div></div><div id="media"></div><div id="viewers"></div><div id="fxl"></div>
 <script>
 const Q=new URLSearchParams(location.search);
@@ -604,6 +668,17 @@ function avatarEl(m){
   return a}
 function addMsg(m){
   if(m.id){if(seen.has(m.id))return; seen.add(m.id); if(seen.size>3000)seen.clear()}
+  if(m.event){                                   // ✨ [platform] Name redeemed “Hydrate”  /  “their message”
+    const e=m.event, row=document.createElement('div');row.className='row evrow';row.dir=m.rtl?'rtl':'ltr';
+    if(m.id)row.dataset.mid=m.id;
+    const c=document.createElement('div');c.className='evt';c.dir=m.rtl?'rtl':'ltr';c.style.setProperty('--ec',e.color||'#7c5cff');
+    if(cfg.show_platform!==false&&m.platform)c.append(img('/logo/'+m.platform+'.png','plat',m.platform));
+    const ic=document.createElement('span');ic.className='ei';ic.textContent=e.icon||'🔔';c.append(ic);
+    if(e.img)c.append(img(via(e.img,m.proxy),'eimg',''));
+    if(e.user){const u=document.createElement('bdi');u.className='eu';u.textContent=e.user;c.append(u)}
+    const r=document.createElement('bdi');r.dir=m.rtl?'rtl':'ltr';r.textContent=e.rest||'';c.append(r);
+    if(e.note){const n=document.createElement('bdi');n.className='en';n.textContent='“'+e.note+'”';c.append(n)}
+    row.append(c);placeRow(row,m);return}
   const bubbles=document.body.classList.contains('bubbles');
   const row=document.createElement('div');row.className='row';row.dir=m.rtl?'rtl':'ltr';
   if(m.user_key)row.dataset.uk=m.user_key; if(m.id)row.dataset.mid=m.id;
@@ -641,6 +716,9 @@ function addMsg(m){
   }
   if(m.special)addSpecial(m,d,d.querySelector('.box'),bubbles);
   row.append(avatarEl(m),d);
+  placeRow(row,m);
+}
+function placeRow(row,m){
   row.style.setProperty('--inanim',inAnim(m));
   // FLIP: remember where the others are, add the row, then glide them to their new place
   const others=[...chat.children], before=new Map(others.map(k=>[k,k.getBoundingClientRect().top]));
@@ -869,11 +947,41 @@ const SP_NOISE=(()=>{const c=document.createElement('canvas');c.width=96;c.heigh
   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
   x.putImageData(d,0,0);return 'url('+c.toDataURL()+')'})();
 document.documentElement.style.setProperty('--spnoise',SP_NOISE);
+const SP_LINES=["Interesting...","I already knew.","Obviously.","Case closed.","Hmm... clever."];   // English only
+const SP_KT='keyTimes="0;.0692;.2231;.2923;1" dur="6.5s" repeatCount="indefinite" begin="BEGIN"';
+const SP_DET='<svg viewBox="0 0 100 130"><ellipse cx="50" cy="127" rx="24" ry="3" fill="#000" fill-opacity=".22"/>'+
+  '<path fill="#3a2a20" d="M33 122H46L47 128H29Z"/><path fill="#4a372a" d="M52 122H64L71 128H52Z"/>'+
+  '<path fill="#80838a" d="M36 96H50L47 123H35Z"/><path fill="#6c6f76" d="M50 96H64V123H52Z"/><path fill="#5d6067" d="M50 96H52L55 123H52Z"/>'+
+  '<path fill="#7d8087" d="M31 53 25 74 29 93H36V72Z"/>'+
+  '<path fill="#a2a5ac" d="M30 54 38 48H50V100L48 106 28 104Z"/><path fill="#878a92" d="M50 48H62L70 54 72 104 52 106 50 100Z"/>'+
+  '<path fill="#4b4e55" d="M43 50H57V92L50 97 43 92Z"/><path fill="#3e4147" d="M50 50H57V92L50 97Z"/>'+
+  '<g fill="#2a2c30"><circle cx="50.5" cy="64" r="1.1"/><circle cx="50.5" cy="72" r="1.1"/><circle cx="50.5" cy="80" r="1.1"/></g>'+
+  '<path fill="#f4f4f2" d="M44 48H56L50 63Z"/><path fill="#dcdcd8" d="M50 48H56L50 63Z"/>'+
+  '<path fill="#b8bbc1" d="M38 48H44L50 66 41 60Z"/><path fill="#9c9fa6" d="M62 48H56L50 66 59 60Z"/>'+
+  '<path stroke="#5d6067" stroke-width=".9" d="M30 90H37"/>'+
+  '<path fill="#d9a77f" d="M46 40H54V49H46Z"/><path fill="#f2c9a3" d="M41 22 57 19 62 29 60 39 52 46 44 43 40 33Z"/>'+
+  '<path fill="#dcae86" d="M57 19 62 29 60 39 52 46 55 31Z"/><path fill="#e2b28c" d="M39 29 42 28 43 36 40 35Z"/>'+
+  '<path fill="#5b3a22" d="M38 27 36 16 43 9 53 7 61 10 64 17 61 23 57 18 49 20 43 19 41 27Z"/>'+
+  '<path fill="#7a4f2e" d="M43 9 53 7 61 10 55 13 47 14Z"/><path fill="#4a2f1b" d="M61 10 64 17 61 23 59 15Z"/>'+
+  '<g fill="#3a2416"><ellipse cx="52" cy="29.5" rx="1.2" ry="1.4"/><ellipse cx="58.4" cy="29" rx="1" ry="1.3"/>'+
+  '<animate attributeName="opacity" values="1;0;0;1;1" calcMode="discrete" '+SP_KT+'/></g>'+
+  '<g stroke="#3a2416" stroke-width="1.2" fill="none" opacity="0"><path d="M49.5 29Q51.5 31 53.5 29M56 29Q58 31 60 29"/>'+
+  '<animate attributeName="opacity" values="0;1;1;0;0" calcMode="discrete" '+SP_KT+'/></g>'+
+  '<path stroke="#3a2416" stroke-width="1.3" stroke-linecap="round" fill="none" d="M49.5 26.5 54 25.8M56.5 23.4 60.5 25M51 38.5Q55.5 40.5 59.5 36"/>'+
+  '<path fill="#878a92" d="M66 51 71 53 77 77 71 80Z"/>'+
+  '<line x1="74" y1="78" x2="64" y2="70" stroke="#80838a" stroke-width="7" stroke-linecap="round">'+
+  '<animate attributeName="x2" values="64;57.5;57.5;64;64" '+SP_KT+'/><animate attributeName="y2" values="70;45;45;70;70" '+SP_KT+'/></line>'+
+  '<g transform="translate(64 70)"><animateTransform attributeName="transform" type="translate" values="64 70;57.5 45;57.5 45;64 70;64 70" '+SP_KT+'/>'+
+  '<g><animateTransform attributeName="transform" type="rotate" values="0;-28;-28;0;0" '+SP_KT+'/>'+
+  '<path fill="#2f9f98" d="M-4-10H8L7 1H-3Z"/><path fill="#46c1b8" d="M-4-10H2V1H-3Z"/><ellipse cx="2" cy="-10" rx="6" ry="1.4" fill="#4a2b17"/>'+
+  '<path d="M-5-8A3 3 0 0 0-5-2" stroke="#2f9f98" stroke-width="1.8" fill="none"/><circle cx="-4" cy="-3" r="3.1" fill="#f2c9a3"/>'+
+  '<g class="dst" stroke="#f5efe6" stroke-width="1" fill="none" stroke-linecap="round"><path d="M-1-12q1.4-3 0-6t0-6"/><path d="M2.2-12q1.4-3 0-6t0-6"/>'+
+  '<path d="M5.4-12q1.4-3 0-6t0-6"/><animate attributeName="opacity" values=".6;0;0;0;.6" '+SP_KT+'/></g></g></g></svg>';
 function addSpecial(m,d,box,bubbles){
   const k=m.special; if(!k)return;
   d.classList.add('sp','sp-'+k);
   const tint=()=>{const t=document.createElement('div');t.className='sptint';return t};
-  (bubbles?box:d).prepend(tint());
+  const tn=tint();(bubbles?box:d).prepend(tn);
   if(bubbles&&k!=='sausage'){const h=d.querySelector('.head');if(h){const t=tint();t.style.border='none';t.style.boxShadow='none';h.prepend(t)}}
   const x=document.createElement('div');x.className='spx';
   const c=document.createElement('div');c.className='spc';
@@ -891,8 +999,18 @@ function addSpecial(m,d,box,bubbles){
   }else if(k==='tvgirl'){
     c.innerHTML=SP_TV_BODY+'<div class="tvh">'+SP_TV_HEAD+'<div class="tvs"></div><div class="tvf">'+SP_TV_FACE+'</div></div>';
     c.querySelector('.tvf').style.animationDelay=delay;
+  }else if(k==='detective'){
+    c.classList.add('dt');c.innerHTML=SP_DET.replaceAll('BEGIN',delay);
+    const mg=document.createElement('div');mg.className='spmag';mg.style.animationDelay=delay;tn.append(mg);
+    const say=document.createElement('div');say.className='spsay';
+    SP_LINES.forEach((t,i)=>{const s=document.createElement('span');s.textContent=t;s.dir='ltr';s.style.animationDelay=(i*4.5)+'s';say.append(s)});
+    x.append(say);
   }else if(k==='sausage'){
-    c.innerHTML=SP_SAUSAGE;
+    c.innerHTML=SP_SAUSAGE;c.classList.add('ss');c.style.setProperty('--ssd',-(Math.random()*18).toFixed(2)+'s');
+    // the run goes along the top edge of the box (bubbles) / the line (compact), toward the text and back
+    requestAnimationFrame(()=>{const host=bubbles?box:d;if(!host)return;const bw=host.offsetWidth,sw=x.offsetWidth;
+      const dist=Math.max(0,Math.min(bw-sw*1.4,bw*.7));c.style.setProperty('--runx',(m.rtl?dist:-dist)+'px');
+      if(bubbles)c.style.setProperty('--runy',(box.offsetTop+2-d.offsetHeight)+'px')});
     const word=m.sp_text||'haha';
     for(const w of [word,/^[\x00-\x7f]*$/.test(word)?word.slice(0,2).toUpperCase():word,word]){
       const b=document.createElement('span');b.className='spha';b.textContent=w;x.append(b)}

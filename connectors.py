@@ -162,6 +162,21 @@ def _split_tokens(text: str, emotes: Dict[str, str]) -> List[dict]:
     return parts
 
 
+def _aparat_emotes(emote) -> Dict[str, str]:
+    """Aparat's emote map, with each code cleaned the way aparat.com does before looking for it in the text
+    (it drops "|" and "\\" and turns "/:" into "/")."""
+    out: Dict[str, str] = {}
+    if not isinstance(emote, dict):
+        return out
+    for k, url in emote.items():
+        if not k or not url:
+            continue
+        out[k] = url
+        clean = k.replace("|", "").replace("\\", "").replace("/:", "/")
+        out.setdefault(clean, url)
+    return out
+
+
 class ConnectorError(Exception):
     """Fatal problem (channel not found etc.). Retried slowly."""
 
@@ -455,6 +470,26 @@ class BaseConnector:
             msg["text"] = _text_of(msg.get("parts", []))
         self._emit(msg)
 
+    def emit_event(self, kind: str, user: str = "", eid: Optional[str] = None, history: bool = False, **ev):
+        """A special chat event: redeem, follow, sub, gift, donate, raid or notice.
+
+        *ev* holds the details (reward, amount, months, count, target, viewers, note, color) or a ready
+        ``text``. The same event is sometimes sent twice (two Kick channels): repeats within 30 s are dropped."""
+        key = (kind, (user or "").lower(), str(ev.get("reward") or ev.get("amount") or ev.get("text") or "")[:60])
+        now = time.time()
+        recent = getattr(self, "_recent_events", None)
+        if recent is None:
+            recent = self._recent_events = {}
+        if now - recent.get(key, 0) < 30:
+            return
+        recent[key] = now
+        if len(recent) > 300:
+            for k in [k for k, t in recent.items() if now - t > 60]:
+                recent.pop(k, None)
+        ev = {k: v for k, v in ev.items() if v not in (None, "", [])}
+        self.emit({"id": str(eid or uuid.uuid4().hex), "event": kind, "username": user or "", "ev": ev,
+                   "parts": [], "text": ev.get("text") or ev.get("note") or "", "history": history, "bot": False})
+
     # -- viewer count -------------------------------------------------------------
     VIEWERS_EVERY = 30.0          # seconds between viewer-count checks
 
@@ -517,6 +552,12 @@ def _irc_unescape(v: str) -> str:
             out.append(c)
             i += 1
     return "".join(out)
+
+
+# Twitch cheermotes ("Cheer100", "Kappa50"…) – removed from the note of a cheer event
+_CHEER_RE = re.compile(r"(?i)\b(?:cheer|biblethump|cheerwhal|corgo|uni|showlove|party|seemsgood|pride|kappa|frankerz|"
+                       r"heyguys|dansgame|elegiggle|trihard|kreygasm|4head|swiftrage|notlikethis|failfish|vohiyo|"
+                       r"pjsalt|mrdestructoid|bday|ripcheer|shamrock|streamlabs|muxy|holidaycheer|goal|anon)\d+\b")
 
 
 class TwitchConnector(BaseConnector):
@@ -587,6 +628,8 @@ class TwitchConnector(BaseConnector):
                         await ws.send_str("PONG" + line[4:])
                     elif " PRIVMSG " in line:
                         self._on_privmsg(line)
+                    elif " USERNOTICE " in line:        # subs, gifts, raids, announcements…
+                        self._on_usernotice(line)
                     elif " CLEARMSG " in line:          # a moderator deleted one message
                         m = re.search(r"(?:^@|;)target-msg-id=([^; ]+)", line)
                         if m:
@@ -602,6 +645,37 @@ class TwitchConnector(BaseConnector):
                         self.set_status("live", "Connected")
                     elif " RECONNECT" in line:
                         return
+
+    @staticmethod
+    def _tags(line: str):
+        tags: Dict[str, str] = {}
+        if line.startswith("@"):
+            raw_tags, line = line[1:].split(" ", 1)
+            for kv in raw_tags.split(";"):
+                k, _, v = kv.partition("=")
+                tags[k] = _irc_unescape(v)
+        return tags, line
+
+    USERNOTICE_KIND = {"sub": "sub", "resub": "sub", "giftpaidupgrade": "sub", "primepaidupgrade": "sub",
+                       "anongiftpaidupgrade": "sub", "subgift": "gift", "anonsubgift": "gift",
+                       "submysterygift": "gift", "anonsubmysterygift": "gift", "raid": "raid",
+                       "announcement": "notice", "bitsbadgetier": "donate", "viewermilestone": "notice"}
+
+    def _on_usernotice(self, line: str):
+        tags, rest = self._tags(line)
+        mid = tags.get("msg-id", "")
+        if mid in ("subgift", "anonsubgift") and tags.get("msg-param-community-gift-id"):
+            return                                  # one of many gifts already announced by "submysterygift"
+        _, _, note = rest.partition(" :")
+        user = tags.get("display-name") or tags.get("login") or ""
+        text = tags.get("system-msg", "").strip()
+        kind = self.USERNOTICE_KIND.get(mid, "notice")
+        if mid == "announcement":                   # the announcement itself is the message
+            text, note = note, ""
+        if not text and not note:
+            return
+        self.emit_event(kind, user, eid=tags.get("id"), text=text, note=note,
+                        color=tags.get("color") or None)
 
     def _on_privmsg(self, line: str):
         tags: Dict[str, str] = {}
@@ -659,9 +733,19 @@ class TwitchConnector(BaseConnector):
             if parts and parts[0]["type"] == "text":
                 parts[0]["text"] = re.sub(r"^@\S+\s*", "", parts[0]["text"])
 
+        user = tags.get("display-name") or login
+        if tags.get("bits"):                        # cheer: an event with the message as its note
+            note = re.sub(_CHEER_RE, "", text).strip()
+            self.emit_event("donate", user, eid=tags.get("id"), amount=f"{tags['bits']} bits", note=note,
+                            color=tags.get("color") or None)
+            return
+        if tags.get("custom-reward-id") or tags.get("msg-id") == "highlighted-message":
+            self.emit_event("redeem", user, eid=tags.get("id"), note=text, color=tags.get("color") or None,
+                            reward=("Highlight my message" if tags.get("msg-id") == "highlighted-message" else ""))
+            return
         self.emit({
             "id": tags.get("id") or uuid.uuid4().hex,
-            "username": tags.get("display-name") or login,
+            "username": user,
             "user_key": f"twitch:{login.lower()}",
             "avatar": self.avatar_for(f"twitch:{login.lower()}", login.lower()),
             "color": tags.get("color") or None,
@@ -821,6 +905,10 @@ class KickConnector(BaseConnector):
                         if res.get("expires") and res.get("ttl"):
                             refresh_at = time.time() + max(10.0, float(res["ttl"]) - self.REFRESH_EARLY)
                         await ws.send_str(json.dumps({"id": 2, "subscribe": {"channel": channel}}))
+                        # events: redeems + gifted subs (chatroom_), hosts (chatrooms.), subs + Kicks (channel_)
+                        for extra in self._event_channels():
+                            await ws.send_str(json.dumps({"id": next_id, "subscribe": {"channel": extra}}))
+                            next_id += 1
                     elif d.get("id") == 2:
                         if d.get("error"):
                             raise ConnectorError(f"Kick subscribe error: {d['error']}")
@@ -852,14 +940,50 @@ class KickConnector(BaseConnector):
                 d = json.loads(m.data)
                 ev = d.get("event", "")
                 if ev == "pusher:connection_established":
-                    await ws.send_str(json.dumps({"event": "pusher:subscribe", "data": {
-                        "auth": "", "channel": f"chatrooms.{self.chatroom_id}.v2"}}))
+                    for ch in [f"chatrooms.{self.chatroom_id}.v2"] + self._event_channels():
+                        await ws.send_str(json.dumps({"event": "pusher:subscribe", "data": {
+                            "auth": "", "channel": ch}}))
                 elif ev == "pusher_internal:subscription_succeeded":
                     self.set_status("live", "Connected")
                 elif ev == "pusher:ping":
                     await ws.send_str(json.dumps({"event": "pusher:pong", "data": {}}))
                 else:
                     self._on_event(ev, d.get("data"))
+
+    def _event_channels(self) -> List[str]:
+        return [f"chatroom_{self.chatroom_id}", f"chatrooms.{self.chatroom_id}", f"channel_{self.channel_id}"]
+
+    def _kick_event(self, event: str, data: dict) -> bool:
+        """Redeems, subs, gifts, Kicks and hosts → chat events. True if *event* was one of them."""
+        name = event.rsplit("\\", 1)[-1]
+        if name == "RewardRedeemedEvent":
+            self.emit_event("redeem", data.get("username") or "", eid=data.get("id"),
+                            reward=data.get("reward_title") or "", note=data.get("user_input") or "",
+                            color=data.get("reward_background_color") or None)
+        elif name == "GiftedSubscriptionsEvent":
+            got = data.get("gifted_usernames") or []
+            self.emit_event("gift", data.get("gifter_username") or "", eid=data.get("correlation_id"),
+                            target=got[0] if len(got) == 1 else "",
+                            count=len(got) if len(got) != 1 else None)
+        elif name in ("SubscriptionEvent", "ChannelSubscriptionEvent"):
+            self.emit_event("sub", data.get("username") or "", months=int(data.get("months") or 0) or None)
+        elif name == "NewActivityFeedEvent":
+            if "follow" in str(data.get("type", "")).lower():
+                self.emit_event("follow", data.get("username") or "")
+        elif name == "KicksGifted":
+            g = data.get("gift") or {}
+            self.emit_event("donate", (data.get("sender") or {}).get("username") or "",
+                            eid=data.get("gift_transaction_id"), gift=g.get("name") or "",
+                            amount=f"{int(g.get('amount') or 0):,} Kicks" if g.get("amount") else "",
+                            note=data.get("message") or "")
+        elif name in ("StreamHostedEvent", "StreamHostEvent"):
+            u = data.get("user") or {}
+            msg = data.get("message") or {}
+            self.emit_event("raid", u.get("username") or data.get("host_username") or "",
+                            viewers=int(msg.get("numberOfViewers") or data.get("number_viewers") or 0) or None)
+        else:
+            return False
+        return True
 
     def _sub_badge(self, months: int) -> Optional[str]:
         best = None
@@ -889,6 +1013,8 @@ class KickConnector(BaseConnector):
             return
         if event.endswith("ChatroomClearEvent"):
             self.emit_delete(everything=True)
+            return
+        if self._kick_event(event, data):
             return
         if not event.endswith("ChatMessageEvent"):
             return
@@ -1047,6 +1173,15 @@ class YouTubeConnector(BaseConnector):
         except Exception:
             return None
 
+    def _yt_event(self, item: dict, history: bool) -> bool:
+        got = _yt_event_of(item)
+        if not got:
+            return False
+        kind, r, ev = got
+        user = _yt_text(r.get("authorName")).lstrip("@")
+        self.emit_event(kind, user, eid=r.get("id"), history=history, **ev)
+        return True
+
     def _on_action(self, action: dict, history: bool):
         for k in ("markChatItemAsDeletedAction", "removeChatItemAction"):
             if k in action:                             # a moderator deleted one message
@@ -1059,7 +1194,9 @@ class YouTubeConnector(BaseConnector):
                     self.emit_delete(uid=uid)
                 return
         item = (action.get("addChatItemAction") or {}).get("item") or {}
-        r = item.get("liveChatTextMessageRenderer") or item.get("liveChatPaidMessageRenderer")
+        if self._yt_event(item, history):
+            return
+        r = item.get("liveChatTextMessageRenderer")
         if not r:
             return
         parts = []
@@ -1074,9 +1211,6 @@ class YouTubeConnector(BaseConnector):
                     parts.append({"type": "emote", "url": thumbs[-1]["url"], "name": name})
                 else:
                     parts.append({"type": "text", "text": e.get("emojiId", name)})
-        if "purchaseAmountText" in r:
-            amt = r["purchaseAmountText"].get("simpleText", "")
-            parts.insert(0, {"type": "text", "text": f"[{amt}] "})
 
         badges, is_mod, is_sub = [], False, False
         for b in r.get("authorBadges") or []:
@@ -1103,6 +1237,38 @@ class YouTubeConnector(BaseConnector):
             "role": _roles(is_mod, is_sub, False),
             "history": history,
         })
+
+
+def _yt_text(t) -> str:
+    """YouTube text object ({simpleText} or {runs: [...]}) → plain text."""
+    if not t:
+        return ""
+    if "simpleText" in t:
+        return t["simpleText"]
+    return "".join(r.get("text") or ((r.get("emoji") or {}).get("emojiId") or "") for r in t.get("runs") or [])
+
+
+def _yt_event_of(item: dict):
+    """(kind, renderer, details) for YouTube's special chat items, else None."""
+    if "liveChatPaidMessageRenderer" in item:
+        r = item["liveChatPaidMessageRenderer"]
+        return "donate", r, {"amount": _yt_text(r.get("purchaseAmountText")), "note": _yt_text(r.get("message"))}
+    if "liveChatPaidStickerRenderer" in item:
+        r = item["liveChatPaidStickerRenderer"]
+        return "donate", r, {"amount": _yt_text(r.get("purchaseAmountText")), "gift": "Super Sticker"}
+    if "liveChatMembershipItemRenderer" in item:
+        r = item["liveChatMembershipItemRenderer"]
+        head = _yt_text(r.get("headerPrimaryText")) or _yt_text(r.get("headerSubtext"))
+        return "sub", r, {"text": head, "note": _yt_text(r.get("message"))}
+    if "liveChatSponsorshipsGiftPurchaseAnnouncementRenderer" in item:
+        r = item["liveChatSponsorshipsGiftPurchaseAnnouncementRenderer"]
+        h = ((r.get("header") or {}).get("liveChatSponsorshipsHeaderRenderer") or {})
+        return "gift", {**h, "id": r.get("id"), "authorExternalChannelId": r.get("authorExternalChannelId")}, \
+            {"text": _yt_text(h.get("primaryText"))}
+    if "liveChatSponsorshipsGiftRedemptionAnnouncementRenderer" in item:
+        r = item["liveChatSponsorshipsGiftRedemptionAnnouncementRenderer"]
+        return "gift", r, {"text": _yt_text(r.get("message"))}
+    return None
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1202,6 +1368,7 @@ class AparatConnector(BaseConnector):
             "streamer": self.target.channel.lower(),
             "server": ((d.get("oneping") or {}).get("socket_server") or "https://lws.aparat.com"),
             "live": ((d.get("live_status") or {}).get("type") == "connected"),
+            "streamer_id": d.get("streamerUserId") or "",
         }
 
     async def fetch_viewers(self) -> Optional[int]:
@@ -1227,6 +1394,8 @@ class AparatConnector(BaseConnector):
                     asyncio.create_task(self._on_join(fut))
                 elif ev == "comment" and isinstance(data, dict):
                     self._on_comment(data, history=False)
+                elif ev == "live_status" and isinstance(data, dict):     # rubies, donations, subs, follows
+                    await self._on_live_status(data)
 
     async def _on_join(self, fut):
         try:
@@ -1239,7 +1408,89 @@ class AparatConnector(BaseConnector):
             for c in res.get("history") or []:
                 self._on_comment(c, history=True)
 
+    async def _rubies(self) -> Dict[int, dict]:
+        """The channel's ruby emojis: id → {coin_count, name, real_img_path, color} (loaded once)."""
+        if getattr(self, "_ruby_list", None) is None:
+            self._ruby_list = {}
+            try:
+                async with self.session.post(
+                        "https://www.aparat.com/api/fa/v2/Live/LiveStream/get_all_donate_emoji_packages",
+                        json={"streamer_user_id": str(self.info.get("streamer_id") or "")}) as r:
+                    d = await r.json(content_type=None)
+                for e in (d or {}).get("emoji_list") or []:
+                    if str(e.get("id", "")).isdigit():
+                        self._ruby_list[int(e["id"])] = e
+            except Exception:
+                pass
+        return self._ruby_list
+
+    async def _on_live_status(self, data: dict):
+        """Aparat's "live_status" socket event: {response_type: "update_status", response_data: {payload: {type, data}}}."""
+        if data.get("response_type") != "update_status":
+            return
+        p = (data.get("response_data") or {}).get("payload") or {}
+        ty, d = p.get("type") or "", p.get("data") or {}
+        if not isinstance(d, dict):
+            return
+        if ty == "donate_emoji":                       # a ruby: an emoji worth some rubies, with a message
+            emo = (await self._rubies()).get(int(d.get("donate_emoji_id") or 0)) or {}
+            self.emit_event("donate", d.get("sponsor_username") or "", eid=d.get("user_donate_emoji_id"),
+                            rubies=int(emo.get("coin_count") or 0) or None, ruby=emo.get("name") or "",
+                            img=emo.get("real_img_path") or "", color=emo.get("color") or None,
+                            note=d.get("donate_message") or "")
+        elif ty == "streamer_donate":
+            try:
+                toman = int(float(d.get("price") or 0)) // 10 or None
+            except (TypeError, ValueError):
+                toman = None
+            self.emit_event("donate", d.get("donator_username") or "", toman=toman,
+                            note=d.get("donate_message") or d.get("message") or "")
+        elif ty == "new_sub":
+            self.emit_event("sub", (d.get("subscriber") or {}).get("username") or "",
+                            months=int(d.get("months") or 0) or None)
+        elif ty == "new_sub_gift":
+            self.emit_event("gift", (d.get("gifter") or {}).get("username") or "",
+                            target=(d.get("subscriber") or {}).get("username") or "",
+                            months=int(d.get("months") or 0) or None)
+        elif ty == "new_follow":
+            self.emit_event("follow", d.get("username") or "")
+
+    def _aparat_event(self, c: dict, history: bool) -> bool:
+        """Aparat sends donations, rubies, subs, gifts and notices as comments with a "type"."""
+        ty = c.get("type") or ""
+        gid = c.get("guid")
+
+        def toman(price):
+            try:
+                return int(float(price)) // 10 or None      # Aparat sends rials
+            except (TypeError, ValueError):
+                return None
+        if ty == "donate":
+            self.emit_event("donate", c.get("from") or c.get("username") or "", eid=gid, history=history,
+                            toman=toman(c.get("price")), note=c.get("donate_message") or c.get("comment") or "")
+        elif ty == "ruby":
+            self.emit_event("donate", c.get("sponsor_username") or c.get("from") or "", eid=gid, history=history,
+                            toman=toman(c.get("price")), gift="Ruby", note=c.get("donate_message") or "")
+        elif ty == "sub":
+            self.emit_event("sub", c.get("username") or "", eid=gid, history=history,
+                            months=int(c.get("months") or 0) or None)
+        elif ty == "gift":
+            self.emit_event("gift", c.get("gifter") or "", eid=gid, history=history, target=c.get("username") or "",
+                            months=int(c.get("months") or 0) or None)
+        elif ty == "event":
+            if c.get("permission", "all") != "all":
+                return True                         # for the streamer and moderators only
+            self.emit_event("notice", c.get("from") or "", eid=gid, history=history, text=c.get("comment") or "",
+                            target=c.get("to") or "")
+        elif ty in ("error", "rules", "deleted"):
+            return True
+        else:
+            return False
+        return True
+
     def _on_comment(self, c: dict, history: bool):
+        if self._aparat_event(c, history):
+            return
         user = c.get("username") or "?"
         text = c.get("comment") or ""
         guid = c.get("guid") or uuid.uuid4().hex
@@ -1262,7 +1513,7 @@ class AparatConnector(BaseConnector):
         if m:
             text = m.group(2)
             reply = self.recent.get(m.group(1))     # None when it replies to an older message we never saw
-        parts = _split_tokens(text, c.get("emote") or {})
+        parts = _split_tokens(text, _aparat_emotes(c.get("emote")))
 
         low = user.lower()
         try:
@@ -1345,6 +1596,11 @@ class OneFaConnector(BaseConnector):
                     self.emit_viewers(data.get("count") or 0)
                 elif ev == "stream:live" and isinstance(data, dict) and not data.get("live"):
                     self.emit_viewers(0)
+                elif ev in ("chat:notice", "chat:system") and isinstance(data, dict):
+                    txt = data.get("text") or data.get("msg") or data.get("message") or ""
+                    if txt:
+                        self.emit_event("notice", (data.get("user") or {}).get("name") or data.get("name") or "",
+                                        eid=data.get("id"), text=txt)
                 elif ev == "chat:bot" and isinstance(data, dict):
                     self.emit({"id": str(data.get("id") or uuid.uuid4().hex),
                                "username": data.get("name") or "Bot",

@@ -105,8 +105,10 @@ class _Backdrop(QWidget):
 class Welcome(QDialog):
     """``Welcome(images, theme_grid, logo)`` – run with exec(); read ``result`` afterwards."""
 
-    def __init__(self, images, theme_grid: Callable, logo: str = "", parent=None, style: Optional[ChatStyle] = None):
+    def __init__(self, images, theme_grid: Callable, logo: str = "", parent=None, style: Optional[ChatStyle] = None,
+                 import_settings: Optional[Callable] = None):
         super().__init__(parent)
+        self.import_settings = import_settings         # first start: "Used RetChat before? Import my settings"
         self.setObjectName("welcome")
         self.images = images
         self.theme_grid = theme_grid
@@ -335,6 +337,32 @@ class Welcome(QDialog):
             b.clicked.connect(lambda _=False, c=code: self._set_lang(c))
             row.addWidget(b)
         v.addLayout(row)
+        if self.import_settings:                       # settings from an export or a backup → skip the tutorial
+            v.addSpacing(14)
+            imp = QFrame()
+            imp.setObjectName("laterNote")
+            imp.setStyleSheet("QFrame#laterNote{background:#1d2236;border:1px solid #2f3654;border-radius:8px;}"
+                              "QFrame#laterNote QLabel{border:none;background:transparent;color:#c5c9d8;}")
+            iv = QVBoxLayout(imp)
+            iv.setContentsMargins(12, 10, 12, 10)
+            for text, rtl in (("Used RetChat before? Load your exported settings and skip the tutorial.", False),
+                              ("\u200fقبلاً از RetChat استفاده کرده‌اید؟ تنظیماتی را که ذخیره کرده‌اید بارگذاری کنید و از آموزش رد شوید.\u200f", True)):
+                n = QLabel(text)
+                n.setWordWrap(True)
+                n.setProperty("noTranslate", True)
+                n.setLayoutDirection(Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight)
+                n.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                iv.addWidget(n)
+            br = QHBoxLayout()
+            br.addStretch()
+            ib = QPushButton("📥  Import settings  ·  بارگذاری تنظیمات")
+            ib.setProperty("noTranslate", True)
+            ib.setCursor(Qt.CursorShape.PointingHandCursor)
+            ib.clicked.connect(self._import)
+            br.addWidget(ib)
+            br.addStretch()
+            iv.addLayout(br)
+            v.addWidget(imp)
 
     def _page_look(self, v):
         self._title(v, T("Pick a look for your chat"),
@@ -433,8 +461,9 @@ class Welcome(QDialog):
         tip.setWordWrap(True)
         tip.setObjectName("muted")
         v.addWidget(tip)
-        self._later(v, T("You can change the look any time in the Appearance tab – there are many more options "
-                         "there (layout, opacity, fade, special effects for subs and VIPs…)."))
+        self._later(v, T("You can change the look any time in the Appearance tab – it has more options in its "
+                         "sections Style, Messages, Rain and Viewers (opacity, fade, special effects for subs and "
+                         "VIPs, emoji rain…)."))
 
     def _page_trigger(self, v):
         tr = self.result["trigger"]
@@ -564,7 +593,7 @@ class Welcome(QDialog):
              "Drag it where you want it and resize it from the corner. Press 🔒 to lock it: clicks then go through "
              "to the game. Run the game in borderless or windowed mode.")
         item("📺", "OBS (on your stream)",
-             "Appearance ▸ OBS browser source ▸ tick \"Serve chat as a web page\". Then copy a link and add it in "
+             "Appearance ▸ OBS ▸ tick \"Serve chat as a web page\". Then copy a link and add it in "
              "OBS as a Browser source:")
         links = QLabel(
             "<table cellspacing='4'>"
@@ -584,10 +613,16 @@ class Welcome(QDialog):
         ex.setProperty("noTranslate", True)
         v.addWidget(ex)
         item("👁", "Viewer counters",
-             "Appearance ▸ Viewer count ▸ \"+ New viewer counter\" puts a floating viewer count anywhere on your "
+             "Appearance ▸ Viewers ▸ \"+ New viewer counter\" puts a floating viewer count anywhere on your "
              "screen – open as many as you like.")
         item("🔑", "Triggers",
              "The Triggers tab: words from chat press keys, block keys, show pictures or videos… Use ▶ to test one.")
+        item("🤖", "Bot messages",
+             "Bot messages (Nightbot, StreamElements…) are hidden. If your stream has another bot, right-click one "
+             "of its messages ▸ \"Mark as a bot\". The list is in Appearance ▸ Bots.")
+        item("💾", "Back up your settings",
+             "Appearance ▸ Backup ▸ \"Export settings…\" saves them to a file you can keep anywhere. RetChat also "
+             "keeps a copy of them every day, so they can come back if they are ever deleted.")
         item("❔", "This tutorial",
              "The ❔ button at the top of the window opens this tutorial again any time.")
 
@@ -707,6 +742,12 @@ class Welcome(QDialog):
     def _go(self, page: int):
         self.page = max(0, min(len(STEPS) - 1, page))
         self._rebuild()
+
+    def _import(self):
+        if self.import_settings and self.import_settings(self):
+            self.result["imported"] = True
+            self._demo.stop()
+            self.accept()
 
     def _skip(self):
         self.result["theme"] = None
