@@ -8,9 +8,9 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.2.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.3.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 4.2** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 4.3** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -85,6 +85,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Live viewer count**: viewers of every connected channel, in total and per site: above the chat, in **floating viewer counters** you can place anywhere on your screen, and as their own OBS source.
 - **Reply cards**: when someone replies, the message they answer shows in a neat card above the reply (name and one line of text), in the app, the overlay and OBS.
 - **Special animated messages** for DrPlague, ttvgirl and R3sTivE – look out for the crows, the TV girl and the dancing sausage.
+- **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
+- **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**), and manage the list in *Appearance ▸ Bots*.
+- **Settings backup**: RetChat keeps a copy of your settings every day, offers to restore it if the settings are ever lost, and can export / import them as a file.
 - **Proxy per channel** for networks where some sites are blocked.
 - **English and Persian** interface, with right-to-left support everywhere.
 
@@ -104,7 +107,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - Run the game in **windowed** or **borderless (fullscreen windowed)** mode. Exclusive fullscreen hides every window on top of the game.
 
 **2. On your stream (OBS)**
-- In **Appearance → OBS browser source**, tick **Serve chat as a web page** and copy a link.
+- In **Appearance → OBS**, tick **Serve chat as a web page** and copy a link.
 - In OBS: **Sources → + → Browser**, paste the link. The background is transparent, so only the messages and bars appear on top of your stream. See [OBS](#obs) for details, including OBS on another PC.
 
 **Tips for a good-looking overlay**
@@ -112,18 +115,18 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Messages shown: 5** and/or **Fade out after: 10 s**, so the chat doesn't cover your game.
 - **New message: Slide in from its side**, **Glow on trigger messages** and **Emoji rain** make chat reactions visible to viewers.
 - Trigger **progress bars** appear at the top of the overlay and glow when a trigger fires.
-- **Viewer counters**: *Appearance → Viewer count → + New viewer counter* puts a floating viewer count on your screen; open as many as you like. **🔒** locks them together with the chat overlay (click-through, always on top).
-- **Emoji rain over the whole screen**: tick **Appearance → Emoji rain → Also rain over the whole screen**, so emoji fall over your game, not only over the chat.
+- **Viewer counters**: *Appearance → Viewers → + New viewer counter* puts a floating viewer count on your screen; open as many as you like. **🔒** locks them together with the chat overlay (click-through, always on top).
+- **Emoji rain over the whole screen**: tick **Appearance → Rain → Also rain over the whole screen**, so emoji fall over your game, not only over the chat.
 - **Emoji rain and media on stream**: add the OBS **Rain + media** link as its own Browser source at full canvas size, so the rain and trigger pictures / videos cover the whole stream (see [OBS](#obs)).
 
 <a id="privacy"></a>
 ## Privacy: RetChat does not send your data anywhere
 
 - RetChat has **no account, no login, no analytics and no telemetry**. It never sends anything to the developers or to any third party.
-- **Update check:** at start RetChat asks GitHub (api.github.com) whether a newer version of RetChat is out – it only reads the public release info and sends no personal data. Turn it off in *Appearance ▸ Updates*.
+- **Update check:** at start RetChat asks GitHub (api.github.com) whether a newer version of RetChat is out – it only reads the public release info and sends no personal data. Turn it off in *Appearance ▸ Backup ▸ Updates*.
 - It only connects to **the chat servers of the channels you add** (and their picture servers for badges, emotes and profile pictures), to **read public chat**, the same way a browser does when you watch a stream. It does not post in chat.
 - Those connections go through the route you choose for each channel (direct, your proxy, or the Windows proxy).
-- Your settings are saved only on your own PC, in `%USERPROFILE%\.retchat2_settings.json`. Downloaded pictures are cached in `%USERPROFILE%\.ret_chat_cache`.
+- Your settings are saved only on your own PC, in `%USERPROFILE%\.retchat2_settings.json`, with a daily backup copy in `%LOCALAPPDATA%\RetChat\Backups` (the last 7 days; *Appearance ▸ Backup ▸ Change folder…* picks another place). Downloaded pictures are cached in `%USERPROFILE%\.ret_chat_cache`.
 - Key presses, input blocking and shut down stay on your PC. The OBS page is only served on your own PC, or on your local network if you turn that on.
 
 ## Supported platforms
@@ -138,7 +141,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.2.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.3.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -224,6 +227,11 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 ### Appearance tab
 
+The Appearance tab has seven sections – pick one with the buttons at the top:
+**🎨 Style** (font, layout, theme, big effects, colours, opacity, corners, progress bars) ·
+**💬 Messages** (new-message animation, fade, text direction, what to show, events, special effects) ·
+**🤖 Bots** · **🌧 Rain** · **👁 Viewers** · **📺 OBS** · **💾 Backup** (backup and updates).
+
 | Option | What it does |
 |---|---|
 | **Font / Size** | Chat font and text size. |
@@ -239,12 +247,14 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Fade out after** | Each message disappears after this many seconds (*never* = keep). Tick **Only fade in the overlay and OBS** to keep every message in the app window. |
 | **Text direction** | Automatic per message, always right-to-left, or always left-to-right. |
 | **Messages shown** | Only the newest N messages are shown (e.g. 5). |
-| **Show …** | Viewer name colours, platform icons, badges, time, older messages, bot messages, profile pictures. |
+| **Show …** | Viewer name colours, platform icons, badges, time, older messages, profile pictures. |
+| **Events** *(Messages)* | Show events as coloured cards in the chat, the overlay and OBS, and tick which ones: ✨ redeems, ⭐ follows, 🎉 subscriptions, 🎁 gifted subs, 💰 donations, tips and gifts (Kicks, bits, Super Chats, Aparat rubies 💎 and donations), 🚀 raids and 📢 announcements. **Show bot announcements as events** turns KickBot / BotRix messages like "Thanks for the follow @name" into follow cards, even while bot messages are hidden. Events never count toward triggers. |
 | **Glow on messages that count toward a trigger** | Those messages glow in the trigger's colour. |
 | **Viewer count** | **Where to show it:** above the chat in the app and/or in the chat overlay (each on its own), and/or in floating counters; show the **total**, and **show each site's number** (tick which sites). The total always counts every site; unticking a site only hides its number. Colours follow the theme. **+ New viewer counter** opens a floating counter (drag to move, right-click for layout / size / lock). Counters show the same total and sites as set here; change total or sites from a counter's right-click menu to give it its own, and **Same as the app** switches it back. **Unlock counters** and **Close counters** act on all of them. |
 | **Special effects** | Per site, give **Subscribers**, **VIPs** and **OG** users an effect on their messages: Glow, Pulse, Rainbow glow, Rainbow border or Shine (or none). |
 | **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain + media* page always rains). |
-| **Bot names** | Names treated as bots. |
+| **Bots** | Bot messages are hidden by default (**Show bot messages** turns them back on); they never count toward triggers. The list shows every bot name with a **✕** to remove it; type a name and press **+ Add** (several names at once work too), or **Reset to the default list**. Names of 7+ letters ending in "bot" count as bots too. **Not bots** lists names that are always shown. Quickest: right-click a message in the chat ▸ **Mark … as a bot** / **… is not a bot**. |
+| **Backup** | **📤 Export settings…** saves your settings – all of them or only the parts you tick (appearance, triggers, channels, bot names, OBS / language) – to a file. **📥 Import settings…** loads an export or a backup (pick which parts; RetChat restarts). **📁 Open backup folder** / **Change folder…** for the daily copies. If the settings file is ever missing, RetChat offers to restore the newest backup when it starts; the welcome tutorial can also import a settings file. |
 | **Progress bars** | Bar height and text size. |
 | **OBS browser source** | See [OBS](#obs). |
 
@@ -255,7 +265,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **⧉ Overlay** | Opens a transparent, always-on-top chat window. Drag it to move; resize from the corner. |
 | **🔓 / 🔒** | Locks the overlay **and the viewer counters** so clicks go through them to the game underneath; they stay on top of other apps. A locked chat overlay hides its scroll bar and always stays at the newest message. Click again to unlock. |
 | **💾** | Saves the chat as a JSON file. |
-| **Links / right-click** | In the app window, links in messages are clickable (they open in your browser). Right-click a message to **copy the message, its text or its link**. (Not in the overlay or OBS.) |
+| **Links / right-click** | In the app window, links in messages are clickable (they open in your browser). Right-click a message to **copy the message, its text or its link**, or to **mark its sender as a bot** (or not a bot). (Not in the overlay or OBS.) |
 | **🧹** | Clears the chat. |
 | **Progress bars** | Bars of active triggers. They animate, and glow in their colour when a trigger fires. |
 | **Viewer count** | The coloured chip is the total of your connected channels; the others show each site with its logo. Updates about every 30 seconds (OneFa live). |
@@ -263,7 +273,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 ### OBS
 
-1. **Appearance → OBS browser source**: tick **Serve chat as a web page**.
+1. **Appearance → OBS**: tick **Serve chat as a web page**.
 2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media** or **Viewers**.
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
@@ -287,6 +297,9 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 | A word is counted twice | Keep **Bot messages count toward triggers** off. |
 | Keyboard or mouse is still blocked | Press **Esc 5 times quickly**. Blocks also end by themselves after the set time. |
 | Blocking doesn't work in the game | Click **Run as admin** if the game runs as administrator. |
+| A bot's messages still show, or a person is hidden as a bot | Right-click their message ▸ **Mark … as a bot** or **… is not a bot** (or edit the lists in *Appearance ▸ Bots*). |
+| Windows Security says it blocked RetChat (*Controlled folder access*) | RetChat 4.3 no longer writes to protected folders like Documents. If you export settings or pick a backup folder there, choose another folder (e.g. Downloads) or allow RetChat in Windows Security ▸ Ransomware protection. |
+| My settings are gone | Start RetChat: it offers to restore the newest daily backup. Or *Appearance ▸ Backup ▸ Import settings…* and pick an exported file or a backup from `%LOCALAPPDATA%\RetChat\Backups`. |
 | Rain or trigger media isn't visible in the game | Run the game in **borderless** or **windowed** mode; exclusive fullscreen draws over every window. |
 | OBS on another PC can't open the page | Click **Open firewall**; both PCs must be on the same network (Windows network type: *Private*). |
 
