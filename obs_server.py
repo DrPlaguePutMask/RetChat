@@ -477,13 +477,14 @@ body.viewersonly #viewers{display:flex}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
 /*GAMECSS*/
+/*STREAMERCSS*/
 /* ── special users (drplague / drxplague, ttvgirl, r3stive): own animated look, see special_users.py ── */
 .msg.sp{position:relative;--spw:3.9em;--sph:5em;min-height:var(--sph)}
 body:not(.bubbles) .msg.sp{--spw:2.8em;--sph:3.4em;padding-inline-end:calc(4px + var(--spw))!important}
 body.bubbles .msg.sp .box{position:relative;flex:1;padding-inline-end:calc(12px + var(--spw))!important}
 body.bubbles .msg.sp .head{margin-inline-end:calc(var(--spw) + 6px)}
-.msg.sp .box>:not(.sptint):not(.spfeather),
-body:not(.bubbles) .msg.sp>:not(.sptint):not(.spx):not(.sporb):not(.spfeather){position:relative}
+.msg.sp .box>:not(.sptint):not(.spfeather):not(.spcrawl),
+body:not(.bubbles) .msg.sp>:not(.sptint):not(.spx):not(.sporb):not(.spfeather):not(.spcrawl){position:relative}
 .sptint{position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-sizing:border-box}
 .msg.sp .head .sptint{z-index:-1}
 .spx{position:absolute;inset-inline-end:calc(var(--spw) * .02 + 4px);bottom:1px;width:var(--spw);height:calc(100% - 2px);
@@ -552,45 +553,14 @@ body:not(.bubbles) .msg.sp>:not(.sptint):not(.spx):not(.sporb):not(.spfeather){p
   background:radial-gradient(circle,#ff6b6b 1.4px,transparent 2px) 10% 30%/37px 23px,radial-gradient(circle,#ffd93d 1.4px,transparent 2px) 60% 70%/29px 19px,
   radial-gradient(circle,#6bcbff 1.4px,transparent 2px) 30% 80%/41px 27px;animation:sphop .53s ease-in-out infinite alternate}
 @keyframes sphop{to{transform:translateY(-1.5px)}}
-.ssg{transform-origin:50px 112px;animation:spdance 1.05s ease-in-out infinite}
-@keyframes spdance{0%,100%{transform:translateY(0) rotate(-13deg)}25%{transform:translateY(-11px) rotate(0deg) scaleY(1.05)}
-  50%{transform:translateY(0) rotate(13deg) scaleY(.94)}75%{transform:translateY(-11px) rotate(0deg) scaleY(1.05)}}
-.ssa{transform-origin:35px 80px;animation:sparm .52s ease-in-out infinite alternate}
-.ssa.b{transform-origin:65px 80px;animation-delay:-.26s}
-@keyframes sparm{from{transform:rotate(-30deg)}to{transform:rotate(30deg)}}
-.ssl{animation:spleg .52s ease-in-out infinite alternate}.ssl.b{animation-delay:-.52s}
-@keyframes spleg{to{transform:translateY(-8px)}}
-.ssm{transform-origin:50px 59px;animation:splaugh .24s ease-in-out infinite alternate}
-@keyframes splaugh{from{transform:scaleY(.5)}to{transform:scaleY(1.1)}}
+/*SAUSAGECSS*/
 .spha{position:absolute;bottom:62%;left:50%;font:700 .72em 'Segoe UI',sans-serif;line-height:1.25;padding:0 .4em;border-radius:1em;
   color:#2a0d06;background:#ff6b5a;border:1px solid #7a2c1b;white-space:nowrap;opacity:0;text-shadow:none;
   animation:sphaha 2.4s ease-out infinite}
 .spha:nth-child(2){background:#ffd23f;animation-delay:-.8s;margin-left:-.9em}.spha:nth-child(3){animation-delay:-1.6s;margin-left:.6em}
 @keyframes sphaha{0%{transform:translate(-50%,0) scale(.7) rotate(-8deg);opacity:0}12%{opacity:1}
   70%{opacity:.9}83%,100%{transform:translate(-50%,-2.6em) scale(1) rotate(8deg);opacity:0}}
-/* sausage routine (18 s, same order as the app): dance, spin, jelly, run along the box, rolling on the floor
-   laughing, backflip, disco, wave.  --tw: -1 = the text is on the left, 1 = on the right */
-.spc.ss{--tw:-1}[dir=rtl] .spc.ss{--tw:1}
-.spc.ss>svg{transform-origin:50% 86%;animation:ssroutine 18s linear infinite;animation-delay:var(--ssd,0s)}
-@keyframes ssroutine{0%,16.66%{transform:none}
-  19%{transform:translateY(-14%) rotate(calc(var(--tw) * 180deg))}
-  23.32%{transform:rotate(calc(var(--tw) * 360deg))}23.33%{transform:none}
-  24.6%{transform:scale(1.26,.74)}26%{transform:scale(.8,1.2)}27.4%{transform:scale(1.2,.82)}28.8%{transform:scale(.86,1.12)}
-  30.4%{transform:scale(1.08,.93)}32.22%{transform:none}
-  34.9%{transform:translate(0,var(--runy,0px)) scale(.6)}
-  36%{transform:translate(calc(var(--runx,0px) * .1),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * 12deg))}
-  43.3%{transform:translate(var(--runx,0px),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * 12deg))}
-  44%{transform:translate(var(--runx,0px),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * -12deg))}
-  51.8%{transform:translate(0,var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * -12deg))}
-  54.44%{transform:none}
-  56.4%{transform:translate(calc(var(--tw) * -39%),0) rotate(calc(var(--tw) * 90deg))}57.4%,59.4%,61.4%,63.4%{transform:translate(calc(var(--tw) * -39% + 2px),0) rotate(calc(var(--tw) * 90deg))}
-  58.4%,60.4%,62.4%,64.4%{transform:translate(calc(var(--tw) * -39% - 2px),0) rotate(calc(var(--tw) * 90deg))}
-  65.8%{transform:translate(calc(var(--tw) * -39%),0) rotate(calc(var(--tw) * 90deg))}67.78%{transform:none}
-  71.7%{transform:translateY(-30%) rotate(calc(var(--tw) * -180deg)) scale(1.06,.88)}
-  75.55%{transform:rotate(calc(var(--tw) * -360deg))}75.56%{transform:none}
-  78%{transform:translateX(7%) rotate(10deg)}80.6%{transform:translateX(-7%) rotate(-10deg)}83.2%{transform:translateX(7%) rotate(10deg)}
-  85.8%{transform:translateX(-7%) rotate(-10deg)}88.89%{transform:none}
-  91%{transform:translateY(-3%) rotate(4deg)}94%{transform:rotate(-4deg)}97%{transform:translateY(-3%) rotate(3deg)}100%{transform:none}}
+
 /* detective (mamad1139): coffee-noir box, magnifying glass, a smug detective sipping coffee, English one-liners */
 .sp-detective .sptint{overflow:hidden;border:1.4px solid #d8b54a;box-shadow:0 0 6px rgba(201,162,39,.25);
   background:radial-gradient(circle at 1.6em calc(100% - .6em),transparent .75em,rgba(138,90,43,.22) .8em,rgba(138,90,43,.22) .9em,transparent .95em),
@@ -899,6 +869,7 @@ function fxBurst(b,x,y,L,add,flash,user,bc){
     else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
         r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}}
 /*GAMEJS*/
+/*STREAMERJS*/
 // ── special users: their own animated look (drawn here; Dr Plague's figure is logo/drplague.gif) ──
 const SP_CROW='<svg class="crow" viewBox="0 0 30 20"><path class="w2" fill="#1c1a22" d="M12 10Q15 2 20 2Q17 8 15 11Z"/>'+
   '<path fill="#0a090d" d="M8 10 0 13 1 8Z"/><ellipse fill="#0a090d" cx="13" cy="11" rx="7" ry="4"/><circle fill="#0a090d" cx="20" cy="8" r="3.4"/>'+
@@ -927,22 +898,7 @@ const SP_TV_FACE='<svg viewBox="0 0 100 130"><g stroke="#e9fbff" stroke-width="2
   '<path fill="#e9fbff" fill-opacity=".9" stroke="#e9fbff" stroke-width="1.2" d="M30 68Q45 82 60 68Q45 76 30 68Z"/>'+
   '<path stroke="#0b0e14" stroke-width=".9" d="M33.8 69V71.5M37.5 69V73.5M41.3 69V75M45 69V75.5M48.8 69V75M52.5 69V73.5M56.3 69V71.5"/>'+
   '<rect x="26" y="46" width="38" height="38" rx="7" fill="none" stroke="#fff" stroke-opacity=".25"/></svg>';
-const SP_SAUSAGE='<svg viewBox="0 0 100 130"><defs><linearGradient id="spsg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f08a62"/>'+
-  '<stop offset=".45" stop-color="#cf5233"/><stop offset="1" stop-color="#8e2f1c"/></linearGradient></defs>'+
-  '<ellipse cx="50" cy="127" rx="17" ry="3" fill="#000" fill-opacity=".22"/>'+
-  '<g class="ssl"><path d="M41 104 37 123" stroke="#7a2c1b" stroke-width="3.6" stroke-linecap="round"/><ellipse cx="34.5" cy="124" rx="5.5" ry="3.2" fill="#2b2b38"/></g>'+
-  '<g class="ssl b"><path d="M59 104 63 123" stroke="#7a2c1b" stroke-width="3.6" stroke-linecap="round"/><ellipse cx="65.5" cy="124" rx="5.5" ry="3.2" fill="#2b2b38"/></g>'+
-  '<g class="ssg"><g class="ssa"><path d="M35 80Q22 82 18 64" stroke="#7a2c1b" stroke-width="4.6" stroke-linecap="round" fill="none"/>'+
-  '<circle cx="18" cy="64" r="5.6" fill="#fff" stroke="#556" stroke-width="1"/></g>'+
-  '<g class="ssa b"><path d="M65 80Q78 82 82 64" stroke="#7a2c1b" stroke-width="4.6" stroke-linecap="round" fill="none"/>'+
-  '<circle cx="82" cy="64" r="5.6" fill="#fff" stroke="#556" stroke-width="1"/></g>'+
-  '<rect x="33" y="34" width="34" height="78" rx="17" fill="url(#spsg)"/><rect x="37" y="42" width="5" height="30" rx="2.5" fill="#fff" fill-opacity=".32"/>'+
-  '<path d="M38 88 62 82M38 96 62 90M38 104 62 98" stroke="#6e2414" stroke-opacity=".8" stroke-width="2" stroke-linecap="round"/>'+
-  '<path d="M42 76 58 80 42 84 58 88 42 92 58 96 42 100 58 104 42 108" stroke="#ffd23f" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'+
-  '<path d="M39 53Q43 46 47 53M53 53Q57 46 61 53" stroke="#3a1408" stroke-width="2.3" fill="none" stroke-linecap="round"/>'+
-  '<ellipse cx="38.5" cy="60" rx="3.2" ry="2.2" fill="#ff8fa3" fill-opacity=".7"/><ellipse cx="61.5" cy="60" rx="3.2" ry="2.2" fill="#ff8fa3" fill-opacity=".7"/>'+
-  '<g class="ssm"><path d="M41 59H59C59 74 41 74 41 59Z" fill="#4a0f0a"/><ellipse cx="50" cy="69" rx="6" ry="3.4" fill="#ff6f7d"/>'+
-  '<rect x="43" y="59" width="14" height="2" fill="#fff"/></g></g></svg>';
+const SP_SAUSAGE=__HOTDOG__;   // R3sTivE's hot dog (obs_streamer.py)
 const SP_NOISE=(()=>{const c=document.createElement('canvas');c.width=96;c.height=64;const x=c.getContext('2d'),d=x.createImageData(96,64);
   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
   x.putImageData(d,0,0);return 'url('+c.toDataURL()+')'})();
@@ -1005,8 +961,10 @@ function addSpecial(m,d,box,bubbles){
     const say=document.createElement('div');say.className='spsay';
     SP_LINES.forEach((t,i)=>{const s=document.createElement('span');s.textContent=t;s.dir='ltr';s.style.animationDelay=(i*4.5)+'s';say.append(s)});
     x.append(say);
+  }else if(k==='scorpion'){
+    spScorpion(c,x,tn,d,box,bubbles);
   }else if(k==='sausage'){
-    c.innerHTML=SP_SAUSAGE;c.classList.add('ss');c.style.setProperty('--ssd',-(Math.random()*18).toFixed(2)+'s');
+    c.innerHTML=SP_SAUSAGE;c.classList.add('ss');c.style.setProperty('--ssd',-(Math.random()*18.9).toFixed(2)+'s');
     // the run goes along the top edge of the box (bubbles) / the line (compact), toward the text and back
     requestAnimationFrame(()=>{const host=bubbles?box:d;if(!host)return;const bw=host.offsetWidth,sw=x.offsetWidth;
       const dist=Math.max(0,Math.min(bw-sw*1.4,bw*.7));c.style.setProperty('--runx',(m.rtl?dist:-dist)+'px');
@@ -1037,3 +995,6 @@ connect();
 
 from obs_game import GAME_CSS, GAME_JS                  # game themes (textures, backgrounds, big effects)  # noqa: E402
 PAGE = PAGE.replace("/*GAMECSS*/", GAME_CSS).replace("/*GAMEJS*/", GAME_JS)
+from obs_streamer import HOTDOG_SVG, SAUSAGE_CSS, STREAMER_CSS, STREAMER_JS   # streamer themes + specials  # noqa: E402
+PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS)
+        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG)))

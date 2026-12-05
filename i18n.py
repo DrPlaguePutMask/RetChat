@@ -443,6 +443,19 @@ FA = {
     "Footballs rain now and then": "هر از گاهی توپ فوتبال ببارد",
     "Football theme: drawn footballs rain down at random times. Uses the amount, whole-screen and OBS choices of Emoji rain.":
         "تم فوتبال: هر چند وقت یک بار، در زمان‌های تصادفی توپ فوتبال می‌بارد. مقدار، باران روی کل صفحه و تنظیم OBS از بخش «باران ایموجی» گرفته می‌شود.",
+    "Theme rain now and then (footballs, hot dogs)": "هر از گاهی باران تم ببارد (توپ فوتبال، هات‌داگ)",
+    "Football and R3sTivE themes: drawn footballs / hot dogs rain down at random times. Uses the amount, whole-screen and OBS choices of Emoji rain.":
+        "تم فوتبال و تم R3sTivE: هر چند وقت یک بار، در زمان‌های تصادفی توپ فوتبال / هات‌داگ می‌بارد. مقدار، باران روی کل صفحه و تنظیم OBS از بخش «باران ایموجی» گرفته می‌شود.",
+    "Streamer themes": "تم‌های استریمرها",
+    "Big effects are off.": "افکت‌های بزرگ خاموش است.",
+    "Chance now: VIP / mod / sub messages {s}, other messages never.":
+        "احتمال فعلی: پیام‌های VIP / مدیر / مشترک {s}، بقیه‌ی پیام‌ها هرگز.",
+    "Chance now: every message about {r} (1 in {n}).": "احتمال فعلی: هر پیام حدود {r} (1 از {n}).",
+    "Chance now: VIP / mod / sub messages about {s}, other messages about {r} (1 in {n}).":
+        "احتمال فعلی: پیام‌های VIP / مدیر / مشترک حدود {s}، بقیه‌ی پیام‌ها حدود {r} (1 از {n}).",
+    "At most one big effect every {gap} seconds. Only with an effect, game or streamer theme.":
+        "حداکثر هر {gap} ثانیه یک افکت بزرگ. فقط با تم افکت‌دار، تم بازی یا تم استریمر.",
+    "SOSIS!": "سوسیس!",
     "Pick an effect or game theme first (Appearance ▸ Theme).": "اول یک تم افکت‌دار یا تم بازی انتخاب کنید (ظاهر ← تم).",
     "Serve chat as a web page": "نمایش چت به‌صورت صفحه‌ی وب",
     "Port": "پورت",

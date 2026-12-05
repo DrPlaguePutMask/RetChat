@@ -17,6 +17,7 @@ from PyQt6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QLinearGradien
                          QPen, QPixmap, QPolygonF, QRadialGradient, QTransform)
 
 from i18n import T
+import streamer_themes as sth          # R3sTivE + hamid_scorpion themes plug in here (theme_fx "r3stive" / "scorpion")
 
 GAME_FX = ("football", "valorant", "cs", "fortnite", "pubg", "dota", "gta", "minecraft")
 GAME_BG_ANIMATED = {"valorant", "cs", "fortnite", "pubg", "dota", "gta", "minecraft"}   # the football pitch does not move
@@ -37,6 +38,13 @@ VARIANT_DUR = {"smoke": 2.4, "redcard": 1.7, "volley": 1.4, "wall": 1.5, "dash":
                "rays": 1.6, "bombard": 2.2, "pan": 1.5, "meteor": 1.6, "arcane": 1.6, "cash": 2.1, "speed": 1.2,
                "tnt": 1.9, "blockbreak": 1.6, "xp": 1.8}
 FORCE_VARIANT: Optional[str] = None     # tests only: always play this variant
+# streamer themes use the same machinery
+GAME_FX = GAME_FX + sth.STREAMER_FX
+GAME_BG_ANIMATED = GAME_BG_ANIMATED | set(sth.STREAMER_FX)
+GAME_RAIN.update(sth.RAIN)
+BURST_DUR.update(sth.BURST_DUR)
+VARIANTS.update(sth.VARIANTS)
+VARIANT_DUR.update(sth.VARIANT_DUR)
 
 # more game themes; app.py appends these to its GAME_THEMES list
 EXTRA_GAME_THEMES = [
@@ -295,6 +303,7 @@ _TILE = {
     ("fortnite", "body"): (28, 28, _fortnite_body), ("fortnite", "tab"): (6, 6, _fortnite_tab),
     ("pubg", "body"): (150, 150, _pubg_body), ("pubg", "tab"): (96, 32, _pubg_tab),
 }
+_TILE.update(sth.TILES)
 
 
 def tile(fx: str, part: str) -> Optional[QPixmap]:
@@ -320,6 +329,8 @@ def _texture(p: QPainter, path: QPainterPath, rect: QRectF, pm: Optional[QPixmap
 # ══════════════════════════════════════════════════════════════════════════════
 
 def radius(fx: str, rad: float) -> float:
+    if fx in sth.STREAMER_FX:
+        return sth.radius(fx, rad)
     if fx == "pubg":
         return min(rad, 5.0)
     if fx == "fortnite":
@@ -372,6 +383,8 @@ def shapes(fx: str, x: float, y: float, w: float, h: float, tw: float, th: float
 
 def glow(fx: str, st):
     """Theme glow colour + strength for a message."""
+    if fx in sth.STREAMER_FX:
+        return sth.glow(fx)
     if fx == "football":
         return QColor("#5dff7a"), 0.26
     if fx == "valorant":
@@ -400,6 +413,7 @@ NAME_FONT = {   # family, capitalisation, letter spacing (%), weight, italic
     "gta": ("", None, 102.0, QFont.Weight.Black, True),
     "minecraft": ("Consolas", None, 100.0, QFont.Weight.Bold, False),
 }
+NAME_FONT.update(sth.NAME_FONT)
 # the same for the OBS page (CSS)
 NAME_CSS = {
     "football": "font-family:Bahnschrift,var(--font);text-transform:uppercase;letter-spacing:.04em",
@@ -624,6 +638,8 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
         p.restore()
         stroke(QColor(17, 17, 17, 240), max(2.0, bw + 1), Qt.PenJoinStyle.MiterJoin)
         p.drawPath(shape)
+    elif fx in sth.STREAMER_FX:
+        sth.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex)
     else:                                             # pubg
         p.save()
         p.setClipPath(tab_path)
@@ -792,8 +808,11 @@ def _palm(p: QPainter, x: float, base: float, height: float, col: QColor, lean: 
 
 
 def rain_pixmap(kind: str, size: int, dpr: float = 1.0) -> QPixmap:
-    """Pixmap for a drawn rain drop (only footballs for now)."""
+    """Pixmap for a drawn rain drop (footballs, R3sTivE's hot dogs)."""
     def draw(p, w, h):
+        if kind == "hotdog":
+            sth.rain_draw(kind, p, w, h)
+            return
         draw_ball(p, w / 2, h / 2, w / 2 - 1.5)
     return _tile(("rain", kind, size, dpr), size, size, draw, dpr)
 
@@ -1060,6 +1079,10 @@ _GAME_ICON = {
 
 def button_icon(fx: str, th: dict, size: int = 24) -> QPixmap:
     """Round theme-button picture that says which game it is (drawn by RetChat, no logos)."""
+    if fx in sth.STREAMER_FX:
+        pm = sth.icon(fx, size)
+        if pm is not None:
+            return pm
     spec = _GAME_ICON.get(fx)
     if spec is None:
         return _icon((fx, "plain"), lambda p, w, h: None, _lin_bg(th.get("bubble_bg", "#222"), th.get("bg", "#111")),
@@ -1236,7 +1259,7 @@ def theme_icon(name: str, th: dict) -> Optional[QPixmap]:
         draw, bg, ring = spec
         return _icon(("fx", name), draw, bg, QColor(ring))
     fx = (th or {}).get("theme_fx")
-    if fx in _GAME_ICON:
+    if fx in _GAME_ICON or fx in sth.STREAMER_FX:
         return button_icon(fx, th)
     return None
 
@@ -1253,6 +1276,10 @@ def _make_bg(fx: str, w: int, h: int, dpr: float, st) -> QPixmap:
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     rng = random.Random(hash(fx) & 0xffff)
     user, border = QColor(st.color_user), QColor(st.border_color)
+    if fx in sth.STREAMER_FX:
+        sth.make_bg(p, fx, w, h, st)
+        p.end()
+        return pm
     if fx == "football":                              # the pitch: mowing stripes + chalk lines
         band = 34
         for i in range(0, h // band + 1, 2):
@@ -1485,6 +1512,9 @@ def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float):
         s = view._gstate = {"fx": fx, "t0": now}
     rng = random
     user, border = QColor(st.color_user), QColor(st.border_color)
+    if fx in sth.STREAMER_FX:
+        sth.paint_bg(p, fx, now, st, op, dt, w, h, s)
+        return
     if fx == "valorant":
         t = (now - s["t0"]) % 6.0                     # a sharp light sweep every few seconds
         if t < 1.0:
@@ -1664,6 +1694,9 @@ def burst_init(b: dict, w: float, h: float):
     b["v"] = FORCE_VARIANT if FORCE_VARIANT in vs else random.choice(vs)
     if b["v"] in VARIANT_DUR:
         b["dur"] = VARIANT_DUR[b["v"]]
+    if fx in sth.STREAMER_FX:
+        sth.burst_init(b, w, h)
+        return
     if not _original(b):
         _init_extra(b, w, h)
         return
@@ -1701,6 +1734,9 @@ def _ease_out(k):
 
 def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
     fx, x, y = b["fx"], b["x"], b["y"]
+    if fx in sth.STREAMER_FX:
+        sth.burst_paint(p, b, t, k, w, h)
+        return
     c1, c2 = b["c1"], b["c2"]
     full = QRectF(0, 0, w, h)
     if not _original(b):

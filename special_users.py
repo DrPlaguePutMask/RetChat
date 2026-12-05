@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from PyQt6.QtCore import QPointF, QRect, QRectF, Qt
+
+import streamer_art as art
 from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QImageReader, QLinearGradient, QPainter,
                          QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 
@@ -37,8 +39,9 @@ SPECIAL_USERS = {
     "ttvgirl": "tvgirl",
     "r3stive": "sausage",
     "mamad1139": "detective",
+    "hamid_scorpion": "scorpion",
 }
-KINDS = ("plague", "tvgirl", "sausage", "detective")
+KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion")
 
 # the detective's lines – always English (also when RetChat is in Persian)
 DETECTIVE_LINES = ("Interesting...", "I already knew.", "Obviously.", "Case closed.", "Hmm... clever.")
@@ -148,6 +151,8 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
         _under_sausage(p, shape, body_path, body, now, seed)
     elif kind == "detective":
         _under_detective(p, shape, body_path, body, now, seed)
+    elif kind == "scorpion":
+        _under_scorpion(p, shape, body_path, body, now, seed)
     p.restore()
 
 
@@ -281,11 +286,15 @@ def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, 
     elif kind == "sausage":
         bubbles = body.top() > 4
         dx, dy, k = _sausage_place(strip, body, now, seed, rtl, bubbles)
-        _in_box(p, cx + dx, base + dy, sc * k, False, lambda: _sausage(p, now, seed, 1 if rtl else -1))
+        po = art.hotdog_pose(now, seed, 1 if rtl else -1)
+        _in_box(p, cx + dx, base + dy, sc * k, False, lambda: art.draw_hotdog(p, po, now))
         _haha(p, strip.translated(dx, dy), body, now, seed, fs, laugh, sc * k)
     elif kind == "detective":
         _in_box(p, cx, base, sc, not rtl, lambda: _detective(p, now, seed))
         _say(p, strip, body, now, seed, fs, rtl, sc)
+    elif kind == "scorpion":
+        _crawler(p, strip, body, now, seed, fs, rtl)
+        art.draw_hamid(p, QRectF(strip.left() - strip.width() * 0.1, strip.top(), strip.width() * 1.2, strip.height()), now, seed)
     p.restore()
 
 
@@ -640,213 +649,9 @@ def _tv_girl(p: QPainter, now: float, seed: float, rtl: bool):
     p.restore()
 
 
-# ── dancing sausage (100 × 130 box) ───────────────────────────────────────────
-# The sausage's routine (18 s, then it starts again): each move is (name, seconds).
-SAUSAGE_SEQ = (("dance", 3.0), ("spin", 1.2), ("jelly", 1.6), ("run", 4.0), ("rofl", 2.4), ("flip", 1.4),
-               ("disco", 2.4), ("wave", 2.0))
-SAUSAGE_LEN = sum(d for _, d in SAUSAGE_SEQ)
-
-
-def _ease(k: float) -> float:
-    k = max(0.0, min(1.0, k))
-    return k * k * (3 - 2 * k)
-
-
-def _sausage_move(now: float, seed: float):
-    """(move name, progress 0..1) of the routine right now."""
-    t = (now + seed * SAUSAGE_LEN) % SAUSAGE_LEN
-    for name, d in SAUSAGE_SEQ:
-        if t < d:
-            return name, t / d
-        t -= d
-    return "dance", 0.0
-
-
+# ── R3sTivE's hot dog: drawn in streamer_art.py (shared with the R3sTivE theme) ────
 def _sausage_run(now: float, seed: float):
-    """During the run: (how far out 0..1, how high up 0..1, heading −1 toward the text / +1 back), else None."""
-    name, k = _sausage_move(now, seed)
-    if name != "run":
-        return None
-    up = _ease(k / 0.12) if k < 0.5 else _ease((1 - k) / 0.12)
-    out = _ease((k - 0.1) / 0.38) if k < 0.5 else _ease((0.9 - k) / 0.38)
-    return out, up, (-1 if k < 0.5 else 1)
-
-
-def _sausage_pose(now: float, seed: float, toward: int) -> dict:
-    """Body pose for the current move. *toward*: −1 if the message text is on the left, +1 on the right."""
-    name, k = _sausage_move(now, seed)
-    beat = now * math.pi * 1.9 + seed * 6
-    po = {"hop": 0.0, "rot": 0.0, "sx": 1.0, "sy": 1.0, "dx": 0.0, "lie": 0.0, "face": "laugh",
-          "arms": None, "legs": None, "mouth": 1.0}
-    if name == "dance":
-        po["hop"] = abs(math.sin(beat)) * 11
-        po["rot"] = 13 * math.sin(beat)
-        q = 1.0 - 0.07 * math.cos(2 * beat)
-        po["sx"], po["sy"] = 1 / q, q
-    elif name == "spin":                                   # hop + full turn, arms out like a helicopter
-        e = _ease(k)
-        po["hop"] = math.sin(math.pi * k) * 16
-        po["rot"] = 360 * e * toward
-        po["arms"] = (math.radians(180), math.radians(0))
-        po["legs"] = (0.0, 0.0)
-        po["face"] = "o"
-    elif name == "jelly":                                  # wobbles like jelly, arms flailing
-        w = math.sin(k * math.pi * 9) * (1 - k * 0.6) * 0.28
-        po["sx"], po["sy"] = 1 + w, 1 - w
-        po["arms"] = (math.radians(-150 + 70 * math.sin(now * 24)), math.radians(-30 + 70 * math.sin(now * 24 + 2)))
-        po["face"] = "o"
-    elif name == "run":                                    # runs off along the box and comes back
-        r = math.sin(now * 22)
-        heading = -toward if k < 0.5 else toward
-        po["hop"] = abs(r) * 4
-        po["rot"] = 12 * heading
-        po["legs"] = (max(0.0, r) * 12, max(0.0, -r) * 12)
-        po["arms"] = (math.radians(-90 - 60 * r), math.radians(-90 + 60 * r))
-    elif name == "rofl":                                   # falls over, rolling on the floor laughing
-        lie = _ease(k / 0.15) if k < 0.5 else _ease((1 - k) / 0.15)
-        po["lie"] = lie
-        po["rot"] = 90 * lie * toward
-        po["dx"] = 1.6 * math.sin(now * 32) * lie
-        po["legs"] = (abs(math.sin(now * 18)) * 12 * lie, abs(math.sin(now * 18 + 1.5)) * 12 * lie)
-        po["arms"] = (math.radians(40 + 25 * math.sin(now * 20)), math.radians(140 - 25 * math.sin(now * 20)))
-        po["mouth"] = 1.5
-    elif name == "flip":                                   # big backflip
-        e = _ease(k)
-        po["hop"] = math.sin(math.pi * k) * 30
-        po["rot"] = -360 * e * toward
-        mid = math.sin(math.pi * k)
-        po["sx"], po["sy"] = 1 + 0.08 * mid, 1 - 0.14 * mid
-        po["legs"] = (8 * mid, 8 * mid)
-        po["arms"] = (math.radians(-120), math.radians(-60))
-    elif name == "disco":                                  # disco pointing, hips swinging
-        sw = math.sin(now * math.pi * 2.2)
-        po["rot"] = 10 * sw
-        po["dx"] = 6 * sw
-        up = int(now * 1.65) % 2 == 0
-        po["arms"] = ((math.radians(-125), math.radians(60)) if up else (math.radians(120), math.radians(-55)))
-        po["legs"] = (max(0.0, sw) * 7, max(0.0, -sw) * 7)
-        po["hop"] = abs(sw) * 3
-    elif name == "wave":                                   # waves at chat and winks
-        po["arms"] = (math.radians(130), math.radians(-70 + 30 * math.sin(now * 13)))
-        po["face"] = "wink"
-        po["hop"] = abs(math.sin(beat)) * 3
-        po["rot"] = 4 * math.sin(now * 3)
-    if po["arms"] is None:
-        po["arms"] = (math.radians(-130 + 55 * math.sin(beat * 2)), math.radians(-50 - 55 * math.sin(beat * 2 + math.pi)))
-    if po["legs"] is None:
-        po["legs"] = (max(0.0, math.sin(beat)) * 9, max(0.0, math.sin(beat + math.pi)) * 9)
-    return po
-
-
-def _sausage(p: QPainter, now: float, seed: float, toward: int = -1):
-    po = _sausage_pose(now, seed, toward)
-    hop, lie = po["hop"], po["lie"]
-    p.setPen(Qt.PenStyle.NoPen)
-    # shadow on the ground
-    p.setBrush(_c("#000000", max(0.05, 0.25 - hop / 100)))
-    p.drawEllipse(QPointF(50 + po["dx"], 127), 20 + 18 * lie - hop / 2, 3)
-    p.save()
-    # pivot: the feet when standing, the middle when lying on the floor
-    py = 112 - 39 * lie
-    p.translate(50 + po["dx"], py - hop + 37 * lie)
-    p.rotate(po["rot"])
-    p.scale(po["sx"], po["sy"])
-    p.translate(-50, -py)
-    # legs
-    for side, lift in ((-1, po["legs"][0]), (1, po["legs"][1])):
-        hx = 50 + side * 9
-        top = QPointF(hx, 104)
-        foot = QPointF(hx + side * (4 + lift * 0.5), 124 - lift)
-        p.setPen(QPen(QColor("#7a2c1b"), 3.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(top, foot)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#2b2b38"))
-        p.drawEllipse(QPointF(foot.x() + side * 2.5, foot.y() + 1), 5.5, 3.2)
-    # arms, behind the body edges
-    for side, ang in ((-1, po["arms"][0]), (1, po["arms"][1])):
-        sx, sy = 50 + side * 15, 80
-        ex, ey = sx + 20 * math.cos(ang), sy + 20 * math.sin(ang)
-        mx, my = sx + side * 8, sy + 6
-        arm = QPainterPath()
-        arm.moveTo(sx, sy)
-        arm.quadTo(mx, my, ex, ey)
-        p.setPen(QPen(QColor("#7a2c1b"), 4.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(arm)
-        p.setPen(QPen(QColor("#555566"), 1.0))
-        p.setBrush(QColor("#ffffff"))
-        p.drawEllipse(QPointF(ex, ey), 5.6, 5.6)       # cartoon glove
-    p.setPen(Qt.PenStyle.NoPen)
-    body = QPainterPath()
-    body.addRoundedRect(QRectF(33, 34, 34, 78), 17, 17)
-    g = QLinearGradient(QPointF(33, 0), QPointF(67, 0))
-    g.setColorAt(0, QColor("#f08a62"))
-    g.setColorAt(0.45, QColor("#cf5233"))
-    g.setColorAt(1, QColor("#8e2f1c"))
-    p.setBrush(QBrush(g))
-    p.drawPath(body)
-    p.setBrush(_c("#ffffff", 0.32))                    # shine
-    p.drawRoundedRect(QRectF(37, 42, 5, 30), 2.5, 2.5)
-    p.setPen(QPen(_c("#6e2414", 0.8), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))   # grill marks
-    for i in range(3):
-        y = 84 + i * 8
-        p.drawLine(QPointF(38, y + 4), QPointF(62, y - 2))
-    mus = QPainterPath()                               # mustard zigzag
-    mus.moveTo(42, 76)
-    for i in range(1, 9):
-        mus.lineTo(42 + (16 if i % 2 else 0), 76 + i * 4)
-    p.setPen(QPen(QColor("#ffd23f"), 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                  Qt.PenJoinStyle.RoundJoin))
-    p.drawPath(mus)
-    # face
-    dark = QColor("#3a1408")
-    p.setPen(QPen(dark, 2.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    face = po["face"]
-    for i, ex in enumerate((43, 57)):
-        if face == "o":                                # wide-open surprised eyes
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#ffffff"))
-            p.drawEllipse(QPointF(ex, 50), 4, 4.4)
-            p.setBrush(dark)
-            p.drawEllipse(QPointF(ex + 0.8, 50.5), 1.8, 2)
-            p.setPen(QPen(dark, 2.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-        elif face == "wink" and i == 1:                # one open eye
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(dark)
-            p.drawEllipse(QPointF(ex, 50), 2.2, 2.8)
-            p.setPen(QPen(dark, 2.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-        else:                                          # ^ ^ laughing eyes
-            e = QPainterPath()
-            e.moveTo(ex - 4, 53)
-            e.quadTo(ex, 46, ex + 4, 53)
-            p.drawPath(e)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(_c("#ff8fa3", 0.7))
-    p.drawEllipse(QPointF(38.5, 60), 3.2, 2.2)
-    p.drawEllipse(QPointF(61.5, 60), 3.2, 2.2)
-    if face == "o":
-        p.setBrush(QColor("#4a0f0a"))
-        p.drawEllipse(QPointF(50, 64), 4.2, 5 + 1.5 * math.sin(now * 20))
-    else:
-        open_ = (5 + 6 * abs(math.sin(now * math.pi * (4.2 if po["mouth"] <= 1 else 7)))) * po["mouth"]
-        open_ = min(open_, 12)
-        mouth = QPainterPath()
-        mouth.moveTo(41, 59)
-        mouth.lineTo(59, 59)
-        mouth.cubicTo(59, 59 + open_ * 1.4, 41, 59 + open_ * 1.4, 41, 59)
-        p.setBrush(QColor("#4a0f0a"))
-        p.drawPath(mouth)
-        p.save()
-        p.setClipPath(mouth)
-        p.setBrush(QColor("#ff6f7d"))
-        p.drawEllipse(QPointF(50, 59 + open_ * 1.15), 6, 3.6)
-        p.setBrush(QColor("#ffffff"))
-        p.drawRect(QRectF(43, 59, 14, 2))
-        p.restore()
-    p.restore()
+    return art.hotdog_run(now, seed)
 
 
 def _sausage_place(strip: QRectF, body: QRectF, now: float, seed: float, rtl: bool, bubbles: bool):
@@ -1117,3 +922,68 @@ def _say(p, strip: QRectF, body: QRectF, now, seed, fs, rtl, sc):
     p.setPen(QColor("#2a1d12"))
     p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), line)
     p.restore()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# hamid_scorpion: green energy on black, his masked chibi with a flame aura, a scorpion on patrol
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _under_scorpion(p, shape, body_path, body, now, seed):
+    pw = art.scorpion_power(now, seed)
+    g = QLinearGradient(body.topLeft(), body.bottomLeft())
+    g.setColorAt(0, _c("#020602", 0.62))
+    g.setColorAt(1, _c("#06200a", 0.6))
+    p.fillPath(shape, QBrush(g))
+    p.save()
+    p.setClipPath(body_path)
+    # energy motes rising through the box
+    p.setPen(Qt.PenStyle.NoPen)
+    rnd = random.Random(int(seed * 7919))
+    for i in range(12):
+        ph = _wave(now, 2.6 + rnd.random() * 2.0, rnd.random())
+        x = body.left() + rnd.random() * body.width() + 3 * math.sin(now * 2 + i)
+        y = body.bottom() - ph * body.height()
+        a = math.sin(math.pi * ph) * (0.55 + 0.4 * pw)
+        p.setBrush(_c("#7dff8a", a))
+        p.drawEllipse(QPointF(x, y), 1.2, 1.2)
+    # a faint green lightning crack flickers across now and then (and while he powers up)
+    t = (now + seed * 3.3) % 3.3
+    if t < 0.22 or pw > 0.3:
+        rr = random.Random(int(now * 18))
+        art.lightning(p, body.left() + rr.random() * body.width() * 0.3, body.top() + 2,
+                      body.left() + body.width() * (0.4 + rr.random() * 0.5), body.bottom() - 2, rr,
+                      art.GREEN, 1.0, 7, 0.45 + 0.4 * pw)
+    p.restore()
+    pulse = 0.55 + 0.25 * math.sin(now * 3.1 + seed * 6) + 0.4 * pw
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(_c("#39ff6a", 0.22 * pulse), 5))
+    p.drawPath(shape)
+    p.setPen(QPen(_c("#39ff6a", min(1.0, 0.65 + 0.35 * pulse)), 1.6))
+    p.drawPath(shape)
+    # techy corner brackets
+    p.setPen(QPen(_c("#b6ff9a", 0.9), 1.6))
+    L = min(10.0, body.height() * 0.3)
+    for (x, y, dx, dy) in ((body.left() + 3, body.bottom() - 3, 1, -1), (body.right() - 3, body.bottom() - 3, -1, -1)):
+        p.drawLine(QPointF(x, y), QPointF(x + dx * L, y))
+        p.drawLine(QPointF(x, y), QPointF(x, y + dy * L))
+
+
+def _crawler(p, strip: QRectF, body: QRectF, now, seed, fs, rtl):
+    """A small scorpion patrols the bottom edge of the box and strikes when it turns around."""
+    left = body.left() + 8
+    right = (strip.left() - 6) if not rtl else body.right() - 8
+    if rtl:
+        left = strip.right() + 6
+    span = max(10.0, right - left)
+    period = max(6.0, span / 18.0)
+    t = ((now + seed * period) % (2 * period)) / period         # 0..2: there and back
+    k = t if t < 1 else 2 - t
+    face = 1 if t < 1 else -1
+    pause = 0.08
+    strike = 0.0
+    if k > 1 - pause:                                           # at the end: stop and jab the tail
+        strike = math.sin(math.pi * (k - (1 - pause)) / pause)
+    elif k < pause and t > 1:
+        strike = math.sin(math.pi * k / pause)
+    x = left + span * art.ease(k)
+    art.draw_scorpion(p, x, body.bottom() - 1.5, max(5.0, fs * 0.45), face, now, strike)

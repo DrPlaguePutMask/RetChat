@@ -47,7 +47,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "4.3"
+VERSION = "4.4"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -110,6 +110,8 @@ GAME_THEMES = [
 GAME_THEMES += list(getattr(game_themes, "EXTRA_GAME_THEMES", []))     # e.g. Minecraft style
 for _n, _t in GAME_THEMES:
     _t["bg_alpha"] = 0.8
+# streamer themes (R3sTivE, hamid_scorpion): built like the game themes, icons are the streamers' avatars
+STREAMER_THEMES = list(getattr(game_themes.sth, "STREAMER_THEMES", []))
 
 
 def theme_grid(on_pick, cols: int = 6):
@@ -163,6 +165,21 @@ def theme_grid(on_pick, cols: int = 6):
                         "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
         b.clicked.connect(lambda _, t=th: on_pick(t))
         grid.addWidget(b, grow_ + 1 + n_ // cols, n_ % cols)
+    srow_ = grow_ + 1 + (len(GAME_THEMES) + cols - 1) // cols
+    if STREAMER_THEMES:
+        grid.addWidget(label("Streamer themes", muted=True), srow_, 0, 1, cols)
+    for n_, (name_, th) in enumerate(STREAMER_THEMES):
+        b = QPushButton()
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_)
+        b.setProperty("noTranslate", True)
+        b.setIcon(QIcon(game_themes.button_icon(th["theme_fx"], th)))
+        b.setIconSize(QSize(24, 24))
+        b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
+                        "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
+        b.clicked.connect(lambda _, t=th: on_pick(t))
+        grid.addWidget(b, srow_ + 1 + n_ // cols, n_ % cols)
     return grid
 
 FA_EN_RESTART = {"fa": "برای تغییر زبان به فارسی، RetChat دوباره اجرا شود؟",
@@ -1133,7 +1150,8 @@ class MainWindow(QMainWindow):
                 "Matrix a code storm, Football scores a goal, PUBG drops a supply crate…")
         self.burst_cb = QCheckBox("Big effects on messages")
         self.burst_cb.setToolTip(btip)
-        self.burst_cb.toggled.connect(lambda on: (self._set("theme_bursts_on", on), self.burst_box.setEnabled(on)))
+        self.burst_cb.toggled.connect(lambda on: (self._set("theme_bursts_on", on), self.burst_box.setEnabled(on),
+                                                  self._burst_chance_info()))
         v.addWidget(self.burst_cb)
         rb = QHBoxLayout()
         rb.addSpacing(22)
@@ -1144,12 +1162,20 @@ class MainWindow(QMainWindow):
             self.burst_box.addItem(t_, k_)
         self.burst_box.setToolTip(btip)
         self.burst_box.currentIndexChanged.connect(
-            lambda i: self._set("theme_bursts", self.burst_box.itemData(i) or "both"))
+            lambda i: (self._set("theme_bursts", self.burst_box.itemData(i) or "both"), self._burst_chance_info()))
         rb.addWidget(self.burst_box, 1)
         rb.addWidget(button("Test", self._test_burst, tip="Play the big effect of the theme now"))
         v.addLayout(rb)
-        self.train_cb = QCheckBox("Footballs rain now and then")
-        self.train_cb.setToolTip("Football theme: drawn footballs rain down at random times. Uses the amount, "
+        # a short guide: how likely a big effect is with the current choice
+        self.burst_info = label("", muted=True)
+        self.burst_info.setWordWrap(True)
+        self.burst_info.setProperty("noTranslate", True)       # the text is already translated (T) when it is set
+        rbi = QHBoxLayout()
+        rbi.addSpacing(22)
+        rbi.addWidget(self.burst_info, 1)
+        v.addLayout(rbi)
+        self.train_cb = QCheckBox("Theme rain now and then (footballs, hot dogs)")
+        self.train_cb.setToolTip("Football and R3sTivE themes: drawn footballs / hot dogs rain down at random times. Uses the amount, "
                                  "whole-screen and OBS choices of Emoji rain.")
         self.train_cb.toggled.connect(lambda on: self._set("theme_rain", on))
         v.addWidget(self.train_cb)
@@ -1602,6 +1628,7 @@ class MainWindow(QMainWindow):
             c_.setChecked(k_ in (st.event_kinds or []))
             c_.setEnabled(st.show_events)
         self.burst_box.setEnabled(st.theme_bursts_on)
+        self._burst_chance_info()
         self.train_cb.setChecked(st.theme_rain)
         self.viewers_total_cb.setChecked(st.viewers_total)
         self.viewers_sites_cb.setChecked(st.viewers_sites)
@@ -2305,6 +2332,32 @@ class MainWindow(QMainWindow):
     BURST_SPECIAL_CHANCE = 0.15  # a VIP / mod / sub message gets one only now and then
     BURST_CHANCE = 1 / 60        # "random": about one message in sixty
 
+    def _burst_chance_info(self):
+        """The guide under "Big effects on messages": the chance of a big effect with the current choice."""
+        if not hasattr(self, "burst_info"):
+            return
+        st = self.style_
+        gap = int(self.BURST_GAP)
+        sp, rnd = self.BURST_SPECIAL_CHANCE, self.BURST_CHANCE
+
+        def pct(x):
+            return f"{x * 100:.0f}%" if x >= 0.1 else f"{x * 100:.1f}%"
+
+        mode = self.burst_box.currentData() or st.theme_bursts or "both"
+        if not st.theme_bursts_on or mode == "off":
+            text = T("Big effects are off.")
+        elif mode == "special":
+            text = T("Chance now: VIP / mod / sub messages {s}, other messages never.").format(s=pct(sp))
+        elif mode == "random":
+            text = T("Chance now: every message about {r} (1 in {n}).").format(r=pct(rnd), n=round(1 / rnd))
+        else:
+            both = 1 - (1 - sp) * (1 - rnd)
+            text = T("Chance now: VIP / mod / sub messages about {s}, other messages about {r} (1 in {n}).").format(
+                s=pct(both), r=pct(rnd), n=round(1 / rnd))
+        if st.theme_bursts_on and mode != "off":
+            text += " " + T("At most one big effect every {gap} seconds. Only with an effect, game or streamer theme.").format(gap=gap)
+        self.burst_info.setText(text)
+
     def _maybe_burst(self, msg: dict):
         """Effect themes: a big theme effect (lightning strike, code storm, flames…) for some messages."""
         st = self.style_
@@ -2333,7 +2386,7 @@ class MainWindow(QMainWindow):
             self.overlay.view.burst(msg)
         if self.obs_cb.isChecked():
             mid = f"{msg.get('source', '')}|{msg.get('id', '')}" if msg else ""
-            self.obs.publish("burst", {"fx": st.theme_fx, "id": mid, "label": T("GOAL!")})
+            self.obs.publish("burst", {"fx": st.theme_fx, "id": mid, "label": T("GOAL!"), "sosis": T("SOSIS!")})
 
     def _test_burst(self):
         if self.style_.theme_fx == "none":

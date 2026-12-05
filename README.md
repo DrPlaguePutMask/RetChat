@@ -8,9 +8,9 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.3.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.4.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 4.3** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 4.4** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -84,7 +84,8 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Overlay and OBS**: a transparent always-on-top chat window, and a web page you add to OBS as a Browser source (even from another PC).
 - **Live viewer count**: viewers of every connected channel, in total and per site: above the chat, in **floating viewer counters** you can place anywhere on your screen, and as their own OBS source.
 - **Reply cards**: when someone replies, the message they answer shows in a neat card above the reply (name and one line of text), in the app, the overlay and OBS.
-- **Special animated messages** for DrPlague, ttvgirl and R3sTivE – look out for the crows, the TV girl and the dancing sausage.
+- **Streamer themes**: **R3sTivE** (a sausage world – red, black and fire with comic halftone dots, hot dogs strolling behind the chat) and **hamid_scorpion** (green energy on black with a magic circle and a scorpion on patrol).
+- **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139 and hamid_scorpion – look out for the crows, the TV girl, the dancing hot dog, the detective and hamid_scorpion's own character.
 - **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
 - **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**), and manage the list in *Appearance ▸ Bots*.
 - **Settings backup**: RetChat keeps a copy of your settings every day, offers to restore it if the settings are ever lost, and can export / import them as a file.
@@ -141,7 +142,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.3.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.4.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -239,6 +240,7 @@ The Appearance tab has seven sections – pick one with the buttons at the top:
 | **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Picking a theme never changes your *Background opacity*: raise it to see the live backgrounds of effect and game themes (falling code, lightning, embers, game scenes), or keep it at 0 % for only the messages. You can still fine-tune each colour afterwards. |
 | **Big effects on messages** | Effect and game themes: now and then a message gets a big theme effect and flares up – each theme has **three different effects, picked at random** (e.g. Thunder: lightning strike, storm or arc lightning; Football: goal, red card or volley; Minecraft: TNT, block break or XP orbs). They are rare surprises: **For:** some VIP / mod / sub messages, about 1 in 60 random messages, or both, and at most one every 45 seconds. Also on the OBS chat page. Untick to turn them off. |
 | **Game themes** | Their own row under *Theme*: **Football** (grass name tab with mowing stripes and chalk lines, a pitch behind the chat, big effect: a ball curls into the net with confetti and **GOAL!**; tick **Footballs rain now and then** for footballs falling every few minutes), **Valorant style** (cut corners, sharp shards, slash effect), **Counter-Strike style** (brushed steel, hazard stripes, flashbang or smoke effect), **Fortnite style** (glossy blue, building grid, closing storm), **PUBG style** (camo, crate-wood tab, a plane drops a supply crate), **Dota 2 style** (cracked stone, crimson and gold, rune circle) and **GTA 6 style** (neon sunset, palms, police lights and wanted stars) and **Minecraft style** (dirt and grass name tab, stone message box, a blocky landscape). Every theme button shows a picture of its game. All drawn by RetChat itself – no game logos or artwork. They work in the app, the chat overlay and on OBS. |
+| **Streamer themes** | Their own row under *Theme*, with the streamer's picture on the button: **R3sTivE** (sausage world: black, red and orange-yellow fire with comic halftone dots, a thick ink outline and mustard zigzags; hot dogs stroll across the background; big effects: hot-dog parade, ketchup + mustard squirt "SOSIS!" or a fire burst; theme rain: hot dogs) and **hamid_scorpion** (green energy on black: neon green outline, lightning texture, a rotating magic circle and a scorpion on patrol; big effects: magic circle, green lightning strike or a giant scorpion sting). In the app, the chat overlay and OBS. |
 | **Colours** | Message text, name, message background, name background, message border and background. |
 | **Message / background opacity** | How see-through the message boxes and the background behind them are. **Background opacity 0%** = fully transparent: only the messages show over your game or stream – what most streamers use. |
 | **Name size** | Name size compared with the message text. |
@@ -340,5 +342,7 @@ Test one channel without the window: `python connectors.py https://kick.com/r3st
 <div align="center">
 
 Made with ❤️ by **DrPlague** & **R3sTivE** · [kick.com/r3stive](https://kick.com/r3stive)
+
+Thanks to **hamid_scorpion** for his character and theme · [Kick](https://kick.com/hamid-scorpion) · [YouTube](https://www.youtube.com/@hamid_scorpion)
 
 </div>

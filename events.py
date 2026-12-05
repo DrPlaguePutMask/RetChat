@@ -51,8 +51,26 @@ def from_bot(msg: dict, kind: str):
     msg["bot"] = False
 
 
+# A chat line copied from another platform by a relay / bridge bot ("[Kick: DrXPlague] I donated",
+# "(YouTube) name: …", "Kick | name: …") is what a viewer wrote, not the bot announcing an event.
+_SITES = r"kick|twitch|youtube|yt|aparat|onefa|tiktok|trovo|facebook|fb|discord|instagram|ig|rumble"
+_RELAY = re.compile(
+    r"^\s*(?:"
+    rf"[\[(【<]\s*(?:{_SITES})\b[^\])】>]{{0,40}}[\])】>]"         # [Kick: name] … / (Twitch) … / 【YouTube】…
+    rf"|(?:{_SITES})\s*[|:»>\-]\s*[^\s:]{{1,40}}\s*[:：]"          # Kick | name: … / Kick > name: …
+    r"|[\[(【<][^\])】>]{1,40}[\])】>]\s*[^\s:]{1,40}\s*[:：]"     # [anything] name: …
+    r")", re.I)
+
+
+def is_relayed(text: str) -> bool:
+    """True for a chat line a bridge bot copied from another platform."""
+    return bool(_RELAY.match(text or ""))
+
+
 def announce_kind(text: str) -> Optional[str]:
     """The event a bot's message announces (follow, sub, gift, donate, raid), or None."""
+    if is_relayed(text):
+        return None
     low = (text or "").lower()
     for kind, rx in _ANNOUNCE:
         if re.search(rx, low):
