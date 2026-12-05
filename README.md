@@ -16,9 +16,9 @@ Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3sti
 
 <br>
 
-![Some of RetChat's chat themes: Matrix, Valorant, Thunder, Minecraft, Fire, Football, GTA 6, Cyberpunk and Pink](docs/themes.png)
+![Some of RetChat's chat themes: the R3sTivE and hamid_scorpion streamer themes, Matrix, Valorant, Thunder, Minecraft, Fire, Football and Cyberpunk](docs/themes.png)
 
-<sub>9 of RetChat's 34 themes – colour themes, effect themes with live backgrounds, and game themes. Every one works in the app, the overlay and OBS.</sub>
+<sub>9 of RetChat's 36 themes – streamer themes (★), effect themes with live backgrounds, game themes and colour themes. Every one works in the app, the overlay and OBS.</sub>
 
 </div>
 
