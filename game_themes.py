@@ -17,7 +17,9 @@ from PyQt6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QLinearGradien
                          QPen, QPixmap, QPolygonF, QRadialGradient, QTransform)
 
 from i18n import T
-import streamer_themes as sth          # R3sTivE + hamid_scorpion themes plug in here (theme_fx "r3stive" / "scorpion")
+import streamer_themes as sth
+import packs
+import pack_render as pr          # R3sTivE + hamid_scorpion themes plug in here (theme_fx "r3stive" / "scorpion")
 
 GAME_FX = ("football", "valorant", "cs", "fortnite", "pubg", "dota", "gta", "minecraft")
 GAME_BG_ANIMATED = {"valorant", "cs", "fortnite", "pubg", "dota", "gta", "minecraft"}   # the football pitch does not move
@@ -39,8 +41,31 @@ VARIANT_DUR = {"smoke": 2.4, "redcard": 1.7, "volley": 1.4, "wall": 1.5, "dash":
                "tnt": 1.9, "blockbreak": 1.6, "xp": 1.8}
 FORCE_VARIANT: Optional[str] = None     # tests only: always play this variant
 # streamer themes use the same machinery
-GAME_FX = GAME_FX + sth.STREAMER_FX
-GAME_BG_ANIMATED = GAME_BG_ANIMATED | set(sth.STREAMER_FX)
+class PlusPacks(frozenset):
+    """A set of theme ids that also holds every pack theme ("pack:<id>") – optionally only those *test* accepts."""
+    def __new__(cls, items=(), test=None):
+        obj = super().__new__(cls, items)
+        obj._test = test
+        return obj
+
+    def __contains__(self, fx):
+        if frozenset.__contains__(self, fx):
+            return True
+        return packs.is_pack_fx(fx) and packs.pack_of_fx(fx) is not None and packs.theme_of_fx(fx) is not None \
+            and (self._test is None or bool(self._test(fx)))
+
+    def __or__(self, other):
+        return PlusPacks(frozenset(self) | frozenset(other), self._test)
+
+    __ror__ = __or__
+
+
+def plus_packs(items, test=None) -> PlusPacks:
+    return PlusPacks(items, test)
+
+
+GAME_FX = PlusPacks(GAME_FX + sth.STREAMER_FX)
+GAME_BG_ANIMATED = PlusPacks(set(GAME_BG_ANIMATED) | set(sth.STREAMER_FX), pr.has_motion)
 GAME_RAIN.update(sth.RAIN)
 BURST_DUR.update(sth.BURST_DUR)
 VARIANTS.update(sth.VARIANTS)
@@ -307,6 +332,8 @@ _TILE.update(sth.TILES)
 
 
 def tile(fx: str, part: str) -> Optional[QPixmap]:
+    if packs.is_pack_fx(fx):
+        return pr.tile(fx, part)
     spec = _TILE.get((fx, part))
     if spec is None:
         return None
@@ -329,6 +356,8 @@ def _texture(p: QPainter, path: QPainterPath, rect: QRectF, pm: Optional[QPixmap
 # ══════════════════════════════════════════════════════════════════════════════
 
 def radius(fx: str, rad: float) -> float:
+    if packs.is_pack_fx(fx):
+        return pr.radius(fx, rad)
     if fx in sth.STREAMER_FX:
         return sth.radius(fx, rad)
     if fx == "pubg":
@@ -383,6 +412,8 @@ def shapes(fx: str, x: float, y: float, w: float, h: float, tw: float, th: float
 
 def glow(fx: str, st):
     """Theme glow colour + strength for a message."""
+    if packs.is_pack_fx(fx):
+        return pr.glow(fx)
     if fx in sth.STREAMER_FX:
         return sth.glow(fx)
     if fx == "football":
@@ -453,7 +484,7 @@ def tab_name_color(fx: str, color: str, name_bg: str) -> str:
 
 
 def style_name_font(fx: str, f: QFont) -> QFont:
-    spec = NAME_FONT.get(fx)
+    spec = pr.name_font(fx) if packs.is_pack_fx(fx) else NAME_FONT.get(fx)
     if spec is None:
         return f
     fam, caps, spacing, weight, italic = spec
@@ -486,8 +517,9 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
         p.fillPath(tab_path, QBrush(g))
     else:
         p.fillPath(tab_path, _rgba(st.name_bg, a))
-    _texture(p, body_path, body, tile(fx, "body"), tex)
-    _texture(p, tab_path, tab, tile(fx, "tab"), tex)
+    top = pr.texture_opacity(fx) / 0.5 if packs.is_pack_fx(fx) else 1.0   # packs set their own texture strength
+    _texture(p, body_path, body, tile(fx, "body"), min(1.0, tex * top))
+    _texture(p, tab_path, tab, tile(fx, "tab"), min(1.0, tex * top))
     end_x = tab.left() if rtl else tab.right()
     sgn = 1 if rtl else -1                            # from the tab's end towards its start
 
@@ -640,6 +672,8 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
         p.drawPath(shape)
     elif fx in sth.STREAMER_FX:
         sth.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex)
+    elif packs.is_pack_fx(fx):
+        pr.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex)
     else:                                             # pubg
         p.save()
         p.setClipPath(tab_path)
@@ -812,6 +846,9 @@ def rain_pixmap(kind: str, size: int, dpr: float = 1.0) -> QPixmap:
     def draw(p, w, h):
         if kind == "hotdog":
             sth.rain_draw(kind, p, w, h)
+            return
+        if packs.is_pack_fx(kind):
+            pr.rain_draw(kind, p, w, h)
             return
         draw_ball(p, w / 2, h / 2, w / 2 - 1.5)
     return _tile(("rain", kind, size, dpr), size, size, draw, dpr)
@@ -1079,6 +1116,10 @@ _GAME_ICON = {
 
 def button_icon(fx: str, th: dict, size: int = 24) -> QPixmap:
     """Round theme-button picture that says which game it is (drawn by RetChat, no logos)."""
+    if packs.is_pack_fx(fx):
+        pm = pr.icon(fx, size)
+        if pm is not None:
+            return pm
     if fx in sth.STREAMER_FX:
         pm = sth.icon(fx, size)
         if pm is not None:
@@ -1259,7 +1300,7 @@ def theme_icon(name: str, th: dict) -> Optional[QPixmap]:
         draw, bg, ring = spec
         return _icon(("fx", name), draw, bg, QColor(ring))
     fx = (th or {}).get("theme_fx")
-    if fx in _GAME_ICON or fx in sth.STREAMER_FX:
+    if fx in _GAME_ICON or fx in sth.STREAMER_FX or packs.is_pack_fx(fx):
         return button_icon(fx, th)
     return None
 
@@ -1278,6 +1319,10 @@ def _make_bg(fx: str, w: int, h: int, dpr: float, st) -> QPixmap:
     user, border = QColor(st.color_user), QColor(st.border_color)
     if fx in sth.STREAMER_FX:
         sth.make_bg(p, fx, w, h, st)
+        p.end()
+        return pm
+    if packs.is_pack_fx(fx):
+        pr.make_bg(p, fx, w, h, st)
         p.end()
         return pm
     if fx == "football":                              # the pitch: mowing stripes + chalk lines
@@ -1515,6 +1560,9 @@ def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float):
     if fx in sth.STREAMER_FX:
         sth.paint_bg(p, fx, now, st, op, dt, w, h, s)
         return
+    if packs.is_pack_fx(fx):
+        pr.paint_bg(p, fx, now, st, op, dt, w, h, s)
+        return
     if fx == "valorant":
         t = (now - s["t0"]) % 6.0                     # a sharp light sweep every few seconds
         if t < 1.0:
@@ -1697,6 +1745,9 @@ def burst_init(b: dict, w: float, h: float):
     if fx in sth.STREAMER_FX:
         sth.burst_init(b, w, h)
         return
+    if packs.is_pack_fx(fx):
+        pr.burst_init(b, w, h)
+        return
     if not _original(b):
         _init_extra(b, w, h)
         return
@@ -1736,6 +1787,9 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
     fx, x, y = b["fx"], b["x"], b["y"]
     if fx in sth.STREAMER_FX:
         sth.burst_paint(p, b, t, k, w, h)
+        return
+    if packs.is_pack_fx(fx):
+        pr.burst_paint(p, b, t, k, w, h)
         return
     c1, c2 = b["c1"], b["c2"]
     full = QRectF(0, 0, w, h)

@@ -30,6 +30,9 @@ import streamer_art as art
 from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QImageReader, QLinearGradient, QPainter,
                          QPainterPath, QPen, QPixmap, QRadialGradient, QTransform)
 
+import packs
+import pack_render as pr
+
 # lower-case name → style.  Only the exact name counts, upper / lower case ignored (a leading "@" as on
 # YouTube and spaces at the ends are not part of the name): "TTVGirl" and "@ttvgirl" count;
 # "TTVGirl99", "ttv_girl" or "TTV Girl" do not.
@@ -55,16 +58,27 @@ def _match(name) -> Optional[str]:
 
 
 def special_for(msg: dict) -> Optional[str]:
-    """The special style of a chat message's author, or None (system / bot / ordinary users)."""
-    if not msg or msg.get("system"):
+    """The special style of a chat message's author, or None (system / bot / ordinary users).
+
+    Downloaded packs can add looks for more names ("pack:<id>#<n>"); a built-in look wins unless the pack says
+    "override": true."""
+    if not msg or msg.get("system") or msg.get("event"):
         return None
-    kind = _match(msg.get("username"))
+    uk = msg.get("user_key") or ""                    # "twitch:login" – the login when the display name differs
+    login = uk.split(":", 1)[1] if ":" in uk else ""
+    pf = msg.get("platform", "")
+    got = packs.user_kind(msg.get("username"), pf) or (packs.user_kind(login, pf) if login else None)
+    if got and got[1]:
+        return got[0]
+    kind = _match(msg.get("username")) or (_match(login) if login else None)
     if kind:
         return kind
-    uk = msg.get("user_key") or ""                    # "twitch:login" – the login when the display name differs
-    if ":" in uk:
-        return _match(uk.split(":", 1)[1])
-    return None
+    return got[0] if got else None
+
+
+def name_color(kind: Optional[str]) -> str:
+    """A colour for the name of this special user ("" = the normal one)."""
+    return pr.name_color(kind) if packs.is_pack_fx(kind) else ""
 
 
 # ── sizes ─────────────────────────────────────────────────────────────────────
@@ -72,12 +86,16 @@ def strip_width(kind: Optional[str], fs: float, bubbles: bool) -> float:
     """Room kept free at the end side of the message for the character (0 = not special)."""
     if not kind:
         return 0.0
+    if packs.is_pack_fx(kind):
+        return pr.strip_width(kind, fs, bubbles)
     return float(round(fs * (3.9 if bubbles else 2.8)))
 
 
 def min_height(kind: Optional[str], fs: float, bubbles: bool) -> float:
     if not kind:
         return 0.0
+    if packs.is_pack_fx(kind):
+        return pr.min_height(kind, fs, bubbles)
     return float(round(fs * (5.0 if bubbles else 3.4)))
 
 
@@ -91,6 +109,8 @@ def _say_font(fs: float) -> QFont:
 
 def tab_room(kind: Optional[str], fs: float) -> float:
     """Extra free width the name-tab row needs beside the character (the detective's speech bubble)."""
+    if packs.is_pack_fx(kind):
+        return pr.tab_room(kind, fs)
     if kind != "detective":
         return 0.0
     fm = QFontMetricsF(_say_font(fs))
@@ -143,7 +163,9 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
                 now: float, seed: float, fs: float):
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    if kind == "plague":
+    if packs.is_pack_fx(kind):
+        pr.paint_under(p, kind, shape, body_path, body, now, seed, fs)
+    elif kind == "plague":
         _under_plague(p, shape, body_path, body, now, seed)
     elif kind == "tvgirl":
         _under_tv(p, shape, body_path, body, now, seed)
@@ -274,9 +296,11 @@ def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, 
     """*strip*: where the character stands; *body*: the message box (both in the painter's coordinates)."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    sc = min(strip.width() / 100.0, strip.height() / 130.0)
+    sc = min(strip.width() / 100.0, strip.height() / 130.0) if strip.width() > 0 else 1.0
     cx, base = strip.center().x(), strip.bottom() - 1
-    if kind == "plague":
+    if packs.is_pack_fx(kind):
+        pr.paint_over(p, kind, strip, body, now, seed, rtl, fs, laugh)
+    elif kind == "plague":
         _feathers(p, body, now, seed, fs)
         _plague_figure(p, strip, now, seed, rtl)
         _orbit_crow(p, body, now, seed, fs)

@@ -8,9 +8,9 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.4.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.5.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 4.4** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 4.5** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -85,6 +85,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Live viewer count**: viewers of every connected channel, in total and per site: above the chat, in **floating viewer counters** you can place anywhere on your screen, and as their own OBS source.
 - **Reply cards**: when someone replies, the message they answer shows in a neat card above the reply (name and one line of text), in the app, the overlay and OBS.
 - **Streamer themes**: **R3sTivE** (a sausage world – red, black and fire with comic halftone dots, hot dogs strolling behind the chat) and **hamid_scorpion** (green energy on black with a magic circle and a scorpion on patrol).
+- **New themes without updating**: themes and special looks for streamers come as small **packs** that RetChat downloads from GitHub (**Get new themes**). Anyone – or an AI model – can make one: a `pack.json` and some pictures, with moving characters, backgrounds and big effects. See [packs/README.md](packs/README.md).
 - **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139 and hamid_scorpion – look out for the crows, the TV girl, the dancing hot dog, the detective and hamid_scorpion's own character.
 - **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
 - **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**), and manage the list in *Appearance ▸ Bots*.
@@ -125,6 +126,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 - RetChat has **no account, no login, no analytics and no telemetry**. It never sends anything to the developers or to any third party.
 - **Update check:** at start RetChat asks GitHub (api.github.com) whether a newer version of RetChat is out – it only reads the public release info and sends no personal data. Turn it off in *Appearance ▸ Backup ▸ Updates*.
+- **New themes check:** at start RetChat also reads the public list of theme packs from GitHub (raw.githubusercontent.com) – no personal data is sent. Turn it off in *Appearance ▸ Backup ▸ Updates*.
 - It only connects to **the chat servers of the channels you add** (and their picture servers for badges, emotes and profile pictures), to **read public chat**, the same way a browser does when you watch a stream. It does not post in chat.
 - Those connections go through the route you choose for each channel (direct, your proxy, or the Windows proxy).
 - Your settings are saved only on your own PC, in `%USERPROFILE%\.retchat2_settings.json`, with a daily backup copy in `%LOCALAPPDATA%\RetChat\Backups` (the last 7 days; *Appearance ▸ Backup ▸ Change folder…* picks another place). Downloaded pictures are cached in `%USERPROFILE%\.ret_chat_cache`.
@@ -142,7 +144,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.4.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.5.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -241,6 +243,7 @@ The Appearance tab has seven sections – pick one with the buttons at the top:
 | **Big effects on messages** | Effect and game themes: now and then a message gets a big theme effect and flares up – each theme has **three different effects, picked at random** (e.g. Thunder: lightning strike, storm or arc lightning; Football: goal, red card or volley; Minecraft: TNT, block break or XP orbs). They are rare surprises: **For:** some VIP / mod / sub messages, about 1 in 60 random messages, or both, and at most one every 45 seconds. Also on the OBS chat page. Untick to turn them off. |
 | **Game themes** | Their own row under *Theme*: **Football** (grass name tab with mowing stripes and chalk lines, a pitch behind the chat, big effect: a ball curls into the net with confetti and **GOAL!**; tick **Footballs rain now and then** for footballs falling every few minutes), **Valorant style** (cut corners, sharp shards, slash effect), **Counter-Strike style** (brushed steel, hazard stripes, flashbang or smoke effect), **Fortnite style** (glossy blue, building grid, closing storm), **PUBG style** (camo, crate-wood tab, a plane drops a supply crate), **Dota 2 style** (cracked stone, crimson and gold, rune circle) and **GTA 6 style** (neon sunset, palms, police lights and wanted stars) and **Minecraft style** (dirt and grass name tab, stone message box, a blocky landscape). Every theme button shows a picture of its game. All drawn by RetChat itself – no game logos or artwork. They work in the app, the chat overlay and on OBS. |
 | **Streamer themes** | Their own row under *Theme*, with the streamer's picture on the button: **R3sTivE** (sausage world: black, red and orange-yellow fire with comic halftone dots, a thick ink outline and mustard zigzags; hot dogs stroll across the background; big effects: hot-dog parade, ketchup + mustard squirt "SOSIS!" or a fire burst; theme rain: hot dogs) and **hamid_scorpion** (green energy on black: neon green outline, lightning texture, a rotating magic circle and a scorpion on patrol; big effects: magic circle, green lightning strike or a giant scorpion sting). In the app, the chat overlay and OBS. |
+| **Downloaded themes and looks** | Themes from packs get their own **Downloaded themes** row. **🔄 Get new themes** looks on GitHub for new or updated packs and installs them (a bar also appears at start when new ones are out – switch it off in *Backup ▸ Updates*). **📥 Install from file…** installs a pack folder or .zip after checking it, **📁 Open packs folder** shows them, and the list below has a **✕** to remove a downloaded pack. Packs are pictures and settings only – nothing in them can run. Examples: *Sausage Party*, *Ocean Jelly* and a demo robot look for the name `retchat_demo`. Make your own with [packs/README.md](packs/README.md). |
 | **Colours** | Message text, name, message background, name background, message border and background. |
 | **Message / background opacity** | How see-through the message boxes and the background behind them are. **Background opacity 0%** = fully transparent: only the messages show over your game or stream – what most streamers use. |
 | **Name size** | Name size compared with the message text. |
@@ -304,6 +307,18 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 | My settings are gone | Start RetChat: it offers to restore the newest daily backup. Or *Appearance ▸ Backup ▸ Import settings…* and pick an exported file or a backup from `%LOCALAPPDATA%\RetChat\Backups`. |
 | Rain or trigger media isn't visible in the game | Run the game in **borderless** or **windowed** mode; exclusive fullscreen draws over every window. |
 | OBS on another PC can't open the page | Click **Open firewall**; both PCs must be on the same network (Windows network type: *Private*). |
+
+## Make a theme pack
+
+A pack is a folder with `pack.json` and pictures (SVG is easiest – AI models can write it). The full guide, with every option and three examples, is [packs/README.md](packs/README.md):
+
+```bash
+python pack_tool.py new my_pack            # a starting point
+python pack_tool.py validate my_pack       # check it
+python pack_tool.py index packs           # publish: update packs/index.json
+```
+
+Try it in RetChat with *Appearance ▸ Style ▸ Install from file…*.
 
 ## Run from source / build
 

@@ -37,6 +37,7 @@ from bindings import DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 from special_users import special_for
 from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
+import packs
 import game_themes
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
@@ -47,7 +48,7 @@ from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target,
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 
 APP_NAME = "RetChat"
-VERSION = "4.4"
+VERSION = "4.5"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -180,6 +181,24 @@ def theme_grid(on_pick, cols: int = 6):
                         "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
         b.clicked.connect(lambda _, t=th: on_pick(t))
         grid.addWidget(b, srow_ + 1 + n_ // cols, n_ % cols)
+    prow_ = srow_ + (1 + (len(STREAMER_THEMES) + cols - 1) // cols if STREAMER_THEMES else 0)
+    pthemes = packs.theme_list(i18n.LANG)               # themes from downloaded packs (packs.py)
+    if pthemes:
+        dl = label(T("Downloaded themes"), muted=True)
+        dl.setProperty("noTranslate", True)
+        grid.addWidget(dl, prow_, 0, 1, cols)
+    for n_, (name_, th) in enumerate(pthemes):
+        b = QPushButton()
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_)
+        b.setProperty("noTranslate", True)
+        b.setIcon(QIcon(game_themes.button_icon(th["theme_fx"], th)))
+        b.setIconSize(QSize(24, 24))
+        b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
+                        "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
+        b.clicked.connect(lambda _, t=th: on_pick(t))
+        grid.addWidget(b, prow_ + 1 + n_ // cols, n_ % cols)
     return grid
 
 FA_EN_RESTART = {"fa": "برای تغییر زبان به فارسی، RetChat دوباره اجرا شود؟",
@@ -254,6 +273,9 @@ class Bridge(QObject):
     update_failed = pyqtSignal(str, bool)       # error text, during download?
     update_progress = pyqtSignal(int, int)
     update_ready = pyqtSignal(str)              # path of the downloaded exe
+    packs_found = pyqtSignal(object, bool, str)  # new / updated packs on GitHub, manual check?, error
+    packs_done = pyqtSignal(object, str)         # names of installed packs, error
+    packs_progress = pyqtSignal(str)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -277,7 +299,7 @@ SETTING_PARTS = (
     ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots")),
     ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
     ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
-    ("other", "OBS, language and updates", ("obs", "lang", "check_updates")),
+    ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs")),
 )
 BACKUP_KEEP = 7                                   # daily backup copies to keep
 
@@ -744,7 +766,13 @@ class MainWindow(QMainWindow):
         self.bridge.update_failed.connect(self._on_update_failed)
         self.bridge.update_progress.connect(self._on_update_progress)
         self.bridge.update_ready.connect(self._on_update_ready)
+        self.bridge.packs_found.connect(self._on_packs_found)
+        self.bridge.packs_done.connect(self._on_packs_done)
+        self.bridge.packs_progress.connect(lambda t: self.pack_status.setText(t))
         self.check_updates = True
+        self.check_packs_on = True             # look for new themes / looks on GitHub at start
+        self._pack_updates: list = []
+        packs.refresh(VERSION)
         self._update_info = None
         self._updating = False
         self._shutdown_box = None
@@ -780,6 +808,8 @@ class MainWindow(QMainWindow):
         self.load_settings()
         if self.check_updates:
             QTimer.singleShot(4000, self.start_update_check)    # quietly look for a newer RetChat
+        if self.check_packs_on:
+            QTimer.singleShot(6000, lambda: self.check_packs(False))   # …and for new themes / looks
         theme.fit_number_boxes(self)
 
         self._tick = QTimer(self)
@@ -797,6 +827,7 @@ class MainWindow(QMainWindow):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(0)
         cl.addWidget(self._build_update_bar())
+        cl.addWidget(self._build_pack_bar())
         split = QSplitter()
         split.setHandleWidth(1)
         cl.addWidget(split, 1)
@@ -1146,6 +1177,35 @@ class MainWindow(QMainWindow):
         r.addLayout(grid)
         r.addStretch()
         v.addLayout(r)
+        self._theme_row, self._theme_grid = r, grid
+        # downloaded themes and special looks (packs from GitHub or a file – no app update needed)
+        v.addWidget(label("Downloaded themes and looks", "h3"))
+        ph = label("New themes and special looks for streamers come as small packs – RetChat downloads them from "
+                   "GitHub, no app update needed.", muted=True)
+        ph.setWordWrap(True)
+        v.addWidget(ph)
+        pr_ = QHBoxLayout()
+        self.pack_get_btn = button("🔄  Get new themes", lambda: self.check_packs(True), "primary",
+                                   "Look on GitHub for new or updated themes and looks and download them")
+        pr_.addWidget(self.pack_get_btn)
+        pr_.addWidget(button("📥  Install from file…", self.install_pack_file, None,
+                             "Install a pack folder or .zip – e.g. one an AI made – after checking it"))
+        pr_.addStretch()
+        v.addLayout(pr_)
+        pr2 = QHBoxLayout()
+        pr2.addWidget(button("📁  Open packs folder", self.open_packs_folder, "ghost"))
+        pr2.addStretch()
+        v.addLayout(pr2)
+        self.pack_status = label("", muted=True)
+        self.pack_status.setWordWrap(True)
+        self.pack_status.setProperty("noTranslate", True)
+        v.addWidget(self.pack_status)
+        self.pack_list_box = QWidget()
+        self.pack_list = QVBoxLayout(self.pack_list_box)
+        self.pack_list.setContentsMargins(0, 0, 0, 0)
+        self.pack_list.setSpacing(3)
+        v.addWidget(self.pack_list_box)
+        self.refresh_packs_ui()
         btip = ("Effect and game themes: some messages get a big theme effect – Thunder strikes lightning, "
                 "Matrix a code storm, Football scores a goal, PUBG drops a supply crate…")
         self.burst_cb = QCheckBox("Big effects on messages")
@@ -1573,6 +1633,10 @@ class MainWindow(QMainWindow):
         self.upd_cb.setToolTip("Asks GitHub once at start whether a newer RetChat is out (no personal data is sent)")
         self.upd_cb.toggled.connect(lambda on: (setattr(self, "check_updates", on), self.save_settings()))
         v.addWidget(self.upd_cb)
+        self.packs_cb = QCheckBox("Check for new themes when RetChat starts")
+        self.packs_cb.setToolTip("Asks GitHub once at start whether new themes or looks are out (no personal data is sent)")
+        self.packs_cb.toggled.connect(lambda on: (setattr(self, "check_packs_on", on), self.save_settings()))
+        v.addWidget(self.packs_cb)
         ur = QHBoxLayout()
         ur.addWidget(button("Check now", lambda: self.start_update_check(manual=True)))
         self.upd_status = label(T("You have version {v}.").format(v=VERSION), muted=True)
@@ -1772,6 +1836,12 @@ class MainWindow(QMainWindow):
     def _obs_on(self) -> bool:
         return self.obs_cb.isChecked() and self.obs.port is not None
 
+    @staticmethod
+    def _obs_pack_look(kind) -> dict:
+        """For a pack user look: the look itself + its pack id (the OBS page draws it, pictures from /packs/…)."""
+        got = packs.look_of(kind) if packs.is_pack_fx(kind) else None
+        return {"sp_look": got[1], "sp_pack": got[0]["id"]} if got else {}
+
     def _obs_config(self):
         if not hasattr(self, "obs_cb") or not self.obs_cb.isChecked():
             return
@@ -1786,7 +1856,9 @@ class MainWindow(QMainWindow):
         cfg.update(layout=st.layout, radius=st.radius, show_time=st.show_time, anim_in=st.anim_in,
                    fade_after=st.fade_after, border_width=st.border_width, border_color=st.border_color,
                    name_scale=st.name_scale, show_avatars=st.show_avatars, rain_in_chat=st.rain_obs_chat,
-                   theme_fx=st.theme_fx, font_family=st.family(), bg_alpha=st.bg_alpha)
+                   theme_fx=st.theme_fx, font_family=st.family(), bg_alpha=st.bg_alpha, lang=i18n.LANG)
+        pk = packs.pack_of_fx(st.theme_fx)                   # a downloaded pack theme: send its description
+        cfg["pack"] = {"id": pk["id"], "theme": pk["theme"]} if pk and pk.get("theme") else None
         nc = QColor(st.name_bg)
         cfg["name_rgba"] = f"rgba({nc.red()},{nc.green()},{nc.blue()},{st.bubble_alpha:.2f})"
         self.obs.publish("config", cfg)
@@ -1815,6 +1887,7 @@ class MainWindow(QMainWindow):
             "trig_color": m.get("_trigger_color") or "#7c5cff",
             **dict(zip(("fx", "fxc"), effect_for(m, st.effects))),
             "special": special_for(m) or "",            # built-in look of a few streamers (special_users.py)
+            **self._obs_pack_look(special_for(m)),
             "sp_text": T("haha"),
             "proxy": m.get("proxy") or "",
             "avatar": m.get("avatar") or "",
@@ -2386,7 +2459,11 @@ class MainWindow(QMainWindow):
             self.overlay.view.burst(msg)
         if self.obs_cb.isChecked():
             mid = f"{msg.get('source', '')}|{msg.get('id', '')}" if msg else ""
-            self.obs.publish("burst", {"fx": st.theme_fx, "id": mid, "label": T("GOAL!"), "sosis": T("SOSIS!")})
+            payload = {"fx": st.theme_fx, "id": mid, "label": T("GOAL!"), "sosis": T("SOSIS!")}
+            th = packs.theme_of_fx(st.theme_fx)
+            if th and th["big_effects"]:                     # a pack theme: send one of its big effects
+                payload.update(pack_id=packs.pack_of_fx(st.theme_fx)["id"], pack_effect=random.choice(th["big_effects"]))
+            self.obs.publish("burst", payload)
 
     def _test_burst(self):
         if self.style_.theme_fx == "none":
@@ -2765,6 +2842,195 @@ class MainWindow(QMainWindow):
             self.elev_warn.hide()
 
     # ── updates ─────────────────────────────────────────────────────────────────
+    # ── packs: themes and looks from GitHub / files ───────────────────────────
+    def _build_pack_bar(self) -> QWidget:
+        bar = QFrame()
+        bar.setObjectName("packBar")
+        bar.setStyleSheet("QFrame#packBar{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0f766e,stop:1 #14b8a6);}"
+                          "QFrame#packBar QLabel{color:white;background:transparent;}"
+                          "QFrame#packBar QPushButton{background:white;color:#0f5c56;border:none;border-radius:7px;"
+                          "padding:5px 14px;font-weight:700;}"
+                          "QFrame#packBar QPushButton#packClose{background:transparent;color:white;padding:2px 8px;}")
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(14, 6, 10, 6)
+        self.pack_bar_text = QLabel("")
+        h.addWidget(self.pack_bar_text, 1)
+        self.pack_bar_btn = QPushButton(T("Get them"))
+        self.pack_bar_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pack_bar_btn.clicked.connect(self.download_packs)
+        h.addWidget(self.pack_bar_btn)
+        x = QPushButton("✕")
+        x.setObjectName("packClose")
+        x.setToolTip(T("Hide until RetChat starts again"))
+        x.clicked.connect(bar.hide)
+        h.addWidget(x)
+        bar.hide()
+        self.pack_bar = bar
+        return bar
+
+    def check_packs(self, manual: bool):
+        """Ask GitHub's pack index for new / updated packs (in the background)."""
+        import threading
+        import pack_hub
+        if manual:
+            self.pack_status.setText(T("Looking on GitHub for new themes…"))
+            self.pack_get_btn.setEnabled(False)
+
+        def work():
+            try:
+                found = pack_hub.updates(pack_hub.fetch_index(), VERSION)
+                self.bridge.packs_found.emit(found, manual, "")
+            except Exception as exc:
+                self.bridge.packs_found.emit([], manual, str(exc))
+        threading.Thread(target=work, daemon=True, name="PackCheck").start()
+
+    def _pack_label(self, e: dict) -> str:
+        return packs.label(e.get("name") or {}, i18n.LANG, e.get("id", "?"))
+
+    def _on_packs_found(self, found, manual: bool, err: str):
+        self._pack_updates = list(found or [])
+        self.pack_get_btn.setEnabled(True)
+        if err:
+            if manual:
+                self.pack_status.setText(T("Could not reach GitHub ({e}).").format(e=err))
+            return
+        if not found:
+            if manual:
+                self.pack_status.setText(T("You have all themes and looks – nothing new on GitHub."))
+            return
+        names = ", ".join(self._pack_label(e) for e in found[:4]) + ("…" if len(found) > 4 else "")
+        if manual:
+            self.download_packs()
+            return
+        self.pack_bar_text.setText("🎨  " + T("{n} new themes or looks are available: {names}").format(n=len(found), names=names))
+        self.pack_bar.show()
+
+    def download_packs(self):
+        import threading
+        import pack_hub
+        todo = list(self._pack_updates)
+        if not todo:
+            return
+        self.pack_bar.hide()
+        self.pack_get_btn.setEnabled(False)
+
+        def work():
+            ok, errs = [], []
+            for e in todo:
+                self.bridge.packs_progress.emit(T("Downloading {name}…").format(name=self._pack_label(e)))
+                try:
+                    pack_hub.install(e, VERSION)
+                    ok.append(self._pack_label(e))
+                except Exception as exc:
+                    errs.append(f"{self._pack_label(e)}: {exc}")
+            self.bridge.packs_done.emit(ok, "; ".join(errs))
+        threading.Thread(target=work, daemon=True, name="PackDownload").start()
+
+    def _on_packs_done(self, ok, err: str):
+        self.pack_get_btn.setEnabled(True)
+        self._pack_updates = []
+        packs.refresh(VERSION)
+        self.rebuild_theme_grid()
+        self.refresh_packs_ui()
+        msg = T("Installed: {names}").format(names=", ".join(ok)) if ok else ""
+        if err:
+            msg = (msg + "  ·  " if msg else "") + T("Not installed: {e}").format(e=err)
+        self.pack_status.setText(msg)
+        if ok:
+            self.log_activity("🎨 " + msg)
+
+    def install_pack_file(self):
+        import pack_hub
+        path, _ = QFileDialog.getOpenFileName(self, T("Install a pack"), str(downloads_dir()),
+                                              T("Pack (pack.json or .zip)") + " (pack.json *.zip)")
+        if not path:
+            return
+        if Path(path).name.lower() == "pack.json":
+            path = str(Path(path).parent)
+        try:
+            pack = pack_hub.install_from(path, VERSION)
+        except Exception as exc:
+            QMessageBox.warning(self, "RetChat", T("This pack can't be installed:\n{e}").format(e=exc))
+            return
+        self.rebuild_theme_grid()
+        self.refresh_packs_ui()
+        self.pack_status.setText(T("Installed: {names}").format(names=packs.label(pack["name"], i18n.LANG, pack["id"])))
+
+    def remove_pack(self, pid: str):
+        import pack_hub
+        pack = packs.get(pid)
+        if not pack:
+            return
+        name = packs.label(pack["name"], i18n.LANG, pid)
+        if QMessageBox.question(self, "RetChat", T("Remove “{name}”?").format(name=name)) != QMessageBox.StandardButton.Yes:
+            return
+        if packs.is_pack_fx(self.style_.theme_fx) and self.style_.theme_fx == packs.fx_of(pid):
+            self.style_.theme_fx = "none"
+        pack_hub.remove(pid, VERSION)
+        self.rebuild_theme_grid()
+        self.refresh_packs_ui()
+        self._apply_style()
+
+    def open_packs_folder(self):
+        from PyQt6.QtGui import QDesktopServices
+        from PyQt6.QtCore import QUrl
+        d = packs.packs_dir()
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(d)))
+
+    def rebuild_theme_grid(self):
+        """Put a fresh theme grid in place (after packs were added or removed) – no restart needed."""
+        old = getattr(self, "_theme_grid", None)
+        if old is None:
+            return
+        while old.count():
+            it_ = old.takeAt(0)
+            if it_.widget():
+                it_.widget().hide()
+                it_.widget().deleteLater()
+        idx = self._theme_row.indexOf(old)
+        self._theme_row.removeItem(old)
+        self._theme_grid = theme_grid(self.apply_theme)
+        self._theme_row.insertLayout(idx, self._theme_grid)
+
+    def refresh_packs_ui(self):
+        while self.pack_list.count():
+            it_ = self.pack_list.takeAt(0)
+            if it_.widget():
+                it_.widget().hide()
+                it_.widget().deleteLater()
+        for pk in packs.all_packs():
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(4, 0, 0, 0)
+            what = []
+            if pk["theme"]:
+                what.append(T("theme"))
+            for u in pk["users"]:
+                what.append(T("look for {names}").format(names=", ".join(u["names"][:3])))
+            src = T("built in") if pk.get("source") == "bundled" else T("downloaded")
+            t = QLabel(f"<b>{packs.label(pk['name'], i18n.LANG, pk['id'])}</b> {pk['version']} · "
+                       f"{' · '.join(what)} · <span style='color:#8a90a8'>{src}</span>")
+            t.setProperty("noTranslate", True)
+            t.setWordWrap(True)
+            h.addWidget(t, 1)
+            if pk.get("source") != "bundled":
+                x = QPushButton("✕")
+                x.setObjectName("ghost")
+                x.setFixedSize(26, 22)
+                x.setToolTip(T("Remove"))
+                x.clicked.connect(lambda _, p_=pk["id"]: self.remove_pack(p_))
+                h.addWidget(x)
+            self.pack_list.addWidget(row)
+        bad = len(packs.PROBLEMS)
+        if bad:
+            w = label(T("{n} pack(s) could not be loaded – see pack_tool.py validate").format(n=bad), muted=True)
+            w.setProperty("noTranslate", True)
+            self.pack_list.addWidget(w)
+
     def _build_update_bar(self) -> QWidget:
         """A slim bar at the very top that appears when a newer RetChat is out."""
         bar = QFrame()
@@ -3050,6 +3316,7 @@ class MainWindow(QMainWindow):
             "groups": [{"name": k, **v} for k, v in self.bm.groups.items()],
             "exclusive_groups": self.exclusive_groups,
             "check_updates": self.check_updates,
+            "check_packs": self.check_packs_on,
             "style": self.style_.to_dict(),
             "scancode": self.sender.use_scancode,
             "animate": self.images.animate,
@@ -3130,6 +3397,10 @@ class MainWindow(QMainWindow):
                                              "collapsed": bool(g.get("collapsed", False))}
         self.exclusive_groups = bool(data.get("exclusive_groups", False))
         self.check_updates = bool(data.get("check_updates", True))
+        self.check_packs_on = bool(data.get("check_packs", True))
+        self.packs_cb.blockSignals(True)
+        self.packs_cb.setChecked(self.check_packs_on)
+        self.packs_cb.blockSignals(False)
         self.upd_cb.blockSignals(True)
         self.upd_cb.setChecked(self.check_updates)
         self.upd_cb.blockSignals(False)
@@ -3242,6 +3513,7 @@ def main():
             return False
         return True
 
+    packs.refresh(VERSION)                          # downloaded themes / looks (the tutorial's theme grid shows them)
     welcome = None
     if first_run:                                   # first start: the welcome tutorial
         from onboarding import Welcome

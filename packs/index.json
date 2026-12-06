@@ -1,0 +1,189 @@
+{
+ "format": 1,
+ "packs": [
+  {
+   "id": "demo_robot",
+   "version": "1.0.0",
+   "min_app": "4.5",
+   "name": {
+    "en": "Demo robot",
+    "fa": "ربات نمونه"
+   },
+   "author": "RetChat example",
+   "theme": false,
+   "users": [
+    "retchat_demo"
+   ],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 1133,
+     "sha256": "ad51683dc65793af77f9402e6ef50ccce4fbc49f099c7c7b81ea07a6474628ec"
+    },
+    {
+     "name": "circuit.svg",
+     "size": 295,
+     "sha256": "224ea84d77c5d52a2f2906d4ae030a95cd7312d54439cc1ca74a5082be298f5d"
+    },
+    {
+     "name": "robot1.svg",
+     "size": 1236,
+     "sha256": "319b9af1c032bfc86ed1ed9d6f487017f6e59a731630a02c32c51593361d546a"
+    },
+    {
+     "name": "robot2.svg",
+     "size": 1238,
+     "sha256": "b95215ad6f54a48bb55d2140e863bd8b026d2e59b466c34afddba764d20dd486"
+    },
+    {
+     "name": "robot3.svg",
+     "size": 1236,
+     "sha256": "7373119f7aad64275ce972d4633b1dd5090445cb4d7d679a2d79a816ccd7df9b"
+    },
+    {
+     "name": "spark.svg",
+     "size": 151,
+     "sha256": "5ed7399cd30f8ad870e90891b63b7f9b6327d1f153a18b17d5aacba441cfa5c2"
+    }
+   ]
+  },
+  {
+   "id": "ocean_jelly",
+   "version": "1.0.0",
+   "min_app": "4.5",
+   "name": {
+    "en": "Ocean Jelly",
+    "fa": "عروس دریایی"
+   },
+   "author": "RetChat example",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 2040,
+     "sha256": "f5fe8529d711a0a84f7f07418fd54b8be9d355fed91fb93425b83e06d924fc4c"
+    },
+    {
+     "name": "bubble.svg",
+     "size": 274,
+     "sha256": "2000201e3aebbe57d660c6ec7056c921eacd8a14dad1459b035ac1b3a84d0339"
+    },
+    {
+     "name": "icon.svg",
+     "size": 685,
+     "sha256": "e10c1cec9be04cf29a1628d862dc50d7b64ffbce515068807912503d505b1ab5"
+    },
+    {
+     "name": "jellyfish.svg",
+     "size": 1368,
+     "sha256": "a4c4a3668fe2c7d39b81cf07eb0a563ca30044ea7eca2f1e191f8f645eb20360"
+    },
+    {
+     "name": "ripples.svg",
+     "size": 267,
+     "sha256": "30c6e3919d12689fe528c71fafa14040fd2d1f2fb68a42f2ac88a1f2177ca102"
+    },
+    {
+     "name": "waves.svg",
+     "size": 530,
+     "sha256": "6e9538701c7fcc27e205735ed7a6bba5f97ccd48f1928b9342c9f925c6d3ba7f"
+    }
+   ]
+  },
+  {
+   "id": "sausage_party",
+   "version": "1.0.0",
+   "min_app": "4.5",
+   "name": {
+    "en": "Sausage Party",
+    "fa": "مهمونی سوسیس"
+   },
+   "author": "RetChat example (a pack version of the sausage idea)",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 3257,
+     "sha256": "ae8a63fa63afb5e9a4965902dad79241d168533660c60706ba6eecf4ae343035"
+    },
+    {
+     "name": "cheer.svg",
+     "size": 1877,
+     "sha256": "ad7e0df26feb09a45da493c2c3bf398bf87869c2cc20b73f76c49c7a3437c3f8"
+    },
+    {
+     "name": "ember.svg",
+     "size": 176,
+     "sha256": "4ed3a557cd0c8601dcd559b931896fdf59e9360ae6ac9183acf6904af4c7c88a"
+    },
+    {
+     "name": "flame.svg",
+     "size": 379,
+     "sha256": "82d0afd52a0403eae5e065cbf7b73ae0d5f3a324166c92358d2958d00bf089c5"
+    },
+    {
+     "name": "flames.svg",
+     "size": 457,
+     "sha256": "aa3ae1e5579f7a7ccc6b67929cd5dd13c7070699c64d58fd13fc58b3e1c8d3bd"
+    },
+    {
+     "name": "halftone.svg",
+     "size": 198,
+     "sha256": "2beeb44e077f3e785867dbda5d753c27758e7fca2913092d3ace4c1a0b6f428b"
+    },
+    {
+     "name": "icon.svg",
+     "size": 783,
+     "sha256": "ef92bf3aaf12168c2736aadd885c11db159570451e34d4a420bba74b97bfc99f"
+    },
+    {
+     "name": "ketchup.svg",
+     "size": 257,
+     "sha256": "608df8fd05cec557b56400416fb6bd04caefcd3bbea19391919d864892fd5d76"
+    },
+    {
+     "name": "mustard.svg",
+     "size": 303,
+     "sha256": "4bab61453f452f6be06d01061d427a91351046cc2f97d407cc09bf5f2200b3b5"
+    },
+    {
+     "name": "mustard_drop.svg",
+     "size": 257,
+     "sha256": "15b05d75ff5754c08639848f44171d1c4cf099ed21cb1ff8d351ee78d4a747cc"
+    },
+    {
+     "name": "run1.svg",
+     "size": 1877,
+     "sha256": "c44dfe01682091ccb8cc46cb5055bca644190c50a1d239960012cb55a3d0f08e"
+    },
+    {
+     "name": "run2.svg",
+     "size": 1875,
+     "sha256": "edc000d01660e4ad1fea84975f569362c48fb895654889b5edb4c25de318cf08"
+    },
+    {
+     "name": "walk1.svg",
+     "size": 1896,
+     "sha256": "591ebb6bd40322bb61c706c5a42806fd50f51b5f0a7b25470f3f6b75f446e987"
+    },
+    {
+     "name": "walk2.svg",
+     "size": 1897,
+     "sha256": "fa3b7c10cb89d450b884fd9bd21ba64ba69dc46d6344cb6a04415e3c6d0812d1"
+    },
+    {
+     "name": "walk3.svg",
+     "size": 1896,
+     "sha256": "de91536aad43f73191e22b997246a571e7ebcb1adebcf34697f646ecaf6468ff"
+    },
+    {
+     "name": "walk4.svg",
+     "size": 1897,
+     "sha256": "de25fd61ca52939c47e983413580aa2457d6f5500b2e08aaec86e3777284affe"
+    }
+   ]
+  }
+ ]
+}

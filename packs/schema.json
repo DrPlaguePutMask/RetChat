@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/DrPlaguePutMask/RetChat/packs/schema.json",
+  "title": "RetChat pack (format 1)",
+  "description": "A theme and/or special looks for chat names. Data only: pack.json + SVG/PNG/GIF/WEBP pictures. See packs/README.md.",
+  "type": "object",
+  "required": ["format", "id", "version", "name"],
+  "anyOf": [{"required": ["theme"]}, {"required": ["users"]}],
+  "properties": {
+    "format": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,39}$"},
+    "version": {"type": "string"},
+    "min_app": {"type": "string"},
+    "name": {"$ref": "#/$defs/text"},
+    "author": {"type": "string"},
+    "theme": {"$ref": "#/$defs/theme"},
+    "users": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/user"}}
+  },
+  "$defs": {
+    "text": {"oneOf": [{"type": "string"},
+                       {"type": "object", "properties": {"en": {"type": "string"}, "fa": {"type": "string"}},
+                        "additionalProperties": false}]},
+    "color": {"type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
+    "picture": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\.(svg|png|gif|webp)$"},
+    "range": {"oneOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}]},
+    "unit": {"type": "number", "minimum": 0, "maximum": 1},
+    "area": {"type": "object", "properties": {"x": {"$ref": "#/$defs/range"}, "y": {"$ref": "#/$defs/range"}}},
+    "art": {"type": "object", "properties": {
+      "image": {"$ref": "#/$defs/picture"},
+      "frames": {"oneOf": [{"type": "array", "items": {"$ref": "#/$defs/picture"}, "minItems": 1, "maxItems": 24},
+                           {"type": "integer", "minimum": 1, "maximum": 64}]},
+      "sheet": {"$ref": "#/$defs/picture"},
+      "columns": {"type": "integer", "minimum": 1},
+      "fps": {"type": "number", "minimum": 1, "maximum": 30}}},
+    "motion": {"oneOf": [
+      {"type": "string", "enum": ["none", "drift", "bob", "float", "spin", "pulse", "parallax"]},
+      {"type": "object", "properties": {"type": {"enum": ["none", "drift", "bob", "float", "spin", "pulse", "parallax"]},
+                                        "speed": {"type": "number"}, "amount": {"type": "number"}}},
+      {"type": "array", "maxItems": 24, "items": {"type": "object", "properties": {
+        "t": {"$ref": "#/$defs/unit"}, "x": {"type": "number"}, "y": {"type": "number"}, "rotate": {"type": "number"},
+        "scale": {"type": "number"}, "opacity": {"$ref": "#/$defs/unit"}}}}]},
+    "particles": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {
+      "image": {"$ref": "#/$defs/picture"}, "emoji": {"type": "string", "maxLength": 8},
+      "count": {"type": "integer", "minimum": 1, "maximum": 60}, "size": {"$ref": "#/$defs/range"},
+      "speed": {"$ref": "#/$defs/range"}, "direction": {"enum": ["up", "down", "left", "right", "float"]},
+      "spin": {"type": "number"}, "fade": {"type": "boolean"}, "opacity": {"$ref": "#/$defs/unit"},
+      "around": {"enum": ["area", "box"]}}}},
+    "mover": {"allOf": [{"$ref": "#/$defs/art"}, {"type": "object", "properties": {
+      "art": {"$ref": "#/$defs/art"}, "count": {"type": "integer", "minimum": 1, "maximum": 12},
+      "size": {"$ref": "#/$defs/range"}, "bounds": {"$ref": "#/$defs/area"},
+      "path": {"enum": ["walk", "bounce", "float", "orbit", "points", "fall", "rise"]},
+      "points": {"type": "array", "maxItems": 16, "items": {"type": "array", "items": {"$ref": "#/$defs/unit"}, "minItems": 2, "maxItems": 2}},
+      "speed": {"$ref": "#/$defs/range"}, "every": {"type": "number", "minimum": 0, "maximum": 120},
+      "flip": {"type": "boolean"}, "face": {"enum": ["right", "left"]}, "front": {"type": "boolean"},
+      "opacity": {"$ref": "#/$defs/unit"}, "motion": {"$ref": "#/$defs/motion"}}}]},
+    "decor": {"allOf": [{"$ref": "#/$defs/art"}, {"type": "object", "properties": {
+      "art": {"$ref": "#/$defs/art"}, "on": {"enum": ["box", "tab"]},
+      "anchor": {"enum": ["top-left", "top-right", "bottom-left", "bottom-right", "top", "bottom", "left", "right",
+                          "center", "stretch-bottom", "stretch-top"]},
+      "size": {"type": "number", "minimum": 4, "maximum": 200}, "opacity": {"$ref": "#/$defs/unit"},
+      "inside": {"type": "boolean"}, "mirror_rtl": {"type": "boolean"}, "motion": {"$ref": "#/$defs/motion"}}}]},
+    "step": {"type": "object", "minProperties": 1, "maxProperties": 1, "properties": {
+      "flash": {"type": "object"}, "burst": {"type": "object"}, "sprite": {"type": "object"},
+      "ring": {"type": "object"}, "text": {"type": "object"}}, "additionalProperties": false},
+    "theme": {"type": "object", "properties": {
+      "colors": {"type": "object", "properties": {
+        "text": {"$ref": "#/$defs/color"}, "name": {"$ref": "#/$defs/color"}, "box": {"$ref": "#/$defs/color"},
+        "tab": {"$ref": "#/$defs/color"}, "border": {"$ref": "#/$defs/color"}, "background": {"$ref": "#/$defs/color"},
+        "box_opacity": {"$ref": "#/$defs/unit"}}},
+      "shape": {"type": "object", "properties": {
+        "radius": {"type": "number", "minimum": 0, "maximum": 30}, "border_width": {"type": "number", "minimum": 0, "maximum": 6},
+        "outline": {"$ref": "#/$defs/color"},
+        "glow": {"type": "object", "properties": {"color": {"$ref": "#/$defs/color"},
+                 "strength": {"type": "number", "minimum": 0, "maximum": 1.5}, "pulse": {"type": "number", "minimum": 0, "maximum": 10}}}}},
+      "name_font": {"type": "object", "properties": {"family": {"type": "string"},
+        "weight": {"type": "integer", "minimum": 100, "maximum": 900}, "italic": {"type": "boolean"},
+        "caps": {"type": "boolean"}, "spacing": {"type": "number", "minimum": -10, "maximum": 40}}},
+      "textures": {"type": "object", "properties": {"box": {"$ref": "#/$defs/picture"}, "tab": {"$ref": "#/$defs/picture"},
+                   "opacity": {"$ref": "#/$defs/unit"}}},
+      "decor": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/decor"}},
+      "icon": {"$ref": "#/$defs/picture"},
+      "background": {"type": "object", "properties": {
+        "gradient": {"type": "array", "maxItems": 4, "items": {"$ref": "#/$defs/color"}},
+        "layers": {"type": "array", "maxItems": 5, "items": {"type": "object", "required": ["image"], "properties": {
+          "image": {"$ref": "#/$defs/picture"}, "anchor": {"enum": ["bottom", "top", "center", "fill", "tile"]},
+          "height": {"type": "number", "minimum": 0.05, "maximum": 1}, "opacity": {"$ref": "#/$defs/unit"},
+          "motion": {"$ref": "#/$defs/motion"}}}},
+        "particles": {"$ref": "#/$defs/particles"},
+        "movers": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/mover"}}}},
+      "big_effects": {"type": "array", "maxItems": 4, "items": {"type": "object", "required": ["steps"], "properties": {
+        "name": {"$ref": "#/$defs/text"}, "duration": {"type": "number", "minimum": 0.4, "maximum": 5},
+        "steps": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/step"}}}}},
+      "rain": {"type": "object", "properties": {"image": {"$ref": "#/$defs/picture"}, "emoji": {"type": "string"},
+               "size": {"type": "number", "minimum": 12, "maximum": 96}}}}},
+    "user": {"type": "object", "required": ["names"], "properties": {
+      "names": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string"}},
+      "platforms": {"type": "array", "items": {"enum": ["*", "kick", "twitch", "youtube", "aparat", "onefa"]}},
+      "override": {"type": "boolean"},
+      "look": {"type": "object", "properties": {
+        "colors": {"type": "object", "properties": {"box": {"$ref": "#/$defs/color"}, "border": {"$ref": "#/$defs/color"},
+                   "name": {"$ref": "#/$defs/color"}}},
+        "glow": {"type": "object", "properties": {"color": {"$ref": "#/$defs/color"}, "strength": {"type": "number"},
+                 "pulse": {"type": "number"}}},
+        "texture": {"$ref": "#/$defs/picture"}, "texture_opacity": {"$ref": "#/$defs/unit"},
+        "character": {"allOf": [{"$ref": "#/$defs/art"}, {"type": "object", "properties": {
+          "size": {"type": "number", "minimum": 0.3, "maximum": 2}, "side": {"enum": ["end", "start"]},
+          "path": {"enum": ["stand", "walk", "orbit", "peek", "bounce"]}, "speed": {"type": "number"},
+          "face": {"enum": ["right", "left"]}, "flip_rtl": {"type": "boolean"}, "motion": {"$ref": "#/$defs/motion"},
+          "loop": {"type": "number", "minimum": 0.3, "maximum": 30}}}]},
+        "say": {"type": "object", "properties": {"lines": {"oneOf": [{"type": "array", "items": {"type": "string"}},
+                 {"type": "object", "properties": {"en": {"type": "array"}, "fa": {"type": "array"}}}]},
+                 "every": {"type": "number", "minimum": 2, "maximum": 60}}},
+        "particles": {"$ref": "#/$defs/particles"}}}}}
+  }
+}

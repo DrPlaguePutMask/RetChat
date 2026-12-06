@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "demo_robot",
+  "version": "1.0.0",
+  "min_app": "4.5",
+  "name": {"en": "Demo robot", "fa": "ربات نمونه"},
+  "author": "RetChat example",
+  "users": [{
+    "names": ["retchat_demo"],
+    "platforms": ["*"],
+    "look": {
+      "colors": {"box": "#10142a", "border": "#7dfcff", "name": "#7dfcff", "tab": "#262b55"},
+      "glow": {"color": "#7dfcff", "strength": 0.7, "pulse": 2},
+      "texture": "circuit.svg",
+      "texture_opacity": 0.6,
+      "character": {"frames": ["robot1.svg", "robot1.svg", "robot1.svg", "robot2.svg", "robot1.svg", "robot3.svg", "robot3.svg"],
+                    "fps": 3, "size": 1.0, "side": "end", "path": "walk", "speed": 30, "face": "right",
+                    "motion": [{"t": 0, "y": 0}, {"t": 0.5, "y": -3}, {"t": 1, "y": 0}], "loop": 0.6},
+      "say": {"lines": {"en": ["Beep boop!", "Hello, chat!", "Calculating... GG"], "fa": ["بیپ بوپ!", "سلام چت!", "در حال محاسبه... جی‌جی"]}, "every": 6},
+      "particles": [{"image": "spark.svg", "count": 6, "around": "box", "size": [6, 12], "speed": [10, 30], "spin": 180}]
+    }
+  }]
+}

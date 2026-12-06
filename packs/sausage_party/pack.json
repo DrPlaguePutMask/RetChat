@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "sausage_party",
+  "version": "1.0.0",
+  "min_app": "4.5",
+  "name": {"en": "Sausage Party", "fa": "مهمونی سوسیس"},
+  "author": "RetChat example (a pack version of the sausage idea)",
+  "theme": {
+    "colors": {"text": "#fff4e8", "name": "#ffd23f", "box": "#150b09", "tab": "#c4161c",
+               "border": "#ff7a1a", "background": "#0a0505", "box_opacity": 0.93},
+    "shape": {"radius": 14, "border_width": 2, "outline": "#000000",
+              "glow": {"color": "#ff6a00", "strength": 0.45, "pulse": 0}},
+    "name_font": {"family": "Arial Black", "weight": 900},
+    "textures": {"box": "halftone.svg", "opacity": 0.9},
+    "decor": [
+      {"image": "flames.svg", "on": "box", "anchor": "top-right", "size": 42, "opacity": 0.8},
+      {"image": "mustard.svg", "on": "tab", "anchor": "stretch-bottom", "size": 6, "opacity": 0.9}
+    ],
+    "icon": "icon.svg",
+    "background": {
+      "gradient": ["#0a0505", "#2a0806"],
+      "particles": [
+        {"image": "ember.svg", "count": 18, "size": [4, 8], "direction": "up", "speed": [20, 45], "fade": true, "opacity": 0.7}
+      ],
+      "movers": [
+        {"art": {"frames": ["walk1.svg", "walk2.svg", "walk3.svg", "walk4.svg"], "fps": 8},
+         "count": 1, "size": 56, "path": "walk", "bounds": {"x": [0, 1], "y": [0.86, 1]},
+         "speed": 70, "every": 10, "flip": true, "face": "right", "opacity": 0.9},
+        {"art": {"frames": ["run1.svg", "run2.svg"], "fps": 6},
+         "count": 1, "size": 34, "path": "bounce", "bounds": {"x": [0.05, 0.95], "y": [0.05, 0.45]},
+         "speed": 45, "flip": true, "face": "right", "opacity": 0.35,
+         "motion": [{"t": 0, "rotate": -8}, {"t": 0.5, "rotate": 8}, {"t": 1, "rotate": -8}]}
+      ]
+    },
+    "big_effects": [
+      {"name": {"en": "Hot-dog parade", "fa": "رژه‌ی هات‌داگ"}, "duration": 2.4, "steps": [
+        {"sprite": {"frames": ["run1.svg", "run2.svg"], "fps": 10, "from": "random-side", "to": "right",
+                    "y": 0.6, "size": 64, "count": 6, "stagger": 0.16, "spread": 30, "route": "hop", "length": 1.5}},
+        {"ring": {"color": "#ffd23f", "max_radius": 200, "length": 0.6}}]},
+      {"name": {"en": "Ketchup + mustard squirt", "fa": "پاشیدن سس"}, "duration": 2.0, "steps": [
+        {"burst": {"image": "ketchup.svg", "count": 14, "speed": [180, 380], "size": [10, 18], "spin": 0, "gravity": 520}},
+        {"burst": {"image": "mustard_drop.svg", "count": 14, "speed": [180, 380], "size": [10, 18], "spin": 0, "gravity": 520, "at": 0.12}},
+        {"text": {"text": {"en": "SOSIS!", "fa": "سوسیس!"}, "color": "#ffe066", "outline": "#000000", "size": 42, "at": 0.45, "length": 1.4}}]},
+      {"name": {"en": "Fire burst", "fa": "انفجار آتش"}, "duration": 1.6, "steps": [
+        {"flash": {"color": "#ff6a00", "strength": 0.3, "length": 0.25}},
+        {"burst": {"image": "flame.svg", "count": 18, "speed": [160, 360], "size": [16, 30], "spin": 90, "gravity": -60}},
+        {"burst": {"image": "ember.svg", "count": 26, "speed": [80, 260], "size": [6, 10], "gravity": -40, "at": 0.1}},
+        {"ring": {"color": "#ff5a1a", "max_radius": 260, "width": 4, "length": 0.8}}]}
+    ],
+    "rain": {"image": "cheer.svg", "size": 40}
+  }
+}

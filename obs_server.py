@@ -77,6 +77,7 @@ class ObsServer:
                 app.router.add_get("/icon/{name}", self._icon)
                 app.router.add_get("/font/{key}", self._font)
                 app.router.add_get("/media/{name}", self._media_file)
+                app.router.add_get("/packs/{pid}/{name}", self._pack_file)
                 self._runner = web.AppRunner(app, access_log=None)
                 await self._runner.setup()
                 await web.TCPSite(self._runner, "0.0.0.0" if lan else "127.0.0.1", port).start()
@@ -218,6 +219,22 @@ class ObsServer:
                 raise web.HTTPBadGateway()
         return web.Response(body=data, content_type=_sniff(data),
                             headers={"Cache-Control": "max-age=86400"})
+
+    PACK_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp"}
+
+    async def _pack_file(self, request):
+        """A picture of a loaded pack – only names the pack itself lists (no folders, no other files)."""
+        import packs
+        pack = packs.get(request.match_info["pid"])
+        name = request.match_info["name"]
+        if not pack or name not in pack.get("files", ()):
+            raise web.HTTPNotFound()
+        p = Path(pack["folder"]) / name
+        if not p.is_file():
+            raise web.HTTPNotFound()
+        return web.Response(body=p.read_bytes(), content_type=self.PACK_TYPES.get(p.suffix.lower(), "application/octet-stream"),
+                            headers={"Cache-Control": "max-age=600", "X-Content-Type-Options": "nosniff",
+                                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"})
 
     async def _logo(self, request):
         name = Path(request.match_info["name"]).name
@@ -477,6 +494,7 @@ body.viewersonly #viewers{display:flex}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
 /*GAMECSS*/
+/*PACKCSS*/
 /*STREAMERCSS*/
 /* ── special users (drplague / drxplague, ttvgirl, r3stive): own animated look, see special_users.py ── */
 .msg.sp{position:relative;--spw:3.9em;--sph:5em;min-height:var(--sph)}
@@ -622,7 +640,9 @@ function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
   document.body.classList.toggle('bubbles',(c.layout||'bubbles')!=='compact');
   r.setProperty('--bw',(c.border_width??0)+'px'); r.setProperty('--bc',c.border_color||'#3a4158');
   r.setProperty('--ns',c.name_scale??.8); r.setProperty('--namebg',c.name_rgba||'rgba(42,48,70,.88)');
-  document.body.classList.toggle('noav',c.show_avatars===false)}
+  document.body.classList.toggle('noav',c.show_avatars===false);
+  document.documentElement.lang=c.lang||'en';
+  packApply(c.pack||null)}
 function fadeSecs(){return fade>0?fade:(+cfg.fade_after||0)}
 function inAnim(m){const a=cfg.anim_in||'side';
   if(m.old||a==='none')return 'noanim'; if(a==='fade')return 'fadein';
@@ -684,6 +704,7 @@ function addMsg(m){
     const s=document.createElement('span');s.className='sep';s.textContent=': ';
     d.append(head,s,t);
   }
+  if(PK)packDecor(d,d.querySelector('.box'),d.querySelector('.head'),bubbles,m.rtl);
   if(m.special)addSpecial(m,d,d.querySelector('.box'),bubbles);
   row.append(avatarEl(m),d);
   placeRow(row,m);
@@ -797,6 +818,7 @@ function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('f
   const css=getComputedStyle(document.documentElement),user=css.getPropertyValue('--user').trim()||'#7cc4ff',bc=css.getPropertyValue('--bc').trim()||user;
   const add=(el,ms)=>{L.append(el);setTimeout(()=>el.remove(),ms)};
   const flash=(c,ms)=>{const f=document.createElement('div');f.className='fxflash';f.style.background=c;add(f,ms||1000)};
+  if(b.pack_effect){packBurst(b,x,y);return}                          // a big effect from a downloaded pack
   if(GAMEFX.includes(b.fx)){gameBurst(b,x,y,L,add,flash,user,bc)}
   else fxBurst(b,x,y,L,add,flash,user,bc)}
 // big effects of the effect themes: several variants, one picked at random each time
@@ -869,6 +891,7 @@ function fxBurst(b,x,y,L,add,flash,user,bc){
     else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
         r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}}
 /*GAMEJS*/
+/*PACKJS*/
 /*STREAMERJS*/
 // ── special users: their own animated look (drawn here; Dr Plague's figure is logo/drplague.gif) ──
 const SP_CROW='<svg class="crow" viewBox="0 0 30 20"><path class="w2" fill="#1c1a22" d="M12 10Q15 2 20 2Q17 8 15 11Z"/>'+
@@ -935,6 +958,7 @@ const SP_DET='<svg viewBox="0 0 100 130"><ellipse cx="50" cy="127" rx="24" ry="3
   '<path d="M5.4-12q1.4-3 0-6t0-6"/><animate attributeName="opacity" values=".6;0;0;0;.6" '+SP_KT+'/></g></g></g></svg>';
 function addSpecial(m,d,box,bubbles){
   const k=m.special; if(!k)return;
+  if(k.startsWith('pack:')){packLook(m,d,box,bubbles);return}          // a look from a downloaded pack
   d.classList.add('sp','sp-'+k);
   const tint=()=>{const t=document.createElement('div');t.className='sptint';return t};
   const tn=tint();(bubbles?box:d).prepend(tn);
@@ -995,6 +1019,8 @@ connect();
 
 from obs_game import GAME_CSS, GAME_JS                  # game themes (textures, backgrounds, big effects)  # noqa: E402
 PAGE = PAGE.replace("/*GAMECSS*/", GAME_CSS).replace("/*GAMEJS*/", GAME_JS)
+from obs_packs import PACK_CSS, PACK_JS                 # downloaded packs (themes + user looks from files)  # noqa: E402
+PAGE = PAGE.replace("/*PACKCSS*/", PACK_CSS).replace("/*PACKJS*/", PACK_JS)
 from obs_streamer import HOTDOG_SVG, SAUSAGE_CSS, STREAMER_CSS, STREAMER_JS   # streamer themes + specials  # noqa: E402
 PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS)
         .replace("/*SAUSAGECSS*/", SAUSAGE_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG)))

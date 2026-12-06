@@ -32,6 +32,7 @@ import i18n
 from events import event_look
 import game_themes as gt
 import special_users as spu
+import pack_render as pr
 from images import ImageCache, badge_icon, platform_icon
 from i18n import T
 
@@ -140,9 +141,10 @@ FX_CODES = ("none", "glow", "pulse", "rainbow", "rborder", "shine")
 FX_COLORS = {"og": "#fbbf24", "vip": "#f472b6", "sub": "#a78bfa"}
 FX_ROLES = ("sub", "vip", "og")
 FX_ANIMATED = {"pulse", "rainbow", "rborder", "shine"}
-THEME_FX_ANIMATED = {"matrix", "thunder", "fire", "aurora"}     # effect themes that move
-THEME_FX_BG = {"matrix", "thunder", "fire"} | set(gt.GAME_FX)  # …and draw behind the chat
-THEME_FX_BG_ANIM = {"matrix", "thunder", "fire"} | gt.GAME_BG_ANIMATED   # …with a moving background
+# effect themes that move (+ pack themes with a pulsing glow)
+THEME_FX_ANIMATED = gt.plus_packs({"matrix", "thunder", "fire", "aurora"}, lambda fx: pr.glow_live(fx, 0) is not None)
+THEME_FX_BG = gt.plus_packs({"matrix", "thunder", "fire"} | set(gt.GAME_FX))  # …and draw behind the chat
+THEME_FX_BG_ANIM = gt.plus_packs({"matrix", "thunder", "fire"} | set(gt.GAME_BG_ANIMATED), pr.has_motion)  # …moving
 MATRIX_CHARS = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789Z:=*+-<>"
 
 
@@ -1145,7 +1147,8 @@ class ChatView(QWidget):
         st = self.style_
         fx = st.theme_fx
         if fx in gt.GAME_FX:
-            return gt.glow(fx, st)
+            live = pr.glow_live(fx, now) if fx.startswith("pack:") else None   # a pack's pulsing glow
+            return live or gt.glow(fx, st)
         ph = (id(it) // 16 % 997) / 997.0 * 6.283
         if fx == "matrix":
             return QColor(st.color_user), 0.55 + 0.12 * math.sin(now * 2.2 + ph)
@@ -1909,6 +1912,8 @@ class ChatView(QWidget):
         emo = int(fs * 1.9)
         mark = "‏" if it.rtl else "‎"
         ucol = _readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user
+        if it.sp and spu.name_color(it.sp):                  # a pack user look can colour the name
+            ucol = spu.name_color(it.sp)
         if bubbles:
             ucol = gt.tab_name_color(st.theme_fx, ucol, st.name_bg)
 

@@ -1,0 +1,34 @@
+{
+  "format": 1,
+  "id": "ocean_jelly",
+  "version": "1.0.0",
+  "min_app": "4.5",
+  "name": {"en": "Ocean Jelly", "fa": "عروس دریایی"},
+  "author": "RetChat example",
+  "theme": {
+    "colors": {"text": "#e8faff", "name": "#ff8ae0", "box": "#04213a", "tab": "#0b5f8f",
+               "border": "#5fd8ff", "background": "#021222", "box_opacity": 0.9},
+    "shape": {"radius": 18, "border_width": 2, "glow": {"color": "#5fd8ff", "strength": 0.55, "pulse": 3}},
+    "name_font": {"family": "Segoe UI", "weight": 800, "italic": false, "caps": false, "spacing": 2},
+    "textures": {"box": "ripples.svg", "opacity": 0.6},
+    "icon": "icon.svg",
+    "background": {
+      "gradient": ["#021222", "#063a5c"],
+      "layers": [{"image": "waves.svg", "anchor": "bottom", "height": 0.3, "opacity": 0.7,
+                  "motion": {"type": "drift", "speed": 12}}],
+      "particles": [{"image": "bubble.svg", "count": 14, "size": [8, 22], "direction": "up", "speed": [18, 45], "fade": true},
+                    {"image": "jellyfish.svg", "count": 2, "size": [40, 60], "direction": "float", "speed": [6, 12], "opacity": 0.35}]
+    },
+    "big_effects": [
+      {"name": {"en": "Bubble storm", "fa": "طوفان حباب"}, "duration": 1.8, "steps": [
+        {"flash": {"color": "#5fd8ff", "strength": 0.25, "length": 0.3}},
+        {"burst": {"image": "bubble.svg", "count": 22, "speed": [160, 420], "size": [14, 34], "spin": 0, "gravity": -220}},
+        {"ring": {"color": "#5fd8ff", "max_radius": 240, "length": 0.8}}]},
+      {"name": {"en": "Jelly parade", "fa": "رژه‌ی عروس دریایی"}, "duration": 2.4, "steps": [
+        {"sprite": {"image": "jellyfish.svg", "from": "left", "to": "right", "y": 0.55, "size": 110, "length": 2.2,
+                    "motion": {"type": "bob", "amount": 14, "speed": 3}}},
+        {"text": {"text": {"en": "SPLASH!", "fa": "شالاپ!"}, "color": "#ff8ae0", "outline": "#03182b", "size": 46, "at": 0.4, "length": 1.6}}]}
+    ],
+    "rain": {"image": "jellyfish.svg", "size": 40}
+  }
+}
