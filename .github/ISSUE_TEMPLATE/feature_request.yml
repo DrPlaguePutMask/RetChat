@@ -1,0 +1,24 @@
+name: 💡 Feature request / پیشنهاد
+description: An idea to make RetChat better. / ایده‌ای برای بهتر شدن RetChat.
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do? / می‌خواهید چه کاری بکنید؟
+      description: Tell us the situation on your stream – what's missing or hard today. / شرایط استریمتان را بگویید.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / ایده‌ی شما
+      description: How could RetChat help? Sketches and screenshots are welcome.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / بخش
+      options: ["Chat / چت", "Triggers / تریگرها", "Games / بازی‌ها", "Themes & animation / تم و انیمیشن", "Overlay & OBS / اورلی و OBS", "Viewer counters / شمارنده‌ی بیننده", "Other / سایر"]

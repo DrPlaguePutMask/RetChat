@@ -1,0 +1,34 @@
+name: 🎨 Theme pack / بسته‌ی تم
+description: Share a theme or special look you made, for the "Get new themes" list. / بسته‌ی تمی که ساخته‌اید.
+title: "Pack: "
+labels: ["theme pack"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Packs are data only: `pack.json` + pictures (guide: [packs/README.md](https://github.com/DrPlaguePutMask/RetChat/blob/main/packs/README.md)).
+        Please check it first with `python pack_tool.py validate <folder>`. No game logos, copied game art, or pictures you may not share.
+  - type: input
+    id: name
+    attributes:
+      label: Pack name and id / نام و شناسه
+      placeholder: "Neon City (neon_city)"
+    validations:
+      required: true
+  - type: textarea
+    id: zip
+    attributes:
+      label: The pack (.zip) and screenshots / فایل zip و تصویرها
+      description: Drag the zipped pack folder and a few screenshots in here.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks / بررسی
+      options:
+        - label: "`pack_tool.py validate` shows no errors / بدون خطا"
+          required: true
+        - label: "I made the pictures myself or may share them / تصویرها را خودم ساخته‌ام یا اجازه‌ی انتشار دارم"
+          required: true
+        - label: "It looks good with Background opacity at 0 / با شفافیت پس‌زمینه‌ی ۰ هم خوب است"

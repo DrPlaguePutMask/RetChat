@@ -1,0 +1,56 @@
+name: 🐞 Bug report / گزارش مشکل
+description: Something in RetChat doesn't work as it should. / چیزی در RetChat درست کار نمی‌کند.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! English or Persian are both fine. / ممنون از گزارش! انگلیسی یا فارسی، هر دو خوب است.
+        **Security problems:** please don't post them here – see [SECURITY.md](https://github.com/DrPlaguePutMask/RetChat/blob/main/SECURITY.md).
+        Never paste stream keys, tokens or passwords.
+  - type: input
+    id: version
+    attributes:
+      label: RetChat version / نسخه
+      description: Shown under the RetChat name at the top of the window, e.g. 4.6.
+      placeholder: "4.6"
+    validations:
+      required: true
+  - type: dropdown
+    id: sites
+    attributes:
+      label: Which site(s)? / کدام سایت‌ها؟
+      multiple: true
+      options: [Twitch, Kick, YouTube, Aparat, OneFa, "Not about a site / ربطی به سایت ندارد"]
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where do you see it? / کجا دیده می‌شود؟
+      multiple: true
+      options: ["App window / پنجره‌ی برنامه", "Overlay / اورلی", "OBS page / صفحه‌ی OBS", "Triggers / تریگرها", "Games / بازی‌ها", "Themes / packs / تم‌ها و بسته‌ها", "Update / به‌روزرسانی", "Other / سایر"]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / چه اتفاقی افتاد؟
+      description: And what did you expect instead? / و انتظار چه چیزی را داشتید؟
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / مراحل تکرار
+      placeholder: |
+        1. Add the channel …
+        2. Pick the theme …
+        3. …
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots or video / تصویر یا ویدیو
+      description: Drag files in here. Hide private information first.
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version / نسخه‌ی ویندوز
+      placeholder: Windows 11
