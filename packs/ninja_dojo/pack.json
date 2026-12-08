@@ -1,0 +1,503 @@
+{
+ "format": 1,
+ "id": "ninja_dojo",
+ "version": "1.2.0",
+ "min_app": "4.6",
+ "name": {
+  "en": "Ninja Dojo",
+  "fa": "دوجوی نینجا"
+ },
+ "author": "AI test",
+ "theme": {
+  "colors": {
+   "text": "#f6e7c8",
+   "name": "#ffb347",
+   "box": "#14101c",
+   "tab": "#8e1420",
+   "border": "#e0402a",
+   "background": "#07060d",
+   "box_opacity": 0.92
+  },
+  "shape": {
+   "radius": 3,
+   "border_width": 1.5,
+   "glow": {
+    "color": "#ff9a3c",
+    "strength": 0.35,
+    "pulse": 1.5
+   },
+   "box": {
+    "corners": {
+     "top-end": {
+      "cut": 10
+     },
+     "bottom-end": "square",
+     "bottom-start": {
+      "cut": 10
+     }
+    },
+    "padding": [
+     8,
+     14
+    ],
+    "accent": {
+     "side": "start",
+     "width": 4,
+     "color": "#e0202a"
+    }
+   },
+   "tab": {
+    "corners": {
+     "top-start": "square",
+     "top-end": {
+      "cut": 10
+     }
+    },
+    "padding": [
+     4,
+     12
+    ],
+    "extra": 10
+   },
+   "avatar": {
+    "shape": "diamond",
+    "size": 1.1,
+    "ring": 2
+   },
+   "gap": 9,
+   "compact_radius": 3
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.4,
+    "clip": {
+     "end": "1-ease_out(clamp(p*1.5))"
+    },
+    "skew_x": "(1-ease_out(p))*-18*dir",
+    "x": "(1-ease_out(p))*-30*dir",
+    "opacity": "clamp(p*4)"
+   },
+   "idle": {
+    "y": "sin(age*1.5+seed*6.3)*1.5",
+    "rotate": "sin(age*0.9+i)*0.3"
+   },
+   "stack": {
+    "duration": 0.3,
+    "ease": "back(p)"
+   },
+   "exit": {
+    "duration": 0.5,
+    "slices": {
+     "count": 2,
+     "dir": "h",
+     "x": "(k*2-1)*ease_in(p)*90*dir",
+     "rotate": "(k*2-1)*p*5",
+     "opacity": "1-p"
+    }
+   },
+   "react": [
+    {
+     "on": [
+      "donate",
+      "gift"
+     ],
+     "target": "all",
+     "duration": 0.7,
+     "x": "sin(p*50)*6*(1-p)"
+    },
+    {
+     "on": [
+      "trigger"
+     ],
+     "target": "self",
+     "duration": 0.6,
+     "scale": "1+sin(p*pi)*0.14"
+    },
+    {
+     "on": [
+      "sub"
+     ],
+     "target": "self",
+     "duration": 0.8,
+     "rotate": "sin(p*pi*4)*3*(1-p)"
+    }
+   ],
+   "for": {
+    "special": {
+     "enter": {
+      "duration": 0.6,
+      "slices": {
+       "count": 6,
+       "dir": "h",
+       "x": "(1-ease_out(clamp(p*1.7-k*0.7)))*-140*dir",
+       "opacity": "clamp(p*3-k)"
+      }
+     }
+    }
+   }
+  },
+  "badges": {
+   "size": 1.2,
+   "style": "glow",
+   "ring": "#ff3b3b",
+   "position": "before",
+   "show": true,
+   "platform": true,
+   "images": {
+    "moderator": {
+     "frames": [
+      "shuriken1.svg",
+      "shuriken2.svg",
+      "shuriken3.svg",
+      "shuriken4.svg"
+     ],
+     "fps": 12
+    },
+    "vip": {
+     "frames": [
+      "lantern1.svg",
+      "lantern2.svg"
+     ],
+     "fps": 3
+    }
+   },
+   "motion": {
+    "type": "pulse",
+    "amount": 6,
+    "speed": 8
+   }
+  },
+  "counters": {
+   "outline": "#ff3b3b",
+   "fill": "#0d0f1c",
+   "text": "#f6e7c8",
+   "accent": "#ff3b3b",
+   "accent2": "#7a1020",
+   "accent_text": "#ffffff",
+   "total_outline": "#ffb347",
+   "radius": 2,
+   "glow": true
+  },
+  "name_font": {
+   "family": "Bahnschrift",
+   "weight": 700,
+   "italic": false,
+   "caps": true,
+   "spacing": 4
+  },
+  "icon": "icon.svg",
+  "background": {
+   "gradient": [
+    "#05040c",
+    "#14102a",
+    "#2a1020"
+   ],
+   "layers": [
+    {
+     "image": "dojo.svg",
+     "anchor": "bottom",
+     "height": 0.22,
+     "opacity": 0.9
+    }
+   ],
+   "particles": [
+    {
+     "image": "ember.svg",
+     "count": 18,
+     "size": [
+      5,
+      12
+     ],
+     "direction": "up",
+     "speed": [
+      8,
+      25
+     ],
+     "fade": true,
+     "opacity": 0.8
+    },
+    {
+     "image": "petal.svg",
+     "count": 10,
+     "size": [
+      8,
+      14
+     ],
+     "direction": "down",
+     "speed": [
+      12,
+      30
+     ],
+     "spin": 90,
+     "fade": true,
+     "opacity": 0.75
+    }
+   ],
+   "movers": [
+    {
+     "art": {
+      "frames": [
+       "walk1.svg",
+       "walk2.svg",
+       "walk3.svg",
+       "walk4.svg"
+      ],
+      "fps": 10
+     },
+     "size": 60,
+     "path": "routine",
+     "face": "right",
+     "flip": true,
+     "states": {
+      "walk": {
+       "frames": [
+        "walk1.svg",
+        "walk2.svg",
+        "walk3.svg",
+        "walk4.svg"
+       ],
+       "fps": 10
+      },
+      "run": {
+       "frames": [
+        "run1.svg",
+        "run2.svg",
+        "run3.svg",
+        "run4.svg"
+       ],
+       "fps": 14
+      },
+      "jump": {
+       "frames": [
+        "jump1.svg",
+        "jump2.svg",
+        "jump3.svg"
+       ],
+       "fps": 10,
+       "loop": false
+      },
+      "sit": {
+       "frames": [
+        "sit1.svg",
+        "sit2.svg"
+       ],
+       "fps": 2
+      },
+      "idle": {
+       "frames": [
+        "idle1.svg",
+        "idle2.svg"
+       ],
+       "fps": 3
+      }
+     },
+     "routine": {
+      "when": [
+       "special",
+       "donate"
+      ],
+      "target": "self",
+      "cooldown": 8,
+      "chance": 1,
+      "steps": [
+       {
+        "go": "target",
+        "speed": 340
+       },
+       {
+        "jump": "target",
+        "height": 80,
+        "duration": 0.6
+       },
+       {
+        "stay": 4
+       },
+       {
+        "hop_messages": 2
+       },
+       {
+        "wait": 0.8
+       },
+       {
+        "jump": "floor"
+       },
+       {
+        "go": "offscreen",
+        "speed": 360
+       }
+      ]
+     }
+    },
+    {
+     "frames": [
+      "lantern1.svg",
+      "lantern2.svg"
+     ],
+     "fps": 3,
+     "count": 3,
+     "size": [
+      26,
+      38
+     ],
+     "path": "float",
+     "bounds": {
+      "x": [
+       0.05,
+       0.95
+      ],
+      "y": [
+       0.02,
+       0.3
+      ]
+     },
+     "speed": 12,
+     "opacity": 0.85,
+     "motion": {
+      "type": "bob",
+      "amount": 4,
+      "speed": 6
+     }
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "Shadow strike"
+    },
+    "duration": 2.2,
+    "steps": [
+     {
+      "flash": {
+       "color": "#e0202a",
+       "strength": 0.35,
+       "length": 0.4
+      }
+     },
+     {
+      "sprite": {
+       "frames": [
+        "run1.svg",
+        "run2.svg",
+        "run3.svg",
+        "run4.svg"
+       ],
+       "fps": 14,
+       "from": "left",
+       "to": "right",
+       "y": 0.92,
+       "size": 70,
+       "count": 1,
+       "stagger": 0,
+       "spread": 0,
+       "route": "line",
+       "flip": true,
+       "face": "right",
+       "at": 0.1,
+       "length": 1.6
+      }
+     },
+     {
+      "burst": {
+       "image": "shuriken1.svg",
+       "count": 14,
+       "speed": [
+        250,
+        500
+       ],
+       "size": [
+        14,
+        24
+       ],
+       "spin": 900,
+       "gravity": 300,
+       "at": 0.3,
+       "length": 1.4
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "HAI!",
+        "fa": "هاای!"
+       },
+       "color": "#ffffff",
+       "outline": "#e0202a",
+       "size": 56,
+       "pop": true,
+       "at": 0.2,
+       "length": 1.6
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Smoke bomb"
+    },
+    "duration": 1.8,
+    "steps": [
+     {
+      "flash": {
+       "color": "#ffffff",
+       "strength": 0.5,
+       "length": 0.3
+      }
+     },
+     {
+      "burst": {
+       "image": "smoke.svg",
+       "count": 20,
+       "speed": [
+        60,
+        220
+       ],
+       "size": [
+        30,
+        70
+       ],
+       "spin": 40,
+       "gravity": -120,
+       "length": 1.6
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "POOF!",
+        "fa": "پوف!"
+       },
+       "color": "#f2efe6",
+       "outline": "#1a1014",
+       "size": 40,
+       "pop": true,
+       "at": 0.05,
+       "length": 1.0
+      }
+     }
+    ]
+   }
+  ],
+  "bars": {
+   "track": "#07060de6",
+   "palette": [
+    "#e0402a",
+    "#ffb347",
+    "#8e1420"
+   ],
+   "fill2": "#ff7a4a",
+   "border": "#ffb347",
+   "border_width": 1.4,
+   "shape": "slant",
+   "glow": 0.7,
+   "glow_color": "#e0402a",
+   "label": "#fff4e0",
+   "font": "Georgia",
+   "caps": true,
+   "texture": "bar_bamboo.svg",
+   "texture_opacity": 0.6,
+   "complete": "slash",
+   "complete_image": "shuriken1.svg"
+  }
+ }
+}

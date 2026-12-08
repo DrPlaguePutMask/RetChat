@@ -1,0 +1,546 @@
+{
+ "format": 1,
+ "id": "harbor_of_inner_weather",
+ "version": "1.4.0",
+ "min_app": "4.6",
+ "name": {
+  "en": "Harbor of Inner Weather",
+  "fa": "هوای درون بندر"
+ },
+ "author": "Codex original pack",
+ "theme": {
+  "colors": {
+   "text": "#e7ecec",
+   "name": "#f2b36b",
+   "box": "#101a20e8",
+   "tab": "#6c2f2c",
+   "border": "#c28b56",
+   "background": "#0b151b",
+   "box_opacity": 0.86
+  },
+  "shape": {
+   "radius": 5,
+   "border_width": 1,
+   "glow": {
+    "color": "#b9794c",
+    "strength": 0.2,
+    "pulse": 2
+   },
+   "box": {
+    "corners": {
+     "top-start": {
+      "cut": 7
+     },
+     "top-end": {
+      "cut": 12
+     },
+     "bottom-end": {
+      "cut": 16
+     },
+     "bottom-start": "square"
+    },
+    "padding": [
+     9,
+     15
+    ],
+    "accent": {
+     "side": "start",
+     "width": 4,
+     "color": "#a84f3d"
+    }
+   },
+   "tab": {
+    "corners": {
+     "top-start": {
+      "cut": 5
+     },
+     "top-end": {
+      "cut": 9
+     }
+    },
+    "padding": [
+     5,
+     12
+    ],
+    "extra": 10
+   },
+   "avatar": {
+    "shape": "hexagon",
+    "size": 1.06,
+    "ring": 1.5
+   },
+   "gap": 9,
+   "compact_radius": 3
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.74,
+    "x": "(1-ease_out(p))*-52*dir",
+    "opacity": "clamp(p*2.6)",
+    "clip": {
+     "end": "1-ease_out(p)"
+    }
+   },
+   "idle": {
+    "y": "sin(age*1.35+seed*6.28)*1.25",
+    "rotate": "sin(age*0.9+i)*0.18"
+   },
+   "stack": {
+    "duration": 0.42,
+    "ease": "ease_out(p)"
+   },
+   "exit": {
+    "duration": 0.64,
+    "y": "p*p*48",
+    "rotate": "p*4*dir",
+    "opacity": "1-ease_in(p)",
+    "clip": {
+     "top": "p*0.35"
+    }
+   },
+   "react": [
+    {
+     "on": [
+      "donate",
+      "sub",
+      "gift"
+     ],
+     "target": "all",
+     "duration": 0.68,
+     "x": "sin(p*42+seed*6.28)*5*(1-p)",
+     "rotate": "sin(p*34)*0.65*(1-p)"
+    },
+    {
+     "on": [
+      "trigger"
+     ],
+     "target": "self",
+     "duration": 0.82,
+     "scale": "1+sin(p*pi)*0.13"
+    }
+   ],
+   "for": {
+    "event": {
+     "enter": {
+      "duration": 0.58,
+      "y": "(1-ease_out(p))*12",
+      "scale": "0.98+ease_out(p)*0.02",
+      "opacity": "clamp(p*2.2)",
+      "clip": {
+       "end": "1-ease_out(p)"
+      }
+     }
+    },
+    "special": {
+     "enter": {
+      "duration": 0.7,
+      "scale": "0.94+back(p)*0.06",
+      "rotate": "(1-p)*-0.8*dir",
+      "opacity": "clamp(p*2.4)"
+     }
+    }
+   }
+  },
+  "badges": {
+   "size": 1.18,
+   "style": "ring",
+   "ring": "#d2a266",
+   "position": "before",
+   "show": true,
+   "platform": true,
+   "images": {
+    "moderator": "moderator_badge.png",
+    "vip": "vip_badge.png"
+   },
+   "motion": {
+    "type": "float",
+    "amount": 1.2,
+    "speed": 2
+   }
+  },
+  "counters": {
+   "outline": "#c08c5b",
+   "fill": "#101a20e8",
+   "text": "#e7ecec",
+   "accent": "#d59d60",
+   "accent2": "#5c302d",
+   "accent_text": "#fff0d8",
+   "total_outline": "#d4ad76",
+   "radius": 7,
+   "glow": true
+  },
+  "name_font": {
+   "family": "Bahnschrift",
+   "weight": 700,
+   "italic": false,
+   "caps": false,
+   "spacing": 2
+  },
+  "decor": [
+   {
+    "image": "rain_particle.webp",
+    "on": "box",
+    "anchor": "top-right",
+    "size": 24,
+    "opacity": 0.14,
+    "inside": true
+   }
+  ],
+  "icon": "badge_icon.png",
+  "background": {
+   "gradient": [
+    "#09151c",
+    "#15252a",
+    "#070b0e"
+   ],
+   "layers": [
+    {
+     "image": "harbor_background.webp",
+     "anchor": "fill",
+     "opacity": 0.72,
+     "motion": {
+      "type": "parallax",
+      "speed": 3
+     }
+    }
+   ],
+   "particles": [
+    {
+     "image": "rain_particle.webp",
+     "count": 26,
+     "size": [
+      18,
+      38
+     ],
+     "direction": "down",
+     "speed": [
+      85,
+      150
+     ],
+     "fade": true,
+     "opacity": 0.28
+    },
+    {
+     "image": "rain_particle.webp",
+     "count": 8,
+     "size": [
+      26,
+      54
+     ],
+     "direction": "down",
+     "speed": [
+      150,
+      240
+     ],
+     "fade": true,
+     "opacity": 0.12
+    }
+   ],
+   "movers": [
+    {
+     "art": {
+      "sheet": "detective_walk_24.webp",
+      "frames": 24,
+      "columns": 6,
+      "fps": 24
+     },
+     "size": 72,
+     "path": "routine",
+     "states": {
+      "walk": {
+       "sheet": "detective_walk_24.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 24
+      },
+      "run": {
+       "sheet": "detective_run_12.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 24
+      },
+      "jump": {
+       "sheet": "detective_jump_15.webp",
+       "frames": 15,
+       "columns": 5,
+       "fps": 24,
+       "loop": false
+      },
+      "sit": {
+       "sheet": "detective_sit_4.webp",
+       "frames": 4,
+       "columns": 2,
+       "fps": 4
+      }
+     },
+     "flip": true,
+     "face": "right",
+     "opacity": 1,
+     "routine": {
+      "when": [
+       "special",
+       "donate"
+      ],
+      "target": "self",
+      "cooldown": 8,
+      "chance": 1,
+      "steps": [
+       {
+        "go": "target",
+        "speed": 160,
+        "state": "walk"
+       },
+       {
+        "jump": "target",
+        "height": 48,
+        "duration": 0.63
+       },
+       {
+        "stay": 6.5
+       },
+       {
+        "walk_top": 1.2,
+        "speed": 64
+       },
+       {
+        "jump": "floor",
+        "height": 42,
+        "duration": 0.58
+       },
+       {
+        "go": "offscreen",
+        "speed": 240,
+        "state": "run"
+       }
+      ]
+     },
+     "motion": [
+      {
+       "t": 0,
+       "y": 0,
+       "rotate": -1
+      },
+      {
+       "t": 0.5,
+       "y": -2,
+       "rotate": 1
+      },
+      {
+       "t": 1,
+       "y": 0,
+       "rotate": -1
+      }
+     ]
+    },
+    {
+     "art": {
+      "image": "badge_icon.png"
+     },
+     "count": 1,
+     "size": 30,
+     "path": "orbit",
+     "bounds": {
+      "x": [
+       0.76,
+       0.94
+      ],
+      "y": [
+       0.1,
+       0.28
+      ]
+     },
+     "speed": 18,
+     "opacity": 0.14,
+     "motion": {
+      "type": "pulse",
+      "amount": 10,
+      "speed": 4
+     }
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "Coastal flash",
+     "fa": "فلاش ساحلی"
+    },
+    "duration": 1.8,
+    "steps": [
+     {
+      "flash": {
+       "color": "#d8e6e2",
+       "strength": 0.18,
+       "length": 0.28
+      }
+     },
+     {
+      "ring": {
+       "color": "#e6b56f",
+       "max_radius": 250,
+       "width": 2,
+       "length": 0.9
+      }
+     },
+     {
+      "burst": {
+       "image": "rain_particle.webp",
+       "count": 18,
+       "speed": [
+        120,
+        280
+       ],
+       "size": [
+        12,
+        26
+       ],
+       "spin": 90,
+       "gravity": 120,
+       "at": 0.12,
+       "length": 1.2
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "The case reopens",
+     "fa": "پرونده دوباره باز می‌شود"
+    },
+    "duration": 2.2,
+    "steps": [
+     {
+      "ring": {
+       "color": "#9e4b45",
+       "max_radius": 190,
+       "width": 4,
+       "length": 0.8
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "THE CASE REOPENS",
+        "fa": "پرونده دوباره باز می‌شود"
+       },
+       "color": "#f2b36b",
+       "outline": "#101a20",
+       "size": 34,
+       "pop": true,
+       "at": 0.35,
+       "length": 1.5
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "A procession of doubts",
+     "fa": "رژه‌ی تردیدها"
+    },
+    "duration": 2.5,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "detective_walk_24.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 24,
+       "from": "random-side",
+       "to": "right",
+       "y": 0.62,
+       "size": 62,
+       "count": 5,
+       "stagger": 0.17,
+       "spread": 26,
+       "route": "hop",
+       "flip": true,
+       "face": "right",
+       "length": 1.7
+      }
+     },
+     {
+      "ring": {
+       "color": "#6ea5a8",
+       "max_radius": 220,
+       "width": 2,
+       "at": 0.2,
+       "length": 1
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "The city listens",
+     "fa": "شهر گوش می‌دهد"
+    },
+    "duration": 1.6,
+    "steps": [
+     {
+      "flash": {
+       "color": "#6ea5a8",
+       "strength": 0.12,
+       "length": 0.2
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "THE CITY LISTENS",
+        "fa": "شهر گوش می‌دهد"
+       },
+       "color": "#e7ecec",
+       "outline": "#0b151b",
+       "size": 30,
+       "pop": true,
+       "at": 0.2,
+       "length": 1.1
+      }
+     },
+     {
+      "burst": {
+       "image": "rain_particle.webp",
+       "count": 14,
+       "speed": [
+        70,
+        180
+       ],
+       "size": [
+        10,
+        22
+       ],
+       "spin": -80,
+       "gravity": -40,
+       "at": 0.25,
+       "length": 1.1
+      }
+     }
+    ]
+   }
+  ],
+  "rain": {
+   "image": "rain_particle.webp",
+   "size": 28
+  },
+  "bars": {
+   "track": "#0b151be6",
+   "palette": [
+    "#f2b36b",
+    "#5fa8b8",
+    "#c28b56"
+   ],
+   "fill2": "#ffd59a",
+   "border": "#c28b56",
+   "shape": "soft",
+   "glow": 0.5,
+   "glow_color": "#f2b36b",
+   "label": "#1a1006",
+   "font": "Georgia",
+   "texture": "bar_rope.svg",
+   "texture_opacity": 0.6,
+   "complete": "drizzle"
+  }
+ },
+ "category": "game"
+}

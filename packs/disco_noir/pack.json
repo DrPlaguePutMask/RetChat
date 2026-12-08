@@ -1,0 +1,691 @@
+{
+ "format": 1,
+ "id": "disco_noir",
+ "version": "2.6.0",
+ "min_app": "4.6",
+ "name": {
+  "en": "Disco Elysium style",
+  "fa": "سبک دیسکو الیزیوم"
+ },
+ "author": "RetChat",
+ "theme": {
+  "colors": {
+   "text": "#e8e1cc",
+   "name": "#f0d27a",
+   "box": "#0e1413",
+   "tab": "#5c2a18",
+   "border": "#b8904f",
+   "background": "#0c1211",
+   "box_opacity": 0.93
+  },
+  "shape": {
+   "radius": 2,
+   "border_width": 1,
+   "glow": {
+    "color": "#000000",
+    "strength": 0.65,
+    "pulse": 0
+   },
+   "box": {
+    "corners": {
+     "top-end": {
+      "cut": 6
+     },
+     "bottom-end": {
+      "cut": 3
+     },
+     "bottom-start": {
+      "cut": 10
+     }
+    },
+    "padding": [
+     12,
+     18
+    ],
+    "accent": {
+     "side": "start",
+     "width": 4,
+     "color": "#b5462a"
+    },
+    "frame": {
+     "image": "ink_card_frame.png",
+     "slice": 16
+    }
+   },
+   "tab": {
+    "corners": {
+     "top-start": "square",
+     "top-end": {
+      "cut": 12
+     }
+    },
+    "padding": [
+     5,
+     14
+    ],
+    "extra": 12
+   },
+   "avatar": {
+    "shape": "square",
+    "size": 1.05,
+    "ring": 2
+   },
+   "gap": 12,
+   "compact_radius": 2
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.95,
+    "opacity": "clamp(p*4)",
+    "skew_x": "(1-ease_out(p))*-9*dir",
+    "clip": {
+     "end": "1-ease_out(clamp(p*1.25))"
+    },
+    "slices": {
+     "count": 10,
+     "dir": "h",
+     "x": "(1-ease_out(clamp(p*1.6-rand(k*9.7+seed)*0.6)))*-52*dir",
+     "y": "(1-ease_out(clamp(p*1.6-rand(k*9.7+seed)*0.6)))*(rand(k*3.1+seed)-0.5)*10",
+     "opacity": "clamp(p*2.4-rand(k*9.7+seed)*0.9)"
+    }
+   },
+   "idle": {
+    "y": "sin(age*1.1+seed*6.28)*1.2"
+   },
+   "stack": {
+    "duration": 0.45,
+    "ease": "ease_out(p)"
+   },
+   "exit": {
+    "duration": 0.9,
+    "slices": {
+     "count": 12,
+     "dir": "h",
+     "y": "ease_in(clamp(p*1.5-rand(k*13.1+seed)*0.5))*110",
+     "x": "(rand(k*7.3+seed*5)-0.5)*50*ease_in(clamp(p*1.5-rand(k*13.1+seed)*0.5))",
+     "rotate": "(rand(k*3.7+seed)-0.5)*40*ease_in(p)",
+     "opacity": "1-ease_in(clamp(p*1.4-rand(k*13.1+seed)*0.4))"
+    }
+   },
+   "react": [
+    {
+     "on": [
+      "donate",
+      "sub",
+      "gift"
+     ],
+     "target": "all",
+     "duration": 0.8,
+     "x": "sin(p*40+i)*5*(1-p)",
+     "rotate": "sin(p*30)*0.8*(1-p)"
+    },
+    {
+     "on": [
+      "trigger"
+     ],
+     "target": "self",
+     "duration": 0.9,
+     "scale": "1+sin(p*pi)*0.08",
+     "skew_x": "sin(p*pi*3)*3*(1-p)"
+    }
+   ],
+   "for": {
+    "event": {
+     "enter": {
+      "duration": 0.8,
+      "scale": "0.6+back(p)*0.4",
+      "rotate": "(1-ease_out(p))*-6*dir",
+      "y": "(1-ease_out(p))*18",
+      "opacity": "clamp(p*3)"
+     },
+     "exit": {
+      "duration": 0.8,
+      "scale": "1+ease_in(p)*0.15",
+      "rotate": "p*-4*dir",
+      "opacity": "1-ease_in(p)"
+     }
+    },
+    "special": {
+     "enter": {
+      "duration": 1.1,
+      "scale": "0.97+ease_out(p)*0.03",
+      "slices": {
+       "count": 8,
+       "dir": "v",
+       "y": "(1-back(clamp(p*1.7-k*0.7)))*-26",
+       "opacity": "clamp(p*2.5-k*0.8)"
+      }
+     }
+    }
+   }
+  },
+  "badges": {
+   "size": 1.7,
+   "style": "pill",
+   "bg": "#e6d8b4d9",
+   "position": "before",
+   "show": true,
+   "platform": true,
+   "images": {
+    "moderator": {
+     "sheet": "precinct_badge_spin.webp",
+     "frames": 48,
+     "columns": 8,
+     "fps": 24
+    },
+    "vip": "vip_crest.png"
+   },
+   "motion": {
+    "type": "bob",
+    "amount": 1,
+    "speed": 3
+   }
+  },
+  "events": {
+   "box": "#0e1413f2",
+   "box2": "#1c2a27f2",
+   "border": "#b8904f",
+   "border_width": 1.5,
+   "text": "#e8e1cc",
+   "name": "#f0d27a",
+   "corners": "cut",
+   "radius": 8,
+   "texture": "oil_canvas.png",
+   "texture_opacity": 0.9,
+   "glow": 0.6,
+   "glow_color": "#000000",
+   "font": "Georgia",
+   "caps": true,
+   "bar_width": 4
+  },
+  "counters": {
+   "outline": "#b8904f",
+   "fill": "#121715e6",
+   "text": "#e8e1cc",
+   "accent": "#c98e3c",
+   "accent2": "#5c2a18",
+   "accent_text": "#fff1cf",
+   "total_outline": "#0f1312",
+   "radius": 2,
+   "glow": false
+  },
+  "name_font": {
+   "family": "Georgia",
+   "weight": 700,
+   "italic": false,
+   "caps": true,
+   "spacing": 12
+  },
+  "textures": {
+   "box": "oil_canvas.png",
+   "tab": "rust_swatch.png",
+   "opacity": 1
+  },
+  "decor": [
+   {
+    "image": "ink_splat.png",
+    "on": "box",
+    "anchor": "bottom-right",
+    "size": 22,
+    "opacity": 0.3,
+    "inside": true,
+    "mirror_rtl": true
+   },
+   {
+    "image": "paperclip.png",
+    "on": "box",
+    "anchor": "top-right",
+    "size": 42,
+    "opacity": 1,
+    "inside": false,
+    "mirror_rtl": true
+   },
+   {
+    "sheet": "smoke_wisp.webp",
+    "frames": 16,
+    "columns": 4,
+    "fps": 10,
+    "on": "tab",
+    "anchor": "top-right",
+    "size": 40,
+    "opacity": 1,
+    "inside": false
+   }
+  ],
+  "icon": "icon.png",
+  "background": {
+   "gradient": [
+    "#0e1d1c",
+    "#1c2e2a",
+    "#0b0f0e"
+   ],
+   "layers": [
+    {
+     "image": "precinct_harbor.webp",
+     "anchor": "fill",
+     "opacity": 0.78,
+     "motion": {
+      "type": "parallax",
+      "speed": 2
+     }
+    },
+    {
+     "image": "fog_strip.png",
+     "anchor": "bottom",
+     "height": 0.3,
+     "opacity": 0.55,
+     "motion": {
+      "type": "drift",
+      "speed": 9
+     }
+    }
+   ],
+   "particles": [
+    {
+     "image": "drip_ochre.png",
+     "count": 4,
+     "size": [
+      22,
+      34
+     ],
+     "direction": "down",
+     "speed": [
+      28,
+      46
+     ],
+     "fade": true,
+     "opacity": 0.42
+    },
+    {
+     "image": "drip_teal.png",
+     "count": 3,
+     "size": [
+      20,
+      30
+     ],
+     "direction": "down",
+     "speed": [
+      24,
+      40
+     ],
+     "fade": true,
+     "opacity": 0.38
+    },
+    {
+     "image": "fleck_rust.png",
+     "count": 5,
+     "size": [
+      5,
+      9
+     ],
+     "direction": "down",
+     "speed": [
+      18,
+      34
+     ],
+     "spin": 40,
+     "fade": true,
+     "opacity": 0.4
+    },
+    {
+     "image": "fleck_ochre.png",
+     "count": 6,
+     "size": [
+      5,
+      10
+     ],
+     "direction": "float",
+     "speed": [
+      4,
+      10
+     ],
+     "spin": 20,
+     "fade": true,
+     "opacity": 0.35
+    },
+    {
+     "image": "fleck_teal.png",
+     "count": 4,
+     "size": [
+      5,
+      9
+     ],
+     "direction": "float",
+     "speed": [
+      3,
+      8
+     ],
+     "spin": -16,
+     "fade": true,
+     "opacity": 0.3
+    }
+   ],
+   "movers": [
+    {
+     "art": {
+      "sheet": "inspector_idle.webp",
+      "frames": 36,
+      "columns": 6,
+      "fps": 12
+     },
+     "size": 92,
+     "path": "routine",
+     "face": "right",
+     "flip": true,
+     "opacity": 1,
+     "states": {
+      "walk": {
+       "sheet": "inspector_walk.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 24
+      },
+      "run": {
+       "sheet": "inspector_run.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 24
+      },
+      "jump": {
+       "sheet": "inspector_jump.webp",
+       "frames": 15,
+       "columns": 5,
+       "fps": 24,
+       "loop": false
+      },
+      "idle": {
+       "sheet": "inspector_idle.webp",
+       "frames": 36,
+       "columns": 6,
+       "fps": 12
+      },
+      "sit": {
+       "sheet": "inspector_sit.webp",
+       "frames": 8,
+       "columns": 4,
+       "fps": 6
+      }
+     },
+     "routine": {
+      "when": [
+       "special",
+       "donate",
+       "sub",
+       "gift",
+       "raid"
+      ],
+      "target": "self",
+      "cooldown": 10,
+      "chance": 1,
+      "steps": [
+       {
+        "go": "target",
+        "speed": 150
+       },
+       {
+        "wait": 0.8
+       },
+       {
+        "jump": "target",
+        "height": 54,
+        "duration": 0.62
+       },
+       {
+        "wait": 1.4
+       },
+       {
+        "stay": 5
+       },
+       {
+        "walk_top": 1.6,
+        "speed": 50
+       },
+       {
+        "jump": "floor",
+        "height": 40,
+        "duration": 0.58
+       },
+       {
+        "go": "offscreen",
+        "speed": 260
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "Check passed",
+     "fa": "آزمون موفق"
+    },
+    "duration": 2.0,
+    "steps": [
+     {
+      "flash": {
+       "color": "#e8d48a",
+       "strength": 0.16,
+       "length": 0.25
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "CHECK PASSED",
+        "fa": "آزمون موفق"
+       },
+       "color": "#f0d27a",
+       "outline": "#0f1312",
+       "size": 34,
+       "pop": true,
+       "at": 0.2,
+       "length": 1.5
+      }
+     },
+     {
+      "burst": {
+       "image": "fleck_ochre.png",
+       "count": 16,
+       "speed": [
+        120,
+        300
+       ],
+       "size": [
+        8,
+        18
+       ],
+       "spin": 160,
+       "gravity": 260,
+       "at": 0.15,
+       "length": 1.3
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Paint storm",
+     "fa": "طوفان رنگ"
+    },
+    "duration": 1.8,
+    "steps": [
+     {
+      "flash": {
+       "color": "#b5462a",
+       "strength": 0.12,
+       "length": 0.22
+      }
+     },
+     {
+      "burst": {
+       "image": "fleck_rust.png",
+       "count": 22,
+       "speed": [
+        160,
+        380
+       ],
+       "size": [
+        10,
+        24
+       ],
+       "spin": 200,
+       "gravity": 380,
+       "length": 1.5
+      }
+     },
+     {
+      "burst": {
+       "image": "fleck_teal.png",
+       "count": 14,
+       "speed": [
+        120,
+        320
+       ],
+       "size": [
+        8,
+        20
+       ],
+       "spin": -180,
+       "gravity": 320,
+       "at": 0.1,
+       "length": 1.4
+      }
+     },
+     {
+      "burst": {
+       "image": "fleck_ochre.png",
+       "count": 12,
+       "speed": [
+        90,
+        260
+       ],
+       "size": [
+        8,
+        16
+       ],
+       "spin": 120,
+       "gravity": 300,
+       "at": 0.2,
+       "length": 1.4
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "The inspector walks by",
+     "fa": "کارآگاه رد می‌شود"
+    },
+    "duration": 3.0,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "inspector_walk.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 24,
+       "from": "random-side",
+       "to": "right",
+       "y": 0.9,
+       "size": 86,
+       "count": 1,
+       "route": "line",
+       "flip": true,
+       "face": "right",
+       "length": 2.6
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "…footsteps in the rain",
+        "fa": "…صدای قدم زیر باران"
+       },
+       "color": "#9fbfb8",
+       "outline": "#0f1312",
+       "size": 22,
+       "at": 0.5,
+       "length": 1.8
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "A thought forms",
+     "fa": "فکری شکل می‌گیرد"
+    },
+    "duration": 2.2,
+    "steps": [
+     {
+      "flash": {
+       "color": "#6fa7a1",
+       "strength": 0.14,
+       "length": 0.3
+      }
+     },
+     {
+      "burst": {
+       "image": "ink_drop.png",
+       "count": 14,
+       "speed": [
+        60,
+        180
+       ],
+       "size": [
+        8,
+        18
+       ],
+       "spin": -90,
+       "gravity": -60,
+       "at": 0.1,
+       "length": 1.6
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "A THOUGHT FORMS",
+        "fa": "فکری شکل می‌گیرد"
+       },
+       "color": "#cfe3dc",
+       "outline": "#0f1312",
+       "size": 30,
+       "pop": true,
+       "at": 0.3,
+       "length": 1.6
+      }
+     }
+    ]
+   }
+  ],
+  "rain": {
+   "image": "drip_teal.png",
+   "size": 34
+  },
+  "bars": {
+   "track": "#0e1413e6",
+   "palette": [
+    "#c98e3c",
+    "#6fa7a1",
+    "#b5462a"
+   ],
+   "fill2": "#f0d27a",
+   "border": "#b8904f",
+   "border_width": 1.4,
+   "shape": "cut",
+   "texture": "bar_brush.svg",
+   "texture_opacity": 0.6,
+   "glow": 0.35,
+   "glow_color": "#c98e3c",
+   "label": "#f2ead8",
+   "font": "Georgia",
+   "caps": true,
+   "gloss": false,
+   "complete": "ink",
+   "complete_image": "ink_splat.png"
+  }
+ },
+ "category": "game"
+}

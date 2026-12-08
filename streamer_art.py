@@ -507,3 +507,62 @@ def rune_ring(p: QPainter, cx: float, cy: float, r: float, rot: float, col: QCol
         p.drawLine(QPointF(gx - s, gy - s), QPointF(gx + s, gy + s))
         p.drawLine(QPointF(gx, gy - s * 1.4), QPointF(gx, gy + s * 1.4))
     p.restore()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Spinning gaming chair (SandaligamingR3sTive & co.): black + red racing style, no brand
+# ══════════════════════════════════════════════════════════════════════════════
+
+def chair_angle(now: float, seed: float) -> float:
+    """Swivel angle (radians): spins round and round, faster now and then (someone giving it a push)."""
+    t = now + seed * 9.0
+    push = ease(min(1.0, (t % 6.0) / 1.4))           # every 6 s: 2.6 extra turns in 1.4 s
+    return 2 * math.pi * (0.42 * t + 2.6 * (t // 6.0) + 2.6 * push)
+
+
+def chair_speed(now: float, seed: float) -> float:
+    """0..1: how fast it is spinning right now (for the speed lines)."""
+    push = (now + seed * 9.0) % 6.0
+    return 1.0 if push < 1.4 else 0.35
+
+
+# the chair is a small 3D model (chair3d.py) pre-rendered from 48 angles into logo/chair_sprite.png
+CHAIR_SPRITE = {"file": "chair_sprite.png", "w": 120, "h": 156, "cols": 12, "n": 48}
+_CHAIR_PM: list = []
+
+
+def _chair_sheet():
+    if not _CHAIR_PM:
+        import sys
+        from pathlib import Path
+        from PyQt6.QtGui import QPixmap
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        _CHAIR_PM.append(QPixmap(str(base / "logo" / CHAIR_SPRITE["file"])))
+    return _CHAIR_PM[0]
+
+
+def draw_chair(p: QPainter, now: float, seed: float):
+    """The 3D gaming chair spinning on its base, in the 100 × 130 box."""
+    p.setPen(Qt.PenStyle.NoPen)
+    sg = QRadialGradient(QPointF(50, 62), 62)          # spotlight, so the black chair stands out
+    sg.setColorAt(0, _c("#ffffff", 0.20))
+    sg.setColorAt(0.55, _c("#ff3a46", 0.13))
+    sg.setColorAt(1, _c("#ff3a46", 0.0))
+    p.setBrush(QBrush(sg))
+    p.drawEllipse(QPointF(50, 62), 62, 66)
+    sh = CHAIR_SPRITE
+    pm = _chair_sheet()
+    if not pm.isNull():
+        a = chair_angle(now, seed) % (2 * math.pi)
+        i = int(round(a / (2 * math.pi) * sh["n"])) % sh["n"]
+        src = QRectF((i % sh["cols"]) * sh["w"], (i // sh["cols"]) * sh["h"], sh["w"], sh["h"])
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.drawPixmap(QRectF(0, 0, 100, 130), pm, src)
+    sp = chair_speed(now, seed)                         # speed lines while it spins fast
+    if sp > 0.5:
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for k, (y, w) in enumerate(((40, 36), (66, 40), (90, 36))):
+            ph = (now * 3 + k * 0.33) % 1.0
+            al = 0.55 * math.sin(math.pi * ph)
+            p.setPen(QPen(_c("#ffffff", al), 1.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawArc(QRectF(50 - w - 6, y - 6, 2 * w + 12, 12), (200 + int(ph * 120)) * 16, 70 * 16)

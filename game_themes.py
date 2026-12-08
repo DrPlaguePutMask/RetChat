@@ -329,6 +329,11 @@ _TILE = {
     ("pubg", "body"): (150, 150, _pubg_body), ("pubg", "tab"): (96, 32, _pubg_tab),
 }
 _TILE.update(sth.TILES)
+try:                                  # newer game tiles: GTA city print, Fortnite storm grid, R3sTivE grill
+    import theme_tex as _tt
+    _TILE.update(_tt.GAME_TILES)
+except ImportError:
+    pass
 
 
 def tile(fx: str, part: str) -> Optional[QPixmap]:
@@ -1302,7 +1307,297 @@ def theme_icon(name: str, th: dict) -> Optional[QPixmap]:
     fx = (th or {}).get("theme_fx")
     if fx in _GAME_ICON or fx in sth.STREAMER_FX or packs.is_pack_fx(fx):
         return button_icon(fx, th)
+    if fx in (None, "none") and th and th.get("bubble_bg"):
+        return _motif_icon(name, th) if name in _COLOR_ICON else _card_icon(name, th)
     return None
+
+
+# ── colour themes: the motif of the theme's own message texture (theme_tex), in its colours ──
+def _ci_pen(p, c, w=1.2):
+    p.setPen(QPen(QColor(c), w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+
+
+def _ci_star(cx, cy, r, n=5, inner=0.45):
+    return _P(*[(cx + math.cos(math.radians(-90 + i * 180 / n)) * (r if i % 2 == 0 else r * inner),
+                 cy + math.sin(math.radians(-90 + i * 180 / n)) * (r if i % 2 == 0 else r * inner)) for i in range(n * 2)])
+
+
+def _ci_midnight(p, w, h, u, b, t):                  # crescent moon + stars
+    moon = QPainterPath()
+    moon.addEllipse(QPointF(10, 12), 6, 6)
+    cut = QPainterPath()
+    cut.addEllipse(QPointF(13, 10), 5.2, 5.2)
+    p.fillPath(moon.subtracted(cut), QColor(t))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(u))
+    for x, y, r in ((17, 7, 1.8), (18.5, 15, 1.2), (14, 18, 0.9)):
+        p.drawPolygon(_ci_star(x, y, r * 1.6, 4, 0.35))
+
+
+def _ci_neon(p, w, h, u, b, t):                      # a bent neon tube with a glow
+    path = QPainterPath(QPointF(5, 16))
+    path.lineTo(9, 8)
+    path.lineTo(13, 16)
+    path.lineTo(17, 8)
+    path.lineTo(19, 12)
+    for wd, a in ((4.5, 70), (2.5, 140), (1.1, 255)):
+        c = QColor(u if wd < 2 else b)
+        c.setAlpha(a)
+        _ci_pen(p, c, wd)
+        p.drawPath(path)
+
+
+def _ci_ocean(p, w, h, u, b, t):                     # rolling waves
+    for k, (y, c) in enumerate(((9, t), (13.5, u), (18, b))):
+        path = QPainterPath(QPointF(2, y))
+        for x in range(2, 24, 5):
+            path.cubicTo(x + 1.2, y - 2.6, x + 3.8, y - 2.6, x + 5, y)
+        _ci_pen(p, c, 1.6)
+        p.drawPath(path)
+
+
+def _ci_forest(p, w, h, u, b, t):                    # a leaf with its midrib and veins
+    leaf = QPainterPath(QPointF(5, 19))
+    leaf.cubicTo(5, 8, 12, 4, 19, 5)
+    leaf.cubicTo(19, 13, 14, 19, 5, 19)
+    p.fillPath(leaf, QColor(u))
+    _ci_pen(p, b, 0.9)
+    p.drawLine(QPointF(5, 19), QPointF(16, 8))
+    for k in range(3):
+        x, y = 8 + k * 3, 16 - k * 3
+        p.drawLine(QPointF(x, y), QPointF(x + 2.5, y + 1.5))
+        p.drawLine(QPointF(x, y), QPointF(x - 1.2, y - 2.4))
+
+
+def _ci_sunset(p, w, h, u, b, t):                    # a striped sun on the horizon + a bird
+    sun = QPainterPath()
+    sun.addEllipse(QPointF(12, 15), 7, 7)
+    clip = QPainterPath()
+    clip.addRect(QRectF(0, 0, 24, 16.5))
+    p.save()
+    p.setClipPath(clip)
+    g = QLinearGradient(0, 8, 0, 16)
+    g.setColorAt(0, QColor(u))
+    g.setColorAt(1, QColor(b))
+    p.fillPath(sun, QBrush(g))
+    for y in (12.5, 14.5):
+        p.fillRect(QRectF(0, y, 24, 0.9), QColor(0, 0, 0, 120))
+    p.restore()
+    _ci_pen(p, t, 1.0)
+    p.drawLine(QPointF(3, 17), QPointF(21, 17))
+    p.drawPolyline(_P((14, 6), (15.5, 5), (17, 6), (18.5, 5), (20, 6)))
+
+
+def _ci_rose(p, w, h, u, b, t):                      # a five-petal flower
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(u))
+    for i in range(5):
+        a = math.radians(-90 + i * 72)
+        p.drawEllipse(QPointF(12 + math.cos(a) * 3.6, 11 + math.sin(a) * 3.6), 3.4, 3.4)
+    p.setBrush(QColor(b))
+    p.drawEllipse(QPointF(12, 11), 2, 2)
+    _ci_pen(p, "#4caf50", 1.2)
+    p.drawLine(QPointF(12, 15), QPointF(12, 21))
+
+
+def _ci_gold(p, w, h, u, b, t):                      # an art-deco fan
+    for k in range(4):
+        r = 9 - k * 2.2
+        _ci_pen(p, u if k % 2 == 0 else b, 1.1)
+        p.drawArc(QRectF(12 - r, 18 - r, 2 * r, 2 * r), 0, 180 * 16)
+    for a in (30, 60, 90, 120, 150):
+        ra = math.radians(a)
+        p.drawLine(QPointF(12, 18), QPointF(12 + math.cos(ra) * 9, 18 - math.sin(ra) * 9))
+
+
+def _ci_light(p, w, h, u, b, t):                     # a ruled notebook page with a margin line
+    p.fillRect(QRectF(6, 4, 12, 16), QColor("#ffffff"))
+    _ci_pen(p, "#9cc3e6", 0.8)
+    for y in (8, 11, 14, 17):
+        p.drawLine(QPointF(6, y), QPointF(18, y))
+    _ci_pen(p, "#e57373", 0.8)
+    p.drawLine(QPointF(8.5, 4), QPointF(8.5, 20))
+    _ci_pen(p, b, 0.9)
+    p.drawRect(QRectF(6, 4, 12, 16))
+
+
+def _ci_glass(p, w, h, u, b, t):                     # a frosted pane with light streaks
+    c = QColor(t)
+    c.setAlpha(60)
+    p.fillRect(QRectF(5, 5, 14, 14), c)
+    _ci_pen(p, t, 0.9)
+    p.drawRect(QRectF(5, 5, 14, 14))
+    _ci_pen(p, "#ffffff", 1.4)
+    p.drawLine(QPointF(7, 14), QPointF(13, 8))
+    p.drawLine(QPointF(10, 16), QPointF(16, 10))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 255, 255, 200))
+    for x, y in ((15, 7), (8, 17), (17, 16)):
+        p.drawEllipse(QPointF(x, y), 0.6, 0.6)
+
+
+def _ci_pink(p, w, h, u, b, t):                      # two hearts
+    for cx, cy, s, c in ((10, 11, 4.4, u), (16, 15, 2.8, b)):
+        path = QPainterPath(QPointF(cx, cy + s * 0.9))
+        path.cubicTo(cx - s * 1.4, cy - s * 0.1, cx - s * 0.6, cy - s * 1.1, cx, cy - s * 0.35)
+        path.cubicTo(cx + s * 0.6, cy - s * 1.1, cx + s * 1.4, cy - s * 0.1, cx, cy + s * 0.9)
+        p.fillPath(path, QColor(c))
+
+
+def _ci_bubblegum(p, w, h, u, b, t):                 # bubbles with highlights
+    for x, y, r, c in ((10, 13, 5.5, u), (16.5, 8, 3, b), (17, 16.5, 2.2, t)):
+        _ci_pen(p, c, 1.2)
+        p.drawEllipse(QPointF(x, y), r, r)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 200))
+        p.drawEllipse(QPointF(x - r * 0.4, y - r * 0.4), r * 0.22, r * 0.22)
+
+
+def _ci_lavender(p, w, h, u, b, t):                  # a lavender sprig
+    _ci_pen(p, "#7cb36b", 1.1)
+    p.drawLine(QPointF(12, 21), QPointF(12, 6))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(u))
+    for k in range(5):
+        y = 6 + k * 2.6
+        p.drawEllipse(QPointF(10.6, y), 1.5, 1.1)
+        p.drawEllipse(QPointF(13.4, y + 1.2), 1.5, 1.1)
+
+
+def _ci_crimson(p, w, h, u, b, t):                   # three claw slashes
+    for k in range(3):
+        path = QPainterPath(QPointF(7 + k * 4, 4))
+        path.quadTo(9 + k * 4, 12, 6 + k * 4, 20)
+        path.quadTo(10 + k * 4, 12, 7 + k * 4, 4)
+        p.fillPath(path, QColor(u))
+        _ci_pen(p, b, 0.5)
+        p.drawPath(path)
+
+
+def _ci_teal(p, w, h, u, b, t):                      # honeycomb cells
+    for cx, cy, c in ((9, 9, u), (15, 9, b), (12, 14.2, u), (6, 14.2, b), (18, 14.2, b)):
+        hexp = _P(*[(cx + math.cos(math.radians(30 + i * 60)) * 3.3, cy + math.sin(math.radians(30 + i * 60)) * 3.3)
+                    for i in range(6)])
+        _ci_pen(p, c, 1.0)
+        p.drawPolygon(hexp)
+
+
+def _ci_aqua(p, w, h, u, b, t):                      # a water drop over caustic lines
+    _ci_pen(p, b, 0.8)
+    for y in (16, 19):
+        path = QPainterPath(QPointF(3, y))
+        path.cubicTo(8, y - 2, 14, y + 2, 21, y - 1)
+        p.drawPath(path)
+    drop = QPainterPath(QPointF(12, 3))
+    drop.cubicTo(14, 7, 17, 10, 17, 13)
+    drop.cubicTo(17, 17, 7, 17, 7, 13)
+    drop.cubicTo(7, 10, 10, 7, 12, 3)
+    p.fillPath(drop, QColor(u))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 255, 255, 190))
+    p.drawEllipse(QPointF(10, 12), 1.1, 1.8)
+
+
+def _ci_lime(p, w, h, u, b, t):                      # zig-zag chevrons
+    for k, c in enumerate((u, b, u)):
+        y = 7 + k * 5
+        _ci_pen(p, c, 1.8)
+        p.drawPolyline(_P((4, y + 3), (8, y), (12, y + 3), (16, y), (20, y + 3)))
+
+
+def _ci_mono(p, w, h, u, b, t):                      # halftone dots getting bigger to one corner
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(t))
+    for i in range(5):
+        for j in range(5):
+            r = 0.35 + (i + j) * 0.22
+            p.drawEllipse(QPointF(5 + i * 3.5, 5 + j * 3.5), r, r)
+
+
+def _ci_coral(p, w, h, u, b, t):                     # branching coral
+    _ci_pen(p, u, 1.8)
+    p.drawLine(QPointF(12, 21), QPointF(12, 11))
+    p.drawPolyline(_P((12, 15), (8, 11), (7, 6)))
+    p.drawPolyline(_P((12, 13), (16, 9), (16, 5)))
+    p.drawPolyline(_P((8, 11), (5, 9)))
+    p.drawPolyline(_P((16, 9), (19, 8)))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(b))
+    for x, y in ((7, 6), (16, 5), (5, 9), (19, 8), (12, 11)):
+        p.drawEllipse(QPointF(x, y), 1.1, 1.1)
+
+
+_COLOR_ICON = {"Midnight": _ci_midnight, "Neon": _ci_neon, "Ocean": _ci_ocean, "Forest": _ci_forest,
+               "Sunset": _ci_sunset, "Rose": _ci_rose, "Gold": _ci_gold, "Light": _ci_light, "Glass": _ci_glass,
+               "Pink": _ci_pink, "Bubblegum": _ci_bubblegum, "Lavender": _ci_lavender, "Crimson": _ci_crimson,
+               "Teal": _ci_teal, "Aqua": _ci_aqua, "Lime": _ci_lime, "Mono": _ci_mono, "Coral": _ci_coral}
+
+
+def _motif_icon(name: str, th: dict) -> QPixmap:
+    fn = _COLOR_ICON[name]
+    u, b, t = th["color_user"], th["border_color"], th["color_text"]
+    return _icon(("motif", name, u, b, t, th["bubble_bg"]), lambda p, w, h: fn(p, w, h, u, b, t),
+                 _radial_bg(th["bubble_bg"], th["bg"]), QColor(b))
+
+
+def _card_icon(name: str, th: dict) -> QPixmap:
+    """Colour themes: a tiny message card in the theme's colours and its own shape (theme_look.SHAPES)."""
+    import theme_look as tl
+    d = tl.SHAPES.get(name) or {}
+    box = d.get("box") or {}
+    corners = box.get("corners") or {}
+    acc = box.get("accent")
+    sub = {"$user": th["color_user"], "$border": th["border_color"], "$tab": th["name_bg"]}
+
+    def draw(p, w, h):
+        rad = float(d.get("radius", 8)) * 0.35
+        cut = any(isinstance(v, dict) and "cut" in v for v in corners.values())
+        sq = corners.get("all") == "square" or float(d.get("radius", 8)) <= 2
+        sl = float(box.get("slant", 0)) * 0.3
+        tab = QRectF(4.5, 6, 9, 4.6)
+        body = QRectF(4.5, 10, 15, 8.5)
+        tp, bp = QPainterPath(), QPainterPath()
+        tp.addRoundedRect(tab, 0 if sq else min(rad, 2.2), 0 if sq else min(rad, 2.2))
+        if cut:
+            c = 2.6
+            bp.addPolygon(_P((body.left() + sl, body.top()), (body.right() - c + sl, body.top()),
+                             (body.right(), body.top() + c), (body.right(), body.bottom()),
+                             (body.left() + c, body.bottom()), (body.left(), body.bottom() - c)))
+            bp.closeSubpath()
+        elif sl:
+            bp.addPolygon(_P((body.left() + sl, body.top()), (body.right() + sl, body.top()),
+                             (body.right(), body.bottom()), (body.left(), body.bottom())))
+            bp.closeSubpath()
+        else:
+            r_ = 0 if sq else min(rad, 4.0)
+            bp.addRoundedRect(body, r_, r_)
+        a_ = max(0.75, float(th.get("bubble_alpha", 0.9)))
+        p.fillPath(tp, _rgba(th["name_bg"], a_))
+        p.fillPath(bp, _rgba(th["bubble_bg"], a_))
+        p.setPen(QPen(QColor(th["border_color"]), 0.8))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(tp.united(bp))
+        if acc:
+            col = QColor(sub.get(acc["color"], acc["color"]))
+            side = acc.get("side", "start")
+            r2 = {"start": QRectF(body.left(), body.top(), 1.4, body.height()),
+                  "top": QRectF(body.left(), body.top(), body.width(), 1.2),
+                  "bottom": QRectF(body.left(), body.bottom() - 1.2, body.width(), 1.2)}.get(side)
+            if r2 is not None:
+                p.save()
+                p.setClipPath(bp)
+                p.fillRect(r2, col)
+                p.restore()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(th["color_user"]))
+        p.drawRoundedRect(QRectF(6, 7.4, 5.5, 1.6), 0.8, 0.8)          # the name
+        p.setBrush(QColor(th["color_text"]))
+        p.drawRoundedRect(QRectF(7, 12.6, 10, 1.3), 0.6, 0.6)           # two lines of text
+        p.drawRoundedRect(QRectF(7, 15.2, 6.5, 1.3), 0.6, 0.6)
+
+    return _icon(("card", name, th["bubble_bg"], th["name_bg"], th["border_color"], th["color_user"]), draw,
+                 _lin_bg(th["bg"], th["bg"]), QColor(th["border_color"]))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1537,10 +1832,13 @@ def _make_bg(fx: str, w: int, h: int, dpr: float, st) -> QPixmap:
     return pm
 
 
-def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float):
+def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float, fxop: Optional[float] = None):
+    """The static background picture at *op* (background opacity), then the moving parts at *fxop*
+    (animation opacity; defaults to *op*)."""
     w, h = view.width(), view.height()
     if w < 4 or h < 4:
         return
+    fxop = op if fxop is None else fxop
     dpr = view.devicePixelRatioF() or 1.0
     key = (fx, w, h, dpr, st.color_user, st.border_color)
     pm = _bgs.get(key)
@@ -1548,10 +1846,12 @@ def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float):
         if len(_bgs) > 6:
             _bgs.clear()
         pm = _bgs[key] = _make_bg(fx, w, h, dpr, st)
-    p.save()
-    p.setOpacity(op)
-    p.drawPixmap(0, 0, pm)
-    p.restore()
+    if op > 0.005:
+        p.save()
+        p.setOpacity(op)
+        p.drawPixmap(0, 0, pm)
+        p.restore()
+    bg_op, op = op, fxop                              # from here on: moving parts → the animation opacity
     s = getattr(view, "_gstate", None)
     if s is None or s.get("fx") != fx:
         s = view._gstate = {"fx": fx, "t0": now}
@@ -1561,7 +1861,7 @@ def paint_bg(view, p: QPainter, fx: str, now: float, st, op: float, dt: float):
         sth.paint_bg(p, fx, now, st, op, dt, w, h, s)
         return
     if packs.is_pack_fx(fx):
-        pr.paint_bg(p, fx, now, st, op, dt, w, h, s)
+        pr.paint_bg(p, fx, now, st, bg_op, dt, w, h, s, fxop=op)
         return
     if fx == "valorant":
         t = (now - s["t0"]) % 6.0                     # a sharp light sweep every few seconds
@@ -1769,6 +2069,7 @@ def burst_init(b: dict, w: float, h: float):
         b["stars"] = [(rnd(0, 6.283), rnd(160, 420), rnd(6, 13), rnd(0, 6.28), rnd(-6, 6),
                        random.choice(("#ffe23d", "#3df2ff", "#ff5ad7", "#ffffff"))) for _ in range(16)]
         b["rmax"] = math.hypot(max(x, w - x), max(y, h - y)) + 40
+        b["from_left"] = random.random() < 0.5
     elif fx == "dota":
         b["sparks"] = [(rnd(0, 6.283), rnd(80, 260), rnd(1.5, 3.2), rnd(0.5, 1.0)) for _ in range(30)]
         b["rot"] = rnd(0, 360)
@@ -1888,17 +2189,6 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
                     p.drawPolygon(QPolygonF([QPointF(-ln / 2, 0), QPointF(-ln / 2 + 30, -wd / 2),
                                              QPointF(ln / 2, 0), QPointF(ln / 2 - 30, wd / 2)]))
                 p.restore()
-        dk = min(1.0, t / 0.6)                        # angular ring
-        if dk < 1:
-            r_ = 12 + 170 * _ease_out(dk)
-            p.save()
-            p.translate(x, y)
-            p.rotate(45)
-            p.setPen(QPen(_rgba(c1, 0.9 * (1 - dk)), 3 * (1 - dk) + 0.5, Qt.PenStyle.SolidLine,
-                          Qt.PenCapStyle.SquareCap, Qt.PenJoinStyle.MiterJoin))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRect(QRectF(-r_ / 2, -r_ / 2, r_, r_))
-            p.restore()
         p.setPen(Qt.PenStyle.NoPen)
         for a, sp, sz, rot, vr, col, life in b["shards"]:
             lk = t / (b["dur"] * life)
@@ -1939,19 +2229,27 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
                 p.drawEllipse(QPointF(px, py), r_, r_)
     elif fx == "fortnite":
         T_IN = 0.7
-        if t < T_IN + 0.25:                           # the storm wall closes in on the message
+        if t < T_IN + 0.25:                           # a purple storm wall sweeps across the whole chat
             u = min(1.0, t / T_IN)
-            r_ = b["rmax"] - (b["rmax"] - 60) * (1 - (1 - u) ** 2)
             fade = 1.0 if t < T_IN else max(0.0, 1 - (t - T_IN) / 0.25)
-            outside = QPainterPath()
-            outside.addRect(full)
-            hole = QPainterPath()
-            hole.addEllipse(QPointF(x, y), r_, r_)
-            p.fillPath(outside.subtracted(hole), _rgba(c2, 0.26 * fade))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            for wd, al, col in ((18, 0.18, c2), (8, 0.45, c2), (2.5, 0.95, _mix(c2, WHITE, 0.6))):
-                p.setPen(QPen(_rgba(col, al * fade), wd))
-                p.drawEllipse(QPointF(x, y), r_, r_)
+            left = b.get("from_left", True)
+            front = (-60 + (w + 120) * _ease_out(u)) if left else (w + 60 - (w + 120) * _ease_out(u))
+            band = QRectF(min(front, front - 70) if left else front, 0, 70, h)
+            g = QLinearGradient(band.left(), 0, band.right(), 0)
+            g.setColorAt(0 if left else 1, _rgba(c2, 0.0))
+            g.setColorAt(1 if left else 0, _rgba(c2, 0.55 * fade))
+            p.fillRect(band, QBrush(g))
+            done = QRectF(0, 0, max(0.0, front - 70), h) if left else QRectF(front + 70, 0, max(0.0, w - front - 70), h)
+            p.fillRect(done, _rgba(c2, 0.14 * fade))
+            rnd = random.Random(int(t * 12))
+            p.setPen(QPen(_rgba(_mix(c2, WHITE, 0.6), 0.9 * fade), 1.4))
+            for _ in range(2):                        # crackling lightning inside the wall
+                lx, ly = front + rnd.uniform(-20, 20), rnd.uniform(0, h * 0.6)
+                pts = [QPointF(lx, ly)]
+                for _ in range(5):
+                    lx, ly = lx + rnd.uniform(-8, 8), ly + rnd.uniform(8, 18)
+                    pts.append(QPointF(lx, ly))
+                p.drawPolyline(QPolygonF(pts))
         if t >= T_IN:                                 # …then pops into stars
             tt = t - T_IN
             if tt < 0.25:
@@ -1976,28 +2274,7 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
             g.setColorAt(0.5, _rgba(_mix(gold, WHITE, 0.5), 0.55 * a))
             g.setColorAt(1, _rgba(gold, 0))
             p.fillRect(QRectF(x - 26, 0, 52, y), QBrush(g))
-        grow = _ease_out(t / 0.45)
-        R = 26 + 64 * grow
-        p.save()
-        p.translate(x, y)
-        p.scale(1.0, 0.55)                            # lying on the floor
-        p.setOpacity(fade)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for wd, al in ((7, 0.25), (2, 0.95)):
-            p.setPen(QPen(_rgba(gold, al), wd))
-            p.drawEllipse(QPointF(0, 0), R, R)
-            p.drawEllipse(QPointF(0, 0), R * 0.78, R * 0.78)
-        p.rotate(b["rot"] + t * 90)
-        p.setPen(QPen(_rgba(_mix(gold, WHITE, 0.3), 0.9), 1.6))
-        p.drawPolygon(_pentagon(0, 0, R * 0.76, 0))
-        star = _pentagon(0, 0, R * 0.76, 0)
-        p.drawPolyline(QPolygonF([star[i % 5] for i in (0, 2, 4, 1, 3, 0)]))
-        p.setPen(QPen(_rgba(gold, 0.8), 1.2))
-        for i in range(16):
-            a = i * math.pi / 8
-            p.drawLine(QPointF(math.cos(a) * R * 0.82, math.sin(a) * R * 0.82),
-                       QPointF(math.cos(a + 0.1) * R * 0.96, math.sin(a + 0.1) * R * 0.96))
-        p.restore()
+        _runes(p, x, y, t, gold, int(b.get("rot", 0)))
         if t < 0.25:
             gl = QRadialGradient(QPointF(x, y), 110)
             gl.setColorAt(0, _rgba(_mix(gold, WHITE, 0.4), 0.5 * (1 - t / 0.25)))
@@ -2173,6 +2450,125 @@ def draw_block(p: QPainter, cx: float, cy: float, s: float, kind: str = "grass")
     p.drawRect(r)
 
 
+def _spray(p: QPainter, x, y, t, w):
+    """Football: the referee's vanishing-spray line drawn under the message, dot by dot, then fading."""
+    k, fade = min(1.0, t / 0.45), max(0.0, 1 - max(0.0, t - 0.9) / 0.6)
+    p.setPen(Qt.PenStyle.NoPen)
+    n = 22
+    for i in range(int(n * k)):
+        u = i / (n - 1)
+        px = x - 90 + 180 * u
+        py = y + 30 + math.sin(u * math.pi) * 8
+        p.setBrush(_rgba(WHITE, 0.85 * fade))
+        p.drawEllipse(QPointF(px, py), 2.6, 1.6)
+
+
+def _speedlines(p: QPainter, x, y, t, col: QColor, life=0.5, n=18, reach=260.0):
+    """Lines shooting out from the hit (a motion burst, not a circle)."""
+    k = t / life
+    if not 0 <= k < 1:
+        return
+    for i in range(n):
+        a = i / n * math.tau + 0.17 * (i % 3)
+        r0, r1 = 20 + reach * 0.5 * k, 34 + reach * k
+        p.setPen(QPen(_rgba(col, 0.85 * (1 - k)), 2.4 * (1 - k) + 0.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(x + math.cos(a) * r0, y + math.sin(a) * r0), QPointF(x + math.cos(a) * r1, y + math.sin(a) * r1))
+
+
+def _starburst(p: QPainter, x, y, t, fill: QColor, life=0.55, r=46.0):
+    """A jagged comic impact star ("CLANG!") that pops and fades."""
+    k = t / life
+    if not 0 <= k < 1:
+        return
+    sc = 0.4 + 0.8 * _ease_out(min(1.0, k * 2.2))
+    pts = []
+    for i in range(24):
+        a = i / 24 * math.tau
+        rr = r * sc * (1.0 if i % 2 == 0 else 0.55 + 0.08 * ((i * 7) % 3))
+        pts.append(QPointF(x + math.cos(a) * rr, y + math.sin(a) * rr * 0.8))
+    p.setPen(QPen(_rgba(QColor("#1a1206"), 0.9 * (1 - k)), 2.5))
+    p.setBrush(_rgba(fill, 0.85 * (1 - k)))
+    p.drawPolygon(QPolygonF(pts))
+
+
+def _cracks_burst(p: QPainter, x, y, t, col: QColor, seed=0, life=0.9):
+    """A crater: jagged glowing cracks running out from the impact."""
+    k = t / life
+    if not 0 <= k < 1:
+        return
+    rnd = random.Random(seed)
+    grow = _ease_out(min(1.0, k * 2.5))
+    for i in range(9):
+        a = i / 9 * math.tau + rnd.uniform(-0.2, 0.2)
+        pts = [QPointF(x, y)]
+        px, py = x, y
+        for j in range(5):
+            step = (14 + rnd.uniform(0, 12)) * grow
+            a += rnd.uniform(-0.45, 0.45)
+            px, py = px + math.cos(a) * step, py + math.sin(a) * step * 0.6
+            pts.append(QPointF(px, py))
+        for wd, al in ((5, 0.25), (1.6, 0.95)):
+            p.setPen(QPen(_rgba(col, al * (1 - k)), wd, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                          Qt.PenJoinStyle.RoundJoin))
+            p.drawPolyline(QPolygonF(pts))
+
+
+def _plus_rise(p: QPainter, x, y, t, col: QColor, n=9, life=0.9):
+    """Minecraft: little pixel pluses float up from the message (experience gained)."""
+    k = t / life
+    if not 0 <= k < 1:
+        return
+    p.setPen(Qt.PenStyle.NoPen)
+    for i in range(n):
+        px = x - 60 + 120 * (i / (n - 1)) + math.sin(i * 2.3) * 8
+        py = y - 10 - 70 * k * (0.7 + 0.3 * ((i * 5) % 3) / 2)
+        s_ = 3.0
+        p.setBrush(_rgba(col, 1 - k))
+        p.drawRect(QRectF(px - s_ * 1.5, py - s_ / 2, s_ * 3, s_))
+        p.drawRect(QRectF(px - s_ / 2, py - s_ * 1.5, s_, s_ * 3))
+
+
+def _sparkle4(p: QPainter, x, y, t, col: QColor, life=0.8, r=60.0):
+    """A four-point sparkle that flashes, turns and fades."""
+    k = t / life
+    if not 0 <= k < 1:
+        return
+    rr = r * (0.3 + 0.9 * _ease_out(min(1.0, k * 2)))
+    p.save()
+    p.translate(x, y)
+    p.rotate(k * 60)
+    path = QPainterPath(QPointF(0, -rr))
+    for a in (90, 180, 270, 360):
+        c = math.radians(a - 45)
+        e = math.radians(a)
+        path.quadTo(math.sin(c) * rr * 0.12, -math.cos(c) * rr * 0.12, math.sin(e) * rr, -math.cos(e) * rr)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(_rgba(_mix(col, WHITE, 0.4), 0.9 * (1 - k)))
+    p.drawPath(path)
+    p.restore()
+
+
+RUNES = "ᚠᚢᚦᚨᚱᚲᛃᛇᛉᛟ"
+
+
+def _runes(p: QPainter, x, y, t, col: QColor, seed=0, life=1.5):
+    """Dota style: golden runes rise from the message and fade."""
+    rnd = random.Random(seed)
+    f = QFont("Segoe UI Symbol")
+    f.setPixelSize(18)
+    p.setFont(f)
+    for i in range(7):
+        delay = i * 0.08
+        k = (t - delay) / life
+        if not 0 <= k < 1:
+            continue
+        px = x - 70 + 140 * (i / 6) + rnd.uniform(-8, 8)
+        py = y - 8 - 90 * _ease_out(k)
+        a = math.sin(math.pi * min(1.0, k * 1.4))
+        p.setPen(_rgba(_mix(col, WHITE, 0.35), 0.95 * a))
+        p.drawText(QPointF(px - 6, py), RUNES[(i + seed) % len(RUNES)])
+
+
 def _rings(p: QPainter, x, y, t, col: QColor, n=3, gap=0.1, life=0.6, rmax=150.0, wdt=3.0):
     p.setBrush(Qt.BrushStyle.NoBrush)
     for i in range(n):
@@ -2222,7 +2618,7 @@ def _paint_extra(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
     fade = max(0.0, min(1.0, (b["dur"] - t) / 0.4))
     if v == "redcard":                                # whistle rings + a red card pops up
         _flash(p, full, QColor(255, 40, 40), t, 0.25, 0.18)
-        _rings(p, x, y, t, WHITE, 3, 0.1, 0.6, 170)
+        _spray(p, x, y, t, w)
         u = _ease_out(min(1.0, t / 0.35))
         pop = 1 + 0.25 * math.exp(-max(0.0, t - 0.35) * 8) * math.sin(max(0.0, t - 0.35) * 20)
         cx_, cy_ = w / 2 + (x - w / 2) * 0.3, h + 60 - (h + 60 - max(70.0, y - 80)) * u
@@ -2266,7 +2662,7 @@ def _paint_extra(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
         if t >= T_:
             tt = t - T_
             _flash(p, full, WHITE, tt, 0.2, 0.35)
-            _rings(p, x, y, tt, WHITE, 2, 0.12, 0.5, max(w, h) * 0.5, 5)
+            _speedlines(p, x, y, tt, WHITE)
             p.setPen(Qt.PenStyle.NoPen)
             for a, sp, sz, rot, green in b["bits"]:
                 kk = tt / (b["dur"] - T_)
@@ -2455,7 +2851,7 @@ def _paint_extra(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
         if t >= T_HIT:
             tt = t - T_HIT
             _flash(p, full, WHITE, tt, 0.12, 0.4)
-            _rings(p, x, y, tt, QColor("#ffe9a0"), 3, 0.07, 0.4, 110, 4)
+            _starburst(p, x, y, tt, QColor("#ffe23d"))
             p.setPen(QPen(QColor(30, 20, 0, int(200 * fade)), 1.2))
             for i in range(5):
                 a = tt * 5 + i * 6.283 / 5
@@ -2482,7 +2878,7 @@ def _paint_extra(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
         else:
             tt = t - T_
             _flash(p, full, QColor("#ffb060"), tt, 0.25, 0.4)
-            _rings(p, x, y, tt, QColor("#ff6a20"), 2, 0.1, 0.7, 160, 6)
+            _cracks_burst(p, x, y, tt, QColor("#ff6a20"), int(b["t0"] * 10) % 997)
             g = QRadialGradient(QPointF(x, y), 90)
             g.setColorAt(0, _rgba(QColor("#ffd27a"), 0.7 * max(0.0, 1 - tt / 0.6)))
             g.setColorAt(1, _rgba(QColor("#ff3a10"), 0))
@@ -2517,22 +2913,7 @@ def _paint_extra(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
             g.setColorAt(0, _rgba(QColor("#e6dcff"), 0.75 * max(0.0, 1 - tt / 0.3)))
             g.setColorAt(1, _rgba(QColor("#8a5cff"), 0))
             p.fillRect(full, QBrush(g))
-            kk = tt / (b["dur"] - T_)
-            R = 20 + 120 * _ease_out(kk)
-            p.save()
-            p.translate(x, y)
-            p.scale(1, 0.6)
-            p.rotate(tt * 120)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            col = _rgba(QColor("#b49bff"), 1 - kk)
-            p.setPen(QPen(col, 2))
-            p.drawEllipse(QPointF(0, 0), R, R)
-            p.setPen(QPen(col, 1.4))
-            for i in range(12):
-                a = i * math.pi / 6
-                p.drawLine(QPointF(math.cos(a) * R * 0.8, math.sin(a) * R * 0.8), QPointF(math.cos(a) * R, math.sin(a) * R))
-            p.drawPolygon(_pentagon(0, 0, R * 0.7, 0))
-            p.restore()
+            _sparkle4(p, x, y, tt, QColor("#b49bff"))
     elif v == "cash":                                 # banknotes burst up and flutter down
         _flash(p, full, QColor("#5fbf6b"), t, 0.2, 0.15)
         for vx, vy, ph, spin, delay in b["bills"]:
@@ -2619,7 +3000,7 @@ def _paint_extra(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
             g.setColorAt(0, QColor(200, 255, 90, int(170 * max(0.0, 1 - tt / 0.3))))
             g.setColorAt(1, QColor(200, 255, 90, 0))
             p.fillRect(full, QBrush(g))
-            _rings(p, x, y, tt, QColor("#c8ff5a"), 2, 0.1, 0.45, 120, 4)
+            _plus_rise(p, x, y, tt, QColor("#c8ff5a"))
     elif v == "speed":                                # neon speed streaks + a headlight sweep
         for ly, ln, delay, pink, sp in b["lines"]:
             u = (t - delay) / (1.0 / sp + 0.3)

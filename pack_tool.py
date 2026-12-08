@@ -23,7 +23,7 @@ APP_VERSION = "99"          # validate against the newest app (min_app is only c
 def cmd_validate(folders) -> int:
     bad = 0
     for f in folders:
-        pack, errors, warnings = packs.validate(Path(f), None)
+        pack, errors, warnings = packs.validate(Path(f), None, deep=True)
         name = Path(f).name
         if pack:
             what = (["theme"] if pack["theme"] else []) + [f"look for {', '.join(u['names'])}" for u in pack["users"]]
@@ -80,16 +80,30 @@ def cmd_new(pid) -> int:
     folder.mkdir(exist_ok=False)
     (folder / "buddy.svg").write_text(TEMPLATE_SVG, encoding="utf-8")
     pack = {
-        "format": 1, "id": pid, "version": "1.0.0", "min_app": "4.5",
+        "format": 1, "id": pid, "version": "1.0.0", "min_app": "4.6",
         "name": {"en": pid.replace("_", " ").title()}, "author": "",
         "theme": {
             "colors": {"text": "#ffffff", "name": "#ffcc4d", "box": "#1b1f2e", "tab": "#3a3f63",
                        "border": "#ffcc4d", "background": "#0d0f18", "box_opacity": 0.9},
-            "shape": {"radius": 14, "border_width": 2, "glow": {"color": "#ffcc4d", "strength": 0.4}},
+            "shape": {"radius": 14, "border_width": 2, "glow": {"color": "#ffcc4d", "strength": 0.4},
+                      "box": {"corners": {"top-end": {"cut": 8}, "bottom-end": {"round": 14}}},
+                      "avatar": {"shape": "rounded"}},
+            "motion": {"enter": {"duration": 0.45, "scale": "back(p)", "opacity": "clamp(p*3)"},
+                       "idle": {"y": "sin(age*2+seed*6)*1.5"},
+                       "stack": {"duration": 0.3, "ease": "back(p)"},
+                       "exit": {"duration": 0.5, "y": "p*p*100", "opacity": "1-p"},
+                       "react": [{"on": ["donate"], "target": "all", "duration": 0.6, "x": "sin(p*40)*6*(1-p)"}]},
+            "badges": {"size": 1.1, "style": "pill"},
+            "counters": {"outline": "#ffcc4d", "fill": "#1b1f2e", "text": "#ffffff", "accent": "#ffcc4d",
+                         "accent2": "#b8860b", "accent_text": "#1b1f2e"},
             "icon": "buddy.svg",
             "background": {"gradient": ["#0d0f18", "#1b1f2e"],
                            "movers": [{"image": "buddy.svg", "size": 44, "path": "walk",
-                                       "bounds": {"x": [0, 1], "y": [0.85, 1]}, "speed": 60, "every": 8}]},
+                                       "bounds": {"x": [0, 1], "y": [0.85, 1]}, "speed": 60, "every": 8},
+                                      {"image": "buddy.svg", "size": 48, "path": "routine",
+                                       "routine": {"when": ["special", "donate"], "steps": [
+                                           {"go": "target", "speed": 260}, {"jump": "target"}, {"stay": 3},
+                                           {"go": "offscreen"}]}}]},
             "big_effects": [{"name": {"en": "Party"}, "duration": 1.6,
                              "steps": [{"burst": {"emoji": "🎉", "count": 16}},
                                        {"text": {"text": "WOW!", "color": "#ffcc4d", "at": 0.3}}]}]},

@@ -31,6 +31,18 @@ def _lum(c: QColor) -> float:
     return 0.2126 * ch(c.red()) + 0.7152 * ch(c.green()) + 0.0722 * ch(c.blue())
 
 
+def _qc(v) -> QColor:
+    """QColor from #rgb / #rrggbb / #rrggbbaa (CSS order)."""
+    v = str(v or "")
+    if len(v) == 9 and v.startswith("#"):
+        try:
+            return QColor(int(v[1:3], 16), int(v[3:5], 16), int(v[5:7], 16), int(v[7:9], 16))
+        except ValueError:
+            pass
+    c = QColor(v)
+    return c if c.isValid() else QColor("#ffffff")
+
+
 def _mix(a: QColor, b: QColor, t: float) -> QColor:
     return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
                   int(a.blue() + (b.blue() - a.blue()) * t))
@@ -41,6 +53,16 @@ class ViewerTheme:
     message box colour with the border colour, text in the theme's text colour."""
 
     def __init__(self, style=None):
+        self.total_border: Optional[QColor] = None             # outline of the total chip (None = none)
+        self.radius: Optional[float] = None                    # corner radius (None = pill)
+        if style is not None and not getattr(style, "viewers_follow_theme", True):
+            self._own(style)                                   # the user's own counter colours
+            return
+        try:
+            import pack_render
+            cs = (pack_render.counters(getattr(style, "theme_fx", "")) if style is not None else None)
+        except Exception:
+            cs = None
         accent = QColor(getattr(style, "color_user", "#7cc4ff") or "#7cc4ff")
         border = QColor(getattr(style, "border_color", "#3a4158") or "#3a4158")
         bubble = QColor(getattr(style, "bubble_bg", "#1d2130") or "#1d2130")
@@ -55,14 +77,36 @@ class ViewerTheme:
         self.chip_border = QColor(border)
         self.chip_text = text
         self.glow = (getattr(style, "theme_fx", "none") or "none") != "none"     # effect themes: glowing total
+        if cs:                                                 # a pack theme's own counter colours
+            for key, attr in (("accent", "accent"), ("accent2", "accent2"), ("accent_text", "on_accent"),
+                              ("fill", "chip_bg"), ("outline", "chip_border"), ("text", "chip_text")):
+                if cs.get(key):
+                    setattr(self, attr, _qc(cs[key]))
+            if cs.get("total_outline"):
+                self.total_border = _qc(cs["total_outline"])
+            self.radius = cs.get("radius")
+            if cs.get("glow") is not None:
+                self.glow = bool(cs["glow"])
+
+    def _own(self, st):
+        self.accent = _qc(st.viewers_accent)
+        self.accent2 = _qc(st.viewers_accent2)
+        self.on_accent = _qc(st.viewers_accent_text)
+        self.chip_bg = _qc(st.viewers_fill)
+        self.chip_border = _qc(st.viewers_outline)
+        self.chip_text = _qc(st.viewers_text)
+        self.total_border = _qc(st.viewers_outline)
+        self.glow = (getattr(st, "theme_fx", "none") or "none") != "none"
 
     def css(self) -> dict:
         """The same colours for the OBS page."""
         def rgba(c: QColor):
             return f"rgba({c.red()},{c.green()},{c.blue()},{c.alphaF():.2f})"
         return {"accent": self.accent.name(), "accent2": self.accent2.name(), "on_accent": self.on_accent.name(),
-                "chip_bg": rgba(self.chip_bg), "chip_border": self.chip_border.name(),
-                "chip_text": self.chip_text.name()}
+                "chip_bg": rgba(self.chip_bg), "chip_border": rgba(self.chip_border),
+                "chip_text": self.chip_text.name(),
+                "total_border": rgba(self.total_border) if self.total_border is not None else "transparent",
+                "radius": f"{self.radius}px" if self.radius is not None else "999px"}
 
 
 class _Chip(QWidget):
@@ -139,7 +183,8 @@ class _Chip(QWidget):
         m = self._margin()
         r = QRectF(self.rect()).adjusted(0.5 + m, 0.5 + m, -0.5 - m, -0.5 - m)
         path = QPainterPath()
-        path.addRoundedRect(r, r.height() / 2, r.height() / 2)
+        rad = r.height() / 2 if th.radius is None else min(r.height() / 2, th.radius * s)
+        path.addRoundedRect(r, rad, rad)
         total = self.platform is None
         fg = th.on_accent if total else th.chip_text
         if total and th.glow:
@@ -154,6 +199,9 @@ class _Chip(QWidget):
             g.setColorAt(0, th.accent)
             g.setColorAt(1, th.accent2)
             p.fillPath(path, g)
+            if th.total_border is not None:
+                p.setPen(QPen(th.total_border, 1.2))
+                p.drawPath(path)
         else:
             p.fillPath(path, th.chip_bg)
             p.setPen(QPen(th.chip_border, 1))

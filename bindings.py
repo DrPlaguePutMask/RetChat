@@ -62,6 +62,7 @@ class Binding:
     enabled: bool = True
     show_progress: bool = True     # progress bar above the chat
     color: str = "#7c5cff"         # progress bar / glow colour
+    bar_scale: float = 1.0         # this trigger's bar size × (on top of Appearance ▸ bar height / text size)
     show_key: bool = True          # show "→ key" on the progress bar
     group: str = "General"         # e.g. "CS GO", "Valorant"
     action: str = "press"          # see ACTIONS
@@ -129,7 +130,7 @@ class Binding:
                 "cooldown": self.cooldown, "unique_users": self.unique_users, "hold_ms": self.hold_ms,
                 "repeat": self.repeat, "enabled": self.enabled, "show_progress": self.show_progress,
                 "show_key": self.show_key, "group": self.group,
-                "color": self.color, "action": self.action, "duration": self.duration,
+                "color": self.color, "bar_scale": self.bar_scale, "action": self.action, "duration": self.duration,
                 "media_path": self.media_path, "media_size": self.media_size, "media_pos": self.media_pos,
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
                 "media_obs": self.media_obs}
@@ -146,6 +147,7 @@ class Binding:
             repeat=int(d.get("repeat", 1)), enabled=bool(d.get("enabled", True)),
             show_progress=bool(d.get("show_progress", True)),
             color=d.get("color") or "#7c5cff",
+            bar_scale=max(0.5, min(3.0, float(d.get("bar_scale", 1.0) or 1.0))),
             show_key=bool(d.get("show_key", True)),
             group=(d.get("group") or "General").strip() or "General",
             action=d.get("action") if d.get("action") in ACTIONS else "press",

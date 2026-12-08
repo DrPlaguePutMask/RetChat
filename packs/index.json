@@ -48,9 +48,366 @@
    ]
   },
   {
+   "id": "disco_noir",
+   "version": "2.6.0",
+   "min_app": "4.6",
+   "name": {
+    "en": "Disco Elysium style",
+    "fa": "سبک دیسکو الیزیوم"
+   },
+   "author": "RetChat",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 12731,
+     "sha256": "0ca79d562605a7aae9b8b38636aa00cbd5a359bb24fe80b05fa25342c280a3db"
+    },
+    {
+     "name": "bar_brush.svg",
+     "size": 508,
+     "sha256": "976c3770ac5d9527050f60a76ad2de78817be96aa070220308025329801e8211"
+    },
+    {
+     "name": "drip_ochre.png",
+     "size": 4668,
+     "sha256": "e807665553e48de7dccc15665887ba526555acc7c388669930257f64418449e1"
+    },
+    {
+     "name": "drip_teal.png",
+     "size": 4624,
+     "sha256": "92050d98664f490522f6738b2e062d493bf9d0271b3f91903d568fb8a7fef886"
+    },
+    {
+     "name": "fleck_ochre.png",
+     "size": 2226,
+     "sha256": "7b3f6dc60c38ba2d27ca44ae55c0099a8b570a30f48dca368dfe6bb55baaf951"
+    },
+    {
+     "name": "fleck_rust.png",
+     "size": 2164,
+     "sha256": "6357fda17d6feab885eeac7d7462ab4dc5ec7860034c7fb9d6db462faeaa5762"
+    },
+    {
+     "name": "fleck_teal.png",
+     "size": 2240,
+     "sha256": "abbc8f0cb4cf005d22b705733f0dc2cf343b9fdc66eaf959fa8889b84bb6c95e"
+    },
+    {
+     "name": "fog_strip.png",
+     "size": 96342,
+     "sha256": "8fa89f22ed9902a40a341e89ee2272cb491b110ef9492cd961cb5cb89441b6e0"
+    },
+    {
+     "name": "icon.png",
+     "size": 115826,
+     "sha256": "3ee8eac068be1a53910557d910adf88e2ab42f42aaff2b70ad280051e72fea57"
+    },
+    {
+     "name": "ink_card_frame.png",
+     "size": 8135,
+     "sha256": "d1d94158794d769efc1a7981724119ffa222933bfcf2d31dcf20e69acbb7855c"
+    },
+    {
+     "name": "ink_drop.png",
+     "size": 1802,
+     "sha256": "02bf486f1592711fa8ae8b482310a1374a52f7b7fb39959477779e577b92588b"
+    },
+    {
+     "name": "ink_splat.png",
+     "size": 2185,
+     "sha256": "44663173de7a9cba43681b5fd2c3436816853767996eddfb4799f43202065ccd"
+    },
+    {
+     "name": "inspector_idle.webp",
+     "size": 253306,
+     "sha256": "607be2cb0ac0c05f189a5103989be1cf4e28ac5fd5aeb733168853931f50c687"
+    },
+    {
+     "name": "inspector_jump.webp",
+     "size": 151694,
+     "sha256": "24119a9e313bcf6a5ba724b527e71856343546981d55b468942543cb97a2a65f"
+    },
+    {
+     "name": "inspector_run.webp",
+     "size": 123530,
+     "sha256": "4be02122e61a19580675ba853f3f2ba1451500eade11c7e5ca866e46e114e6b7"
+    },
+    {
+     "name": "inspector_sit.webp",
+     "size": 48048,
+     "sha256": "3948ecf91f8e32e3ce689c36b7f3cd0af6575e3373e713a9ccd0406cea81cb4d"
+    },
+    {
+     "name": "inspector_walk.webp",
+     "size": 201976,
+     "sha256": "d08b3681f707921a63926a0ebe0d0de7168db52e83b20814000ea23432046c8d"
+    },
+    {
+     "name": "oil_canvas.png",
+     "size": 68994,
+     "sha256": "f70ccff095adf8d8461beacb0bde745d849b077656347822c1cf9d1f81c84d5f"
+    },
+    {
+     "name": "paperclip.png",
+     "size": 8581,
+     "sha256": "693fc6be819da70f37f8dd87bec2c22e11a51d391c1b2f6ddce403421d99e9b6"
+    },
+    {
+     "name": "precinct_badge_spin.webp",
+     "size": 872884,
+     "sha256": "6bc090464b2f0976b922f6060150906459081a92709c033ba612b24f9a0616f9"
+    },
+    {
+     "name": "precinct_harbor.webp",
+     "size": 174586,
+     "sha256": "758eea9b5bee9418f5a4210a97028670ad07e46609f7d904d809c81b6a7389d1"
+    },
+    {
+     "name": "rust_swatch.png",
+     "size": 10015,
+     "sha256": "fc4f821f4a9d25ec24ac258c48efca8879fb34e83af8bc6fc7a58c5cd46b2b8b"
+    },
+    {
+     "name": "smoke_wisp.webp",
+     "size": 29052,
+     "sha256": "18bca7b1d36a6577caa967ffcaa635359a6a9a988553bddd0b0a044db4596dea"
+    },
+    {
+     "name": "vip_crest.png",
+     "size": 83209,
+     "sha256": "acffde895d3cc618193bf2d554f7ff349a3a2065113f025cf6b11381475cd547"
+    }
+   ]
+  },
+  {
+   "id": "harbor_of_inner_weather",
+   "version": "1.4.0",
+   "min_app": "4.6",
+   "name": {
+    "en": "Harbor of Inner Weather",
+    "fa": "هوای درون بندر"
+   },
+   "author": "Codex original pack",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 9797,
+     "sha256": "978229366973bc2765009865712aa148cff5dd87dafe38c35e1048ef1cfd1580"
+    },
+    {
+     "name": "badge_icon.png",
+     "size": 112747,
+     "sha256": "20f22822bc7adef0db214a45c60ace1e8eaf4c09d5c2a8d793cf26c26ba52a23"
+    },
+    {
+     "name": "bar_rope.svg",
+     "size": 316,
+     "sha256": "58d518637f24d84dfb60d800b1b26bfe85fe2d155a8532ed13d936371dfab9a1"
+    },
+    {
+     "name": "detective_jump_15.webp",
+     "size": 927694,
+     "sha256": "ef5e0564bdff2596f9ac46d244e12ecfac7b193c2ca24488531215ca4997ca95"
+    },
+    {
+     "name": "detective_run_12.webp",
+     "size": 386412,
+     "sha256": "dc55134f23b500179b95e8d306749907e93ea11e766a09705aac8f578e1f9390"
+    },
+    {
+     "name": "detective_sit_4.webp",
+     "size": 283614,
+     "sha256": "13c0edb5bed0a846da2f86b1f2f4880d5f2fbc04f1ef8f2655341aff88a0cd17"
+    },
+    {
+     "name": "detective_walk_24.webp",
+     "size": 265952,
+     "sha256": "50aff2a6b910b03c4c9aa99bfbe2e989509df3619ca28f5f088e162cfa328f48"
+    },
+    {
+     "name": "harbor_background.webp",
+     "size": 117208,
+     "sha256": "42ccf753683d7e58ed20805a06adcfaf4129f5f12c0a3e20f7eb913730624cd1"
+    },
+    {
+     "name": "moderator_badge.png",
+     "size": 91548,
+     "sha256": "cadac6b1f1045e999d8d1d31bd0ccf9a28418cc061f190a8170a5ee67f42c871"
+    },
+    {
+     "name": "rain_particle.webp",
+     "size": 14646,
+     "sha256": "992e03c8bce61e0685af8cfed60a97434da54f06eb33c8287397e9ad2cd25dd8"
+    },
+    {
+     "name": "vip_badge.png",
+     "size": 104040,
+     "sha256": "13b2c4d7374eba828c0eb22ba785ad7f1e0a2fb40ab58e1e34815435de30e664"
+    }
+   ]
+  },
+  {
+   "id": "ninja_dojo",
+   "version": "1.2.0",
+   "min_app": "4.6",
+   "name": {
+    "en": "Ninja Dojo",
+    "fa": "دوجوی نینجا"
+   },
+   "author": "AI test",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 8569,
+     "sha256": "6eccf2241146e6523f7248477b87bb8fbe3931a69243d6df3e1c4e3d1cead2fd"
+    },
+    {
+     "name": "bar_bamboo.svg",
+     "size": 423,
+     "sha256": "5261b7b54cb9e08a7a63dd98531a7d49e37bbf73bde6486e807a61a7325c40f3"
+    },
+    {
+     "name": "dojo.svg",
+     "size": 587,
+     "sha256": "918c44558bc32b11cfca1eaf0c196a5b8e451d5bc3559cffd5f1076347918994"
+    },
+    {
+     "name": "ember.svg",
+     "size": 329,
+     "sha256": "96471bc7945cadd5d195d87df78244eed256c0a258bd60285e34c30a123aa9b2"
+    },
+    {
+     "name": "icon.svg",
+     "size": 497,
+     "sha256": "495728e2de3720aff76c845859c4a5d289bfbcf8bb885c98e613609868b62f86"
+    },
+    {
+     "name": "idle1.svg",
+     "size": 1523,
+     "sha256": "d31aab942fb77eff35302706f188b2d8980b258a0d83848cef7b21308cd3d661"
+    },
+    {
+     "name": "idle2.svg",
+     "size": 1523,
+     "sha256": "7860e7d8e50a9a769b4d233fdd9b046a7ba0d1b99801b1b9c23890699ccca9d3"
+    },
+    {
+     "name": "jump1.svg",
+     "size": 1526,
+     "sha256": "56bac44d2c144cb9d9b98ecd984a6b3ccc14b8997394d39867670dece9e502fa"
+    },
+    {
+     "name": "jump2.svg",
+     "size": 1521,
+     "sha256": "79f260142d996533da3635f84bf3130301dcdd89729864d53260112b25c718b5"
+    },
+    {
+     "name": "jump3.svg",
+     "size": 1526,
+     "sha256": "eb1080e798ad21cffd55df4e68bbebf41d7894122eef11c203b2fa73d8016e36"
+    },
+    {
+     "name": "lantern1.svg",
+     "size": 984,
+     "sha256": "e86520010c3df4f0e7a6a1fa57ef6e8a346be168ea5a16803f27151d3ed053f9"
+    },
+    {
+     "name": "lantern2.svg",
+     "size": 984,
+     "sha256": "062a0cd73f98c4e4f7f91e38f09a0ea2bd00daa3d8d7274f14308c17a38d90ed"
+    },
+    {
+     "name": "petal.svg",
+     "size": 238,
+     "sha256": "bc47e827f4247454e4ed7bdc5856d8e757809d685d574ad84e723493d3bd7080"
+    },
+    {
+     "name": "run1.svg",
+     "size": 1523,
+     "sha256": "0b88193ec8b0bff270b51ac7bc372a6e5893502d6569d11da782972b41f17bbb"
+    },
+    {
+     "name": "run2.svg",
+     "size": 1523,
+     "sha256": "ad7a9a6f0c293cf17a1799b9cd806959946be1657f15980295f0c371e5da4ce2"
+    },
+    {
+     "name": "run3.svg",
+     "size": 1523,
+     "sha256": "5a645ecab3c2b29073faf551adace0688ddcd13cf6cabfbea92b8869be884dea"
+    },
+    {
+     "name": "run4.svg",
+     "size": 1523,
+     "sha256": "1ed371aa5619b245308904423f74f0f0f4bb8ceb9bd042915724252fd639cb04"
+    },
+    {
+     "name": "shuriken1.svg",
+     "size": 308,
+     "sha256": "f4290e08d32330d90d11fd39d9f063ec3f9f27c30225fdcc9f7995c9a015c2e1"
+    },
+    {
+     "name": "shuriken2.svg",
+     "size": 308,
+     "sha256": "77e8cee7e813d74b1bc528714a6e0acdd3b7a4bba4a505c1b50f927e2e012583"
+    },
+    {
+     "name": "shuriken3.svg",
+     "size": 306,
+     "sha256": "954d56dd8387f9da4fa7d0ab9fa880c6929ca95b88a4cd9c74844fdb4c22b6df"
+    },
+    {
+     "name": "shuriken4.svg",
+     "size": 308,
+     "sha256": "e37c28a07865ef007919a5854e873e3ab7c5b28e89f3160536bd25bb1a535e2a"
+    },
+    {
+     "name": "sit1.svg",
+     "size": 1533,
+     "sha256": "54ddc7cb8ebe13bec5d2a0ea4095619e68ea904a1cbf3841f08bb2489a38c65e"
+    },
+    {
+     "name": "sit2.svg",
+     "size": 1561,
+     "sha256": "871c5f96f7f0c17f3eedb24bc386decc4feaeaf1d03290be82a53db7942591e2"
+    },
+    {
+     "name": "smoke.svg",
+     "size": 273,
+     "sha256": "22798096a7a98d0af69a8ba84bd680b4e3b913261db9e2c3f798fe69e547b9c6"
+    },
+    {
+     "name": "walk1.svg",
+     "size": 1523,
+     "sha256": "e16fd3d75d2ff2a32d7d5779781c40f51117760dbd427aa4104959994eefcd9b"
+    },
+    {
+     "name": "walk2.svg",
+     "size": 1523,
+     "sha256": "100517d1dfef6090d626f476236fdbdca032da7c6ac2bf95e4fa9face3eddaed"
+    },
+    {
+     "name": "walk3.svg",
+     "size": 1523,
+     "sha256": "1b64ff196d9499777f211e26410a40c53702087671533f41e697ddcf4492b51a"
+    },
+    {
+     "name": "walk4.svg",
+     "size": 1523,
+     "sha256": "b10ff8525e46e5534d3f27509eec36a2ef27b4823c104d4e45cf1c2c33353144"
+    }
+   ]
+  },
+  {
    "id": "ocean_jelly",
-   "version": "1.0.0",
-   "min_app": "4.5",
+   "version": "1.5.0",
+   "min_app": "4.6",
    "name": {
     "en": "Ocean Jelly",
     "fa": "عروس دریایی"
@@ -61,8 +418,13 @@
    "files": [
     {
      "name": "pack.json",
-     "size": 2040,
-     "sha256": "f5fe8529d711a0a84f7f07418fd54b8be9d355fed91fb93425b83e06d924fc4c"
+     "size": 5045,
+     "sha256": "dd0b4eb5b1f501a2694aa21b808818577350723446427f02a2cc2fa6bd6f021c"
+    },
+    {
+     "name": "bar_waves.svg",
+     "size": 311,
+     "sha256": "c72adb0b42f7cc1f25aad92c9f4e59ce5c81d95c4f08e106f9fcbbb1669b6cd7"
     },
     {
      "name": "bubble.svg",
@@ -93,8 +455,8 @@
   },
   {
    "id": "sausage_party",
-   "version": "1.0.0",
-   "min_app": "4.5",
+   "version": "1.5.0",
+   "min_app": "4.6",
    "name": {
     "en": "Sausage Party",
     "fa": "مهمونی سوسیس"
@@ -105,8 +467,13 @@
    "files": [
     {
      "name": "pack.json",
-     "size": 3257,
-     "sha256": "ae8a63fa63afb5e9a4965902dad79241d168533660c60706ba6eecf4ae343035"
+     "size": 8879,
+     "sha256": "18ef62d011d441686a476a058723705133239a0f839b49a68b348d3382b6bfb3"
+    },
+    {
+     "name": "bar_mustard.svg",
+     "size": 355,
+     "sha256": "18b65b7f8270eb9f1d3ede41c2d35bdfd2372ddb840bb3cd964bd02d530acfd4"
     },
     {
      "name": "cheer.svg",

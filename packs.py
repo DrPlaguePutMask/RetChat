@@ -14,6 +14,9 @@ gets the special-user kind ``"pack:<id>#<n>"`` (drawn by pack_render.py through 
 
 from __future__ import annotations
 
+import motion
+import motion_math as mm
+import msg_shape
 import json
 import os
 import re
@@ -24,8 +27,8 @@ from typing import Dict, List, Optional, Tuple
 FORMAT = 1
 PREFIX = "pack:"
 ALLOWED_EXT = {".svg", ".png", ".gif", ".webp"}
-MAX_PACK = 5 * 1024 * 1024
-MAX_FILE = 2 * 1024 * 1024
+MAX_PACK = 20 * 1024 * 1024                         # long animations (100+ frames) need room
+MAX_FILE = 6 * 1024 * 1024
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,39}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")          # picture file names: no folders, no ".."
 COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
@@ -64,12 +67,65 @@ def parse_version(text) -> Tuple[int, ...]:
 # Checking values (bad values become defaults instead of breaking the app)
 # ══════════════════════════════════════════════════════════════════════════════
 
+def image_size(path: Path) -> Optional[Tuple[int, int]]:
+    """Width × height from a PNG / GIF / WEBP header (no decoding), or None."""
+    try:
+        with open(path, "rb") as f:
+            b = f.read(32)
+    except OSError:
+        return None
+    le = lambda o, n: int.from_bytes(b[o:o + n], "little")     # noqa: E731
+    if b[:8] == b"\x89PNG\r\n\x1a\n" and len(b) >= 24:
+        return int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+    if b[:6] in (b"GIF87a", b"GIF89a"):
+        return le(6, 2), le(8, 2)
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP" and len(b) >= 30:
+        kind = b[12:16]
+        if kind == b"VP8 ":
+            return le(26, 2) & 0x3FFF, le(28, 2) & 0x3FFF
+        if kind == b"VP8L":
+            v = le(21, 4)
+            return (v & 0x3FFF) + 1, ((v >> 14) & 0x3FFF) + 1
+        if kind == b"VP8X":
+            return le(24, 3) + 1, le(27, 3) + 1
+    return None
+
+
+def _sheet_cut(path: Path, cols: int, rows: int) -> List[str]:
+    """Grid lines that the pictures cross (art cut between two frames).  Decodes the picture – pack_tool only."""
+    try:
+        from PyQt6.QtGui import QImage
+    except ImportError:
+        return []
+    img = QImage(str(path))
+    if img.isNull() or not img.hasAlphaChannel():
+        return []
+    img = img.convertToFormat(QImage.Format.Format_ARGB32)
+    W, H = img.width(), img.height()
+    fw, fh = W / cols, H / rows
+    a = lambda x, y: img.pixelColor(x, y).alpha() > 40               # noqa: E731
+    out = []
+    for k in range(1, cols):
+        x = int(round(k * fw))
+        hit = sum(1 for y in range(0, H, 2) if a(x - 1, y) and a(x, y))
+        if hit * 2 > H * 0.03:
+            out.append(f"column line {k}")
+    for k in range(1, rows):
+        y = int(round(k * fh))
+        hit = sum(1 for x in range(0, W, 2) if a(x, y - 1) and a(x, y))
+        if hit * 2 > W * 0.03:
+            out.append(f"row line {k}")
+    return out
+
+
 class _Check:
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, deep: bool = False):
         self.folder = folder
+        self.deep = deep                       # also decode sprite sheets (pack_tool validate)
         self.errors: List[str] = []
         self.warnings: List[str] = []
         self.files: set = set()
+        self.files_cut: set = set()            # sheets already checked for art crossing the grid
 
     def color(self, v, default: str, where: str) -> str:
         if v is None:
@@ -140,7 +196,7 @@ class _Check:
             self.errors.append(f"{where}: '{v}' is not in the pack folder")
             return None
         if f.stat().st_size > MAX_FILE:
-            self.errors.append(f"{where}: '{v}' is bigger than 2 MB")
+            self.errors.append(f"{where}: '{v}' is bigger than {MAX_FILE // (1024 * 1024)} MB")
             return None
         if f.suffix.lower() == ".svg":
             try:
@@ -202,7 +258,7 @@ def _particles(c: _Check, v, where: str) -> List[dict]:
     return out
 
 
-PATHS = ("walk", "bounce", "float", "orbit", "points", "fall", "rise")
+PATHS = ("walk", "bounce", "float", "orbit", "points", "fall", "rise", "routine")
 
 
 def _bounds(c: _Check, v, where: str, default=((0.0, 1.0), (0.0, 1.0))) -> dict:
@@ -228,6 +284,10 @@ def _movers(c: _Check, v, where: str) -> List[dict]:
             if isinstance(pt, list) and len(pt) == 2:
                 pts.append((c.num(pt[0], 0, 1, 0.5, f"{w}.points[{j}]"), c.num(pt[1], 0, 1, 0.5, f"{w}.points[{j}]")))
         path = c.choice(m.get("path"), PATHS, "walk", f"{w}.path")
+        routine = _routine(c, m.get("routine"), f"{w}.routine") if path == "routine" else None
+        if path == "routine" and routine is None:
+            c.warnings.append(f"{w}: path 'routine' needs a 'routine' with steps – using 'walk'")
+            path = "walk"
         if path == "points" and len(pts) < 2:
             c.warnings.append(f"{w}: path 'points' needs at least 2 points – using 'walk'")
             path = "walk"
@@ -242,8 +302,244 @@ def _movers(c: _Check, v, where: str) -> List[dict]:
                     "face": c.choice(m.get("face"), ("right", "left"), "right", f"{w}.face"),
                     "motion": _motion(c, m.get("motion"), f"{w}.motion"),
                     "opacity": c.num(m.get("opacity"), 0, 1, 0.9, f"{w}.opacity"),
-                    "front": bool(m.get("front", False))})
+                    "front": bool(m.get("front", path == "routine")),
+                    "states": _states(c, m.get("states"), f"{w}.states"),
+                    "routine": routine})
+        if path == "routine":
+            out[-1]["count"] = 1
     return out
+
+
+STATE_RE = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
+BADGE_STYLES = ("plain", "pill", "ring", "glow")
+BADGE_KINDS = ("broadcaster", "moderator", "vip", "subscriber", "founder", "og", "staff", "verified", "partner", "friend",
+               "sub_gifter", "*") + PLATFORMS
+
+
+def badge_kind(b: dict) -> str:
+    """moderator / vip / subscriber … for a message badge (Kick's own kinds lose their "kick_")."""
+    k = str(b.get("icon") or "").lower()
+    if k.startswith("kick_"):
+        k = k[5:]
+    if not k:
+        k = re.sub(r"[^a-z0-9]+", "_", str(b.get("title") or "").lower()).strip("_")
+    return k
+
+
+EVENT_PATTERNS = ("none", "stripes", "grid", "scan", "dots", "hatch", "checks", "pixel", "wave")
+EVENT_KINDS = ("donate", "sub", "gift", "redeem", "follow", "raid", "notice")
+
+
+def _events(c: _Check, v, where: str) -> Optional[dict]:
+    """How event cards (donation, sub, gift …) look in this theme – only the keys given (theme_look fills the rest)."""
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        c.warnings.append(f"{where}: must be an object")
+        return None
+    out = {}
+    for k in ("box", "box2", "border", "text", "pattern_color"):
+        if v.get(k) is not None:
+            out[k] = c.color(v.get(k), "#000000", f"{where}.{k}")
+    for k in ("name", "accent", "glow_color"):              # a colour, or "kind" = the event's own colour
+        if v.get(k) is not None:
+            out[k] = "kind" if v.get(k) == "kind" else c.color(v.get(k), "#ffffff", f"{where}.{k}")
+    for k, lo, hi in (("border_width", 0, 6), ("radius", 0, 30), ("glow", 0, 1.5), ("bar_width", 0, 12),
+                      ("texture_opacity", 0, 1)):
+        if v.get(k) is not None:
+            out[k] = c.num(v.get(k), lo, hi, lo, f"{where}.{k}")
+    for k, opts, dflt in (("corners", ("round", "cut", "square", "ticket"), "round"), ("pattern", EVENT_PATTERNS, "none"),
+                          ("bar", ("start", "top", "bottom", "none"), "start")):
+        if v.get(k) is not None:
+            out[k] = c.choice(v.get(k), opts, dflt, f"{where}.{k}")
+    if v.get("font") is not None:
+        out["font"] = str(v.get("font"))[:60]
+    if v.get("caps") is not None:
+        out["caps"] = bool(v.get("caps"))
+    if v.get("texture") is not None:
+        img = c.image(v.get("texture"), f"{where}.texture")
+        if img:
+            out["texture"] = img
+    if isinstance(v.get("kinds"), dict):
+        out["kinds"] = {}
+        for k, col in v["kinds"].items():
+            if k not in EVENT_KINDS:
+                c.warnings.append(f"{where}.kinds.{k}: unknown – use {', '.join(EVENT_KINDS)}")
+                continue
+            out["kinds"][k] = c.color(col, "#ffffff", f"{where}.kinds.{k}")
+    known = {"box", "box2", "border", "text", "pattern_color", "name", "accent", "glow_color", "border_width", "radius",
+             "glow", "bar_width", "texture_opacity", "corners", "pattern", "bar", "font", "caps", "texture", "kinds"}
+    for k in v:
+        if k not in known:
+            c.warnings.append(f"{where}.{k}: unknown key – use {', '.join(sorted(known))}")
+    return out
+
+
+BAR_SHAPES = ("round", "soft", "square", "cut", "slant", "pixel")
+
+
+def _bars(c: _Check, v, where: str) -> Optional[dict]:
+    """How trigger progress bars look in this theme ("Bars follow the chat theme") – only the keys given."""
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        c.warnings.append(f"{where}: must be an object")
+        return None
+    out = {}
+    for k in ("track", "fill", "fill2", "border", "label", "glow_color"):
+        if v.get(k) is not None:
+            out[k] = c.color(v.get(k), "#ffffff", f"{where}.{k}")
+    if v.get("palette") is not None:
+        if isinstance(v["palette"], list):
+            out["palette"] = [c.color(x, "#ffffff", f"{where}.palette") for x in v["palette"][:6]]
+        else:
+            c.warnings.append(f"{where}.palette: must be a list of colours")
+    for k, lo, hi in (("border_width", 0, 6), ("glow", 0, 1.5), ("texture_opacity", 0, 1), ("segments", 0, 40)):
+        if v.get(k) is not None:
+            out[k] = c.num(v.get(k), lo, hi, lo, f"{where}.{k}")
+    if "segments" in out:
+        out["segments"] = int(out["segments"])
+    if v.get("shape") is not None:
+        out["shape"] = c.choice(v.get("shape"), BAR_SHAPES, "round", f"{where}.shape")
+    if v.get("font") is not None:
+        out["font"] = str(v.get("font"))[:60]
+    for k in ("caps", "gloss"):
+        if v.get(k) is not None:
+            out[k] = bool(v.get(k))
+    for k in ("texture", "complete_image"):
+        if v.get(k) is not None:
+            img = c.image(v.get(k), f"{where}.{k}")
+            if img:
+                out[k] = img
+    if v.get("complete") is not None:
+        import bar_fx
+        out["complete"] = c.choice(v.get("complete"), bar_fx.NAMES, "shine", f"{where}.complete")
+    known = {"track", "fill", "fill2", "border", "label", "glow_color", "palette", "border_width", "glow",
+             "texture_opacity", "segments", "shape", "font", "caps", "gloss", "texture", "complete", "complete_image"}
+    for k in v:
+        if k not in known:
+            c.warnings.append(f"{where}.{k}: unknown key – use {', '.join(sorted(known))}")
+    return out
+
+
+def _counters(c: _Check, v, where: str) -> Optional[dict]:
+    """Viewer counter colours: site chips (outline / fill / text) and the total chip (accent → accent2, its text)."""
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        c.warnings.append(f"{where}: must be an object")
+        return None
+    out = {k: c.color(v.get(k), "", f"{where}.{k}") if v.get(k) else ""
+           for k in ("outline", "fill", "text", "accent", "accent2", "accent_text", "total_outline")}
+    out["radius"] = c.num(v.get("radius"), 0, 30, 0, f"{where}.radius") if v.get("radius") is not None else None
+    out["glow"] = bool(v["glow"]) if isinstance(v.get("glow"), bool) else None
+    return out
+
+
+def _badges(c: _Check, v, where: str) -> Optional[dict]:
+    """How a theme shows badges: size, place, a frame style, and its own (maybe animated) pictures per kind."""
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        c.warnings.append(f"{where}: must be an object")
+        return None
+    imgs = {}
+    raw = v.get("images") if isinstance(v.get("images"), dict) else {}
+    for k, art in list(raw.items())[:24]:
+        if k not in BADGE_KINDS:
+            c.warnings.append(f"{where}.images.{k}: unknown – use {', '.join(BADGE_KINDS)}")
+            continue
+        a = _art(c, art, f"{where}.images.{k}")
+        if a:
+            imgs[k] = a
+    return {"show": bool(v.get("show", True)), "platform": bool(v.get("platform", True)),
+            "size": c.num(v.get("size"), 0.5, 2.5, 1.0, f"{where}.size"),
+            "position": c.choice(v.get("position"), ("before", "after"), "before", f"{where}.position"),
+            "style": c.choice(v.get("style"), BADGE_STYLES, "plain", f"{where}.style"),
+            "bg": c.color(v.get("bg"), "#000000aa", f"{where}.bg") if v.get("bg") else "#000000aa",
+            "ring": c.color(v.get("ring"), "", f"{where}.ring") if v.get("ring") else "",
+            "motion": _badge_motion(c, v.get("motion"), f"{where}.motion"), "images": imgs}
+
+
+def _badge_motion(c: _Check, v, where: str) -> dict:
+    m = _motion(c, v, where)
+    if m.get("type") not in ("none", "pulse", "bob", "spin", "float"):
+        c.warnings.append(f"{where}: badges use a named motion – pulse, bob, spin or float")
+        return {"type": "none"}
+    return m
+
+
+def _states(c: _Check, v, where: str) -> Dict[str, dict]:
+    """Named animations of one character: {"walk": art, "jump": art, "sit": art, …}."""
+    out: Dict[str, dict] = {}
+    if v is None:
+        return out
+    if not isinstance(v, dict):
+        c.warnings.append(f"{where}: must be an object like {{\"walk\": {{…}}, \"sit\": {{…}}}}")
+        return out
+    for name, art in list(v.items())[:12]:
+        if not STATE_RE.match(str(name)):
+            c.warnings.append(f"{where}.{name}: state names are lower-case words (walk, run, jump, sit …)")
+            continue
+        a = _art(c, art, f"{where}.{name}")
+        if a:
+            out[name] = a
+    return out
+
+
+def _routine(c: _Check, v, where: str) -> Optional[dict]:
+    """What a character does when something happens in chat (see characters.py)."""
+    import characters as ch
+    if not isinstance(v, dict) or not isinstance(v.get("steps"), list) or not v["steps"]:
+        return None
+    when = v.get("when", ["special"])
+    when = [when] if isinstance(when, str) else (when if isinstance(when, list) else [])
+    bad = [x for x in when if x not in ch.WHEN]
+    if bad:
+        c.warnings.append(f"{where}.when: unknown {bad} – use some of {', '.join(ch.WHEN)}")
+    when = [x for x in when if x in ch.WHEN] or ["special"]
+    steps = []
+    for i, st in enumerate(v["steps"][:16]):
+        w = f"{where}.steps[{i}]"
+        if not isinstance(st, dict):
+            continue
+        kinds = [k for k in ch.STEP_KINDS if k in st]
+        kind = kinds[0] if kinds else None
+        if kind is None:
+            c.warnings.append(f"{w}: needs one of {', '.join(ch.STEP_KINDS)}")
+            continue
+        if len(kinds) > 1:
+            c.warnings.append(f"{w}: one step does one thing – {kinds} found, using '{kind}' (make a step for each)")
+        arg = st[kind]
+        if kind == "go":
+            arg = c.choice(arg, ("target", "offscreen", "floor"), "target", f"{w}.go")
+        elif kind == "jump":
+            arg = c.choice(arg, ("target", "floor", "next"), "target", f"{w}.jump")
+        elif kind == "hop_messages":
+            arg = int(c.num(arg, 1, 10, 2, f"{w}.hop_messages"))
+        else:
+            arg = c.num(arg, 0.1, 60, 2, f"{w}.{kind}")
+        step = {"kind": kind, "arg": arg,
+                "state": str(st["state"]) if isinstance(st.get("state"), str) and STATE_RE.match(st["state"]) else None,
+                "speed": c.num(st.get("speed"), 5, 900, 140 if kind == "go" else 60, f"{w}.speed"),
+                "height": c.num(st.get("height"), 0, 400, 50 if kind == "jump" else 40, f"{w}.height"),
+                "duration": c.num(st.get("duration"), 0.1, 5, 0.6 if kind == "jump" else 0.55, f"{w}.duration"),
+                "at": c.num(st.get("at"), 0, 1, 0.7, f"{w}.at"), "x": None, "y": None}
+        if kind == "free":
+            for key in ("x", "y"):
+                if st.get(key) is not None:
+                    e = mm.check(st[key], mm.CHAR_VARS)
+                    if e:
+                        c.warnings.append(f"{w}.{key}: {e}")
+                    else:
+                        step[key] = str(st[key])
+                        step[key + "_js"] = mm.compile_formula(st[key], mm.CHAR_VARS).js()   # for the OBS page
+        steps.append(step)
+    if not steps:
+        return None
+    return {"when": when, "target": c.choice(v.get("target"), ch.TARGETS, "self", f"{where}.target"),
+            "cooldown": c.num(v.get("cooldown"), 0, 600, 6, f"{where}.cooldown"),
+            "chance": c.num(v.get("chance"), 0, 1, 1, f"{where}.chance"), "steps": steps}
 
 
 def _decor(c: _Check, v, where: str) -> List[dict]:
@@ -280,9 +576,11 @@ def _art(c: _Check, v, where: str, required: bool = False) -> Optional[dict]:
     if not isinstance(v, dict):
         c.errors.append(f"{where}: must be a picture name or an object")
         return None
-    out = {"fps": c.num(v.get("fps"), 1, 30, 8, f"{where}.fps")}
+    out = {"fps": c.num(v.get("fps"), 1, 60, 8, f"{where}.fps"), "loop": bool(v.get("loop", True))}
     if isinstance(v.get("frames"), list):
-        frames = [c.image(f, f"{where}.frames[{i}]") for i, f in enumerate(v["frames"][:24])]
+        if len(v["frames"]) > 240:
+            c.warnings.append(f"{where}.frames: more than 240 files – use a sprite sheet for long animations")
+        frames = [c.image(f, f"{where}.frames[{i}]") for i, f in enumerate(v["frames"][:240])]
         frames = [f for f in frames if f]
         if not frames:
             return None
@@ -292,8 +590,21 @@ def _art(c: _Check, v, where: str, required: bool = False) -> Optional[dict]:
         if not sheet:
             return None
         out["sheet"] = sheet
-        out["count"] = int(c.num(v.get("frames"), 1, 64, 1, f"{where}.frames"))
-        out["columns"] = int(c.num(v.get("columns"), 1, 64, out["count"], f"{where}.columns"))
+        out["count"] = int(c.num(v.get("frames"), 1, 512, 1, f"{where}.frames"))
+        out["columns"] = int(c.num(v.get("columns"), 1, 64, min(out["count"], 64), f"{where}.columns"))
+        cols = out["columns"]
+        rows = -(-out["count"] // cols)
+        size = image_size(c.folder / sheet)
+        if size and (size[0] % cols or size[1] % rows):
+            c.warnings.append(f"{where}.sheet: '{sheet}' is {size[0]}×{size[1]} px, which does not divide into "
+                              f"{cols} columns × {rows} rows – frames drift or get cut; make it a multiple of the grid")
+        elif size and c.deep and sheet.lower().endswith((".png", ".webp")) and (sheet, cols, rows) not in c.files_cut:
+            c.files_cut.add((sheet, cols, rows))
+            lines = _sheet_cut(c.folder / sheet, cols, rows)
+            if lines:
+                c.warnings.append(f"{where}.sheet: in '{sheet}' the pictures cross the grid ({', '.join(lines[:4])}"
+                                  f"{' …' if len(lines) > 4 else ''}) – parts of one frame show in the next; draw each "
+                                  f"frame inside its own {size[0] // cols}×{size[1] // rows} px cell")
     else:
         img = c.image(v.get("image"), f"{where}.image", required=True)
         if not img:
@@ -338,7 +649,19 @@ def _theme(c: _Check, t: dict) -> dict:
         "decor": _decor(c, t.get("decor"), "theme.decor"),
         "big_effects": [],
         "rain": None,
+        "motion": None,
+        "badges": _badges(c, t.get("badges"), "theme.badges"),
+        "counters": _counters(c, t.get("counters"), "theme.counters"),
+        "events": _events(c, t.get("events"), "theme.events"),
+        "bars": _bars(c, t.get("bars"), "theme.bars"),
+        "shape_spec": msg_shape.parse(shape, c.num(shape.get("radius"), 0, 30, 14, "theme.shape.radius"), c.warnings,
+                                      c.color, c.image),
     }
+    if t.get("motion") is not None:                   # message motion (formulas) – checked here, run by motion.py
+        _m, problems = motion.parse(t.get("motion"), "theme.motion")
+        c.warnings.extend(problems)
+        if isinstance(t.get("motion"), dict):
+            out["motion"] = t["motion"]
     for i, L in enumerate((bg.get("layers") or [])[:5] if isinstance(bg.get("layers"), list) else []):
         if not isinstance(L, dict):
             continue
@@ -355,6 +678,12 @@ def _theme(c: _Check, t: dict) -> dict:
         if not isinstance(fx, dict):
             continue
         steps = _steps(c, fx.get("steps"), f"theme.big_effects[{i}].steps")
+        dur = c.num(fx.get("duration"), 0.4, 5, 1.8, f"theme.big_effects[{i}].duration")
+        for j, stp in enumerate(steps):
+            end = stp.get("at", 0) + stp.get("length", 1) + stp.get("stagger", 0) * max(0, stp.get("count", 1) - 1)
+            if end > dur + 0.01:
+                c.warnings.append(f"theme.big_effects[{i}].steps[{j}]: ends at {end:.2f} s but the effect is cut at "
+                                  f"duration {dur:g} s – the end won't show")
         if steps:
             out["big_effects"].append({"name": c.text(fx.get("name"), f"theme.big_effects[{i}].name"),
                                        "duration": c.num(fx.get("duration"), 0.4, 5, 1.8, f"theme.big_effects[{i}].duration"),
@@ -467,10 +796,11 @@ def _look(c: _Check, v, where: str) -> dict:
     }
 
 
-def validate(folder, app_version: Optional[str] = None) -> Tuple[Optional[dict], List[str], List[str]]:
-    """Check a pack folder → (pack, errors, warnings).  *pack* is None when it can't be used."""
+def validate(folder, app_version: Optional[str] = None, deep: bool = False) -> Tuple[Optional[dict], List[str], List[str]]:
+    """Check a pack folder → (pack, errors, warnings).  *pack* is None when it can't be used.
+    *deep* also decodes sprite sheets to find art cut by the grid (slower – used by pack_tool)."""
     folder = Path(folder)
-    c = _Check(folder)
+    c = _Check(folder, deep)
     pj = folder / "pack.json"
     if not pj.is_file():
         return None, [f"{folder.name}: pack.json is missing"], []
@@ -492,10 +822,11 @@ def validate(folder, app_version: Optional[str] = None) -> Tuple[Optional[dict],
         c.errors.append(f"needs RetChat {raw['min_app']} or newer")
     total = sum(f.stat().st_size for f in folder.iterdir() if f.is_file())
     if total > MAX_PACK:
-        c.errors.append("the pack folder is bigger than 5 MB")
+        c.errors.append(f"the pack folder is bigger than {MAX_PACK // (1024 * 1024)} MB")
     name = c.text(raw.get("name"), "name", 40) or ({"en": pid} if pid else {})
     pack = {"id": pid, "version": str(raw.get("version") or "1.0.0")[:20], "name": name,
-            "author": str(raw.get("author") or "")[:60], "folder": str(folder), "theme": None, "users": []}
+            "author": str(raw.get("author") or "")[:60], "folder": str(folder), "theme": None, "users": [],
+            "category": c.choice(raw.get("category"), ("downloaded", "game"), "downloaded", "category")}
     if isinstance(raw.get("theme"), dict):
         pack["theme"] = _theme(c, raw["theme"])
     for i, u in enumerate((raw.get("users") or [])[:20] if isinstance(raw.get("users"), list) else []):
@@ -508,6 +839,14 @@ def validate(folder, app_version: Optional[str] = None) -> Tuple[Optional[dict],
         plats = [p for p in (u.get("platforms") or ["*"]) if p == "*" or p in PLATFORMS] or ["*"]
         pack["users"].append({"names": names[:20], "platforms": plats, "override": bool(u.get("override", False)),
                               "look": _look(c, u.get("look"), f"users[{i}].look")})
+    new46 = isinstance(raw.get("theme"), dict) and (
+        any(k in raw["theme"] for k in ("motion", "badges", "counters", "events", "bars"))
+        or any(k in (raw["theme"].get("shape") or {}) for k in ("box", "tab", "avatar", "gap", "compact_radius"))
+        or any(isinstance(m, dict) and ("states" in m or m.get("path") == "routine")
+               for m in ((raw["theme"].get("background") or {}).get("movers") or [])))
+    if new46 and parse_version(raw.get("min_app") or "0") < parse_version("4.6"):
+        c.warnings.append("the pack uses 4.6 features (motion, shape box/tab/avatar, badges, counters, states or a "
+                          "routine) – set \"min_app\": \"4.6\", or RetChat 4.5 shows it without them")
     if not pack["theme"] and not pack["users"]:
         c.errors.append("the pack has neither a 'theme' nor 'users'")
     pack["files"] = sorted(c.files)
@@ -556,6 +895,21 @@ def refresh(app_version: Optional[str] = None) -> Dict[str, dict]:
     return _PACKS
 
 
+_MOTIONS: Dict[str, "motion.Motion"] = {}
+
+
+def motion_of(pid: str):
+    """The checked motion of a pack's theme (None when it has none)."""
+    pack = _PACKS.get(pid)
+    raw = pack["theme"].get("motion") if pack and pack.get("theme") else None
+    if not raw:
+        return None
+    m = _MOTIONS.get(pid)
+    if m is None or m.src is not raw:
+        m = _MOTIONS[pid] = motion.parse(raw, f"{pid}: theme.motion")[0]
+    return m
+
+
 def all_packs() -> List[dict]:
     return sorted(_PACKS.values(), key=lambda p: p["id"])
 
@@ -591,17 +945,35 @@ def picture(pack: dict, name: Optional[str]) -> Optional[Path]:
     return Path(pack["folder"]) / name if name else None
 
 
+def solid(v: str) -> str:
+    """#rrggbb from #rrggbbaa (RetChat's own colour settings have no alpha); other colours unchanged."""
+    v = str(v or "")
+    return v[:7] if len(v) == 9 and v.startswith("#") else v
+
+
+def _alpha(v: str) -> float:
+    v = str(v or "")
+    try:
+        return int(v[7:9], 16) / 255.0 if len(v) == 9 and v.startswith("#") else 1.0
+    except ValueError:
+        return 1.0
+
+
 def app_theme(pack: dict) -> dict:
-    """The pack's theme in RetChat's own theme keys (what apply_theme() sets)."""
+    """The pack's theme in RetChat's own theme keys (what apply_theme() sets).
+    An alpha in the box colour (#rrggbbaa) becomes part of the box opacity."""
     c = pack["theme"]["colors"]
-    return {"color_text": c["text"], "color_user": c["name"], "bubble_bg": c["box"], "name_bg": c["tab"],
-            "border_color": c["border"], "bg": c["background"], "bubble_alpha": c["box_opacity"],
+    return {"color_text": solid(c["text"]), "color_user": solid(c["name"]), "bubble_bg": solid(c["box"]),
+            "name_bg": solid(c["tab"]), "border_color": solid(c["border"]), "bg": solid(c["background"]),
+            "bubble_alpha": round(c["box_opacity"] * _alpha(c["box"]), 3),
             "theme_fx": fx_of(pack["id"]), "theme_font": "", "bg_alpha": 0.8}
 
 
-def theme_list(lang: str = "en") -> List[Tuple[str, dict]]:
-    """(name, theme) for every pack that has a theme – the "Downloaded themes" row."""
-    return [(label(p["name"], lang, p["id"]), app_theme(p)) for p in all_packs() if p["theme"]]
+def theme_list(lang: str = "en", category: Optional[str] = None) -> List[Tuple[str, dict]]:
+    """(name, theme) for every pack that has a theme – the "Downloaded themes" row; category="game" gives the packs
+    that asked to sit with the game themes ("category": "game"), category="downloaded" the others."""
+    return [(label(p["name"], lang, p["id"]), app_theme(p)) for p in all_packs()
+            if p["theme"] and (category is None or p.get("category", "downloaded") == category)]
 
 
 # ── user looks ───────────────────────────────────────────────────────────────

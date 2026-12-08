@@ -1432,6 +1432,11 @@ class AparatConnector(BaseConnector):
         ty, d = p.get("type") or "", p.get("data") or {}
         if not isinstance(d, dict):
             return
+        if ty in ("ban_user", "timeout_user"):         # a moderator banned / timed out someone: aparat.com hides
+            who = str(d.get("username") or "").strip().lstrip("@").lower()      # all their messages – so do we
+            if who:
+                self.emit_delete(user_key=f"aparat:{who}")
+            return
         if ty == "donate_emoji":                       # a ruby: an emoji worth some rubies, with a message
             emo = (await self._rubies()).get(int(d.get("donate_emoji_id") or 0)) or {}
             self.emit_event("donate", d.get("sponsor_username") or "", eid=d.get("user_donate_emoji_id"),

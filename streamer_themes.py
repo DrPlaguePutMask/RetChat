@@ -5,7 +5,7 @@ they get everything a game theme has: textured message boxes and name tabs, a li
 big effects with random variants, theme rain (hot dogs for R3sTivE) and an icon (the streamer's avatar).
 
 * ``r3stive`` – sausage world: black + red + orange/yellow fire with comic halftone dots, a thick ink outline,
-  mustard zigzags, fire streaks; hot dogs stroll across the background; big effects: hot-dog parade,
+  mustard zigzags, fire streaks; hot dogs stroll across the background; big effects: grill marks,
   ketchup + mustard squirt ("SOSIS!"), fire burst.
 * ``scorpion`` – green energy on black: neon green outline, lightning texture, a rotating magic circle, green
   arcs and motes, a scorpion on patrol; big effects: magic circle, green lightning strike, giant scorpion sting.
@@ -37,9 +37,9 @@ STREAMER_THEMES = [
                         "theme_font": "", "bg_alpha": 0.8}),
 ]
 ICON_FILE = {"r3stive": "r3stive.png", "scorpion": "hamid_scorpion.png"}
-VARIANTS = {"r3stive": ("parade", "squirt", "fire"), "scorpion": ("circle", "lightning", "sting")}
+VARIANTS = {"r3stive": ("grill", "squirt", "fire"), "scorpion": ("venom", "lightning", "sting")}
 BURST_DUR = {"r3stive": 2.4, "scorpion": 1.8}
-VARIANT_DUR = {"parade": 2.4, "squirt": 2.0, "fire": 1.6, "circle": 1.9, "lightning": 1.3, "sting": 1.8}
+VARIANT_DUR = {"grill": 2.2, "squirt": 2.0, "fire": 1.6, "venom": 2.0, "lightning": 1.3, "sting": 1.8}
 RAIN = {"r3stive": "hotdog"}
 NAME_FONT = {   # family, capitalisation, letter spacing (%), weight, italic (see game_themes.NAME_FONT)
     "r3stive": ("Arial Black", None, 100.0, QFont.Weight.Black, False),
@@ -340,9 +340,6 @@ def paint_bg(p: QPainter, fx: str, now: float, st, op: float, dt: float, w: int,
         p.restore()
     else:
         p.save()
-        r = min(w, h) * 0.42                            # rotating magic circle
-        art.rune_ring(p, w / 2, h * 0.62, r, (t * 8) % 360, GREEN, 0.10 * op)
-        art.rune_ring(p, w / 2, h * 0.62, r * 0.55, -(t * 14) % 360, GREEN, 0.08 * op)
         rnd = random.Random(4)                          # motes rising
         p.setPen(Qt.PenStyle.NoPen)
         for i in range(22):
@@ -377,18 +374,17 @@ def burst_init(b: dict, w: float, h: float):
     rnd = random.uniform
     v = b["v"]
     b["dur"] = VARIANT_DUR.get(v, b.get("dur", 1.8))
-    if v == "parade":
-        b["dir"] = random.choice((-1, 1))
-        b["dogs"] = [(i * 0.16 + rnd(0, 0.05), rnd(-26, 26), rnd(48, 70), rnd(0, 1)) for i in range(6)]
+    if v == "grill":
+        b["bw"] = rnd(150, 230)
+        b["steam"] = [(rnd(-1, 1), rnd(0, 0.6), rnd(0, 6.28)) for _ in range(9)]
     elif v == "squirt":
         b["label"] = T("SOSIS!")
         b["drops"] = [(rnd(-1, 1), rnd(0, 1), rnd(3, 6)) for _ in range(24)]
     elif v == "fire":
         b["streaks"] = [(rnd(0, 6.283), rnd(120, 300), rnd(10, 20), rnd(0, 0.15)) for _ in range(16)]
         b["embers"] = [(rnd(0, 6.283), rnd(80, 260), rnd(1.5, 3.5)) for _ in range(30)]
-    elif v == "circle":
-        b["rot"] = rnd(0, 360)
-        b["motes"] = [(rnd(0, 6.283), rnd(60, 220), rnd(1.5, 3)) for _ in range(30)]
+    elif v == "venom":
+        b["drops"] = [(rnd(-0.5, 0.5), rnd(0, 0.9), rnd(3, 6)) for _ in range(12)]
     elif v == "lightning":
         b["seed"] = random.randint(0, 99999)
         b["xs"] = [b["x"] + rnd(-120, 120) for _ in range(3)]
@@ -404,16 +400,32 @@ def _ring(p, x, y, r, col, a, wdt=3.0):
 
 def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
     x, y, v = b["x"], b["y"], b["v"]
-    if v == "parade":                                  # a line of hot dogs runs past through the message
-        d = b["dir"]
-        for t0, dy, size, sd in b["dogs"]:
-            u = (t - t0) / 1.5
-            if not 0 <= u <= 1:
+    if v == "grill":                                   # grill marks sear across the message, steam rises
+        bw = b["bw"]
+        fade = 1.0 if t < b["dur"] - 0.5 else max(0.0, (b["dur"] - t) / 0.5)
+        for i in range(5):
+            u = max(0.0, min(1.0, (t - i * 0.08) / 0.25))
+            if u <= 0:
                 continue
-            px = (-size + u * (w + 2 * size)) if d > 0 else (w + size - u * (w + 2 * size))
-            art.hotdog_sprite(p, px, y + size * 0.45 + dy, size, t * 1.3 + sd * 10, sd, "run", 0.25 if d > 0 else 0.75, d)
-        if t < 0.6:
-            _ring(p, x, y, 20 + t * 300, "#ffd23f", 0.8 * (1 - t / 0.6), 4)
+            cx = x - bw / 2 + bw * (i + 0.5) / 5
+            hot = max(0.0, 1 - t / 0.9)
+            for wd, col, al in ((9, "#ff7a1a", 0.35 * hot), (5, "#1a0a04", 0.85)):
+                p.setPen(QPen(_rgba(col, al * fade), wd, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawLine(QPointF(cx - 12 * u, y - 16 * u), QPointF(cx + 12 * u, y + 16 * u))
+        p.setPen(Qt.PenStyle.NoPen)
+        for dx, delay, ph in b["steam"]:                # sizzling steam puffs going up
+            lt = t - 0.2 - delay
+            if lt <= 0:
+                continue
+            kk = min(1.0, lt / 1.2)
+            sx = x + dx * bw * 0.5 + math.sin(lt * 4 + ph) * 8
+            sy = y - 10 - 70 * kk
+            r = 5 + 10 * kk
+            g = QRadialGradient(QPointF(sx, sy), r)
+            g.setColorAt(0, _rgba("#f2e8dc", 0.45 * (1 - kk) * fade))
+            g.setColorAt(1, _rgba("#f2e8dc", 0.0))
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(sx, sy), r, r)
     elif v == "squirt":                                # ketchup + mustard zigzags squirt across the message
         for j, (col, off) in enumerate((("#d9261c", -10), ("#ffd23f", 8))):
             u = max(0.0, min(1.0, (t - j * 0.12) / 0.6))
@@ -488,19 +500,26 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
             d = sp * min(1.0, t / 1.2)
             p.setBrush(_rgba("#ffb43a", max(0.0, 1 - t / b["dur"])))
             p.drawEllipse(QPointF(x + math.cos(a0) * d, y + math.sin(a0) * d - t * 40), r, r)
-    elif v == "circle":                                # magic circle opens around the message
-        e = 1 - (1 - min(1.0, t / 0.6)) ** 3
-        a = 1.0 if t < b["dur"] - 0.5 else max(0.0, (b["dur"] - t) / 0.5)
-        r = 30 + 150 * e
-        if t < 0.35:
-            p.fillRect(QRectF(0, 0, w, h), _rgba("#39ff6a", 0.18 * (1 - t / 0.35)))
-        art.rune_ring(p, x, y, r, b["rot"] + t * 90, GREEN, 0.9 * a)
-        art.rune_ring(p, x, y, r * 0.6, -b["rot"] - t * 140, QColor("#b6ff9a"), 0.7 * a)
+    elif v == "venom":                                 # green venom drips off the message and splashes below
+        if t < 0.3:
+            p.fillRect(QRectF(0, 0, w, h), _rgba("#39ff6a", 0.12 * (1 - t / 0.3)))
+        fade = 1.0 if t < b["dur"] - 0.4 else max(0.0, (b["dur"] - t) / 0.4)
         p.setPen(Qt.PenStyle.NoPen)
-        for a0, sp, rr in b["motes"]:
-            d = sp * min(1.0, t / 1.4)
-            p.setBrush(_rgba("#7dff8a", a))
-            p.drawEllipse(QPointF(x + math.cos(a0) * d, y + math.sin(a0) * d), rr, rr)
+        for dx, delay, r in b["drops"]:
+            lt = t - delay
+            if lt <= 0:
+                continue
+            px = x + dx * 200
+            stretch = min(1.0, lt / 0.35)                   # the drop grows from the edge, then falls
+            py = y + 14 + (0 if lt < 0.35 else 260 * (lt - 0.35) ** 2)
+            path = QPainterPath(QPointF(px, py - r * 2.2 * stretch))
+            path.cubicTo(px + r, py - r * 0.4, px + r, py + r, px, py + r)
+            path.cubicTo(px - r, py + r, px - r, py - r * 0.4, px, py - r * 2.2 * stretch)
+            g = QRadialGradient(QPointF(px - r * 0.3, py), r * 1.6)
+            g.setColorAt(0, _rgba("#c8ff9a", 0.95 * fade))
+            g.setColorAt(1, _rgba("#1d8f27", 0.85 * fade))
+            p.setBrush(QBrush(g))
+            p.drawPath(path)
     elif v == "lightning":                             # green bolts strike the message
         rnd = random.Random(b["seed"] + int(t * 20))
         f = 1.0 if t < 0.12 or 0.2 < t < 0.36 or 0.5 < t < 0.6 else 0.25
@@ -511,10 +530,6 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
             if t < i * 0.1:
                 continue
             art.lightning(p, sx, 0, x + (i - 1) * 12, y, rnd, GREEN, 2.6 - i * 0.5, 22, a)
-        for j in range(3):
-            tt = t - j * 0.12
-            if 0 < tt < 0.7:
-                _ring(p, x, y, 16 + tt * 260, "#39ff6a", 0.8 * (1 - tt / 0.7), 3)
     elif v == "sting":                                 # a giant scorpion tail swings down and stings the message
         side = b["side"]
         ax, ay = (w + 30) if side > 0 else -30, -30
@@ -552,11 +567,5 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
         p.setPen(QPen(QColor("#0d140d"), 1.5))
         p.setBrush(QColor("#b6ff9a"))
         p.drawPath(st_)
-        if 0.5 < t < 1.4:                              # the hit: green splash rings + flash
-            tt = t - 0.5
-            if tt < 0.2:
-                p.fillRect(QRectF(0, 0, w, h), _rgba("#39ff6a", 0.22 * (1 - tt / 0.2)))
-            for j in range(3):
-                q = tt - j * 0.1
-                if 0 < q < 0.6:
-                    _ring(p, x, y, 10 + q * 220, "#39ff6a", 0.85 * (1 - q / 0.6), 3)
+        if 0.5 < t < 0.7:                              # the hit: a green flash
+            p.fillRect(QRectF(0, 0, w, h), _rgba("#39ff6a", 0.22 * (1 - (t - 0.5) / 0.2)))

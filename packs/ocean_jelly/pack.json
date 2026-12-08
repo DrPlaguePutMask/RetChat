@@ -1,34 +1,291 @@
 {
-  "format": 1,
-  "id": "ocean_jelly",
-  "version": "1.0.0",
-  "min_app": "4.5",
-  "name": {"en": "Ocean Jelly", "fa": "عروس دریایی"},
-  "author": "RetChat example",
-  "theme": {
-    "colors": {"text": "#e8faff", "name": "#ff8ae0", "box": "#04213a", "tab": "#0b5f8f",
-               "border": "#5fd8ff", "background": "#021222", "box_opacity": 0.9},
-    "shape": {"radius": 18, "border_width": 2, "glow": {"color": "#5fd8ff", "strength": 0.55, "pulse": 3}},
-    "name_font": {"family": "Segoe UI", "weight": 800, "italic": false, "caps": false, "spacing": 2},
-    "textures": {"box": "ripples.svg", "opacity": 0.6},
-    "icon": "icon.svg",
-    "background": {
-      "gradient": ["#021222", "#063a5c"],
-      "layers": [{"image": "waves.svg", "anchor": "bottom", "height": 0.3, "opacity": 0.7,
-                  "motion": {"type": "drift", "speed": 12}}],
-      "particles": [{"image": "bubble.svg", "count": 14, "size": [8, 22], "direction": "up", "speed": [18, 45], "fade": true},
-                    {"image": "jellyfish.svg", "count": 2, "size": [40, 60], "direction": "float", "speed": [6, 12], "opacity": 0.35}]
+ "format": 1,
+ "id": "ocean_jelly",
+ "version": "1.5.0",
+ "min_app": "4.6",
+ "name": {
+  "en": "Ocean Jelly",
+  "fa": "عروس دریایی"
+ },
+ "author": "RetChat example",
+ "theme": {
+  "colors": {
+   "text": "#e8faff",
+   "name": "#ff8ae0",
+   "box": "#04213a",
+   "tab": "#0b5f8f",
+   "border": "#5fd8ff",
+   "background": "#021222",
+   "box_opacity": 0.9
+  },
+  "shape": {
+   "radius": 18,
+   "border_width": 2,
+   "glow": {
+    "color": "#5fd8ff",
+    "strength": 0.55,
+    "pulse": 3
+   },
+   "tab": {
+    "corners": {
+     "all": {
+      "scoop": 8
+     }
     },
-    "big_effects": [
-      {"name": {"en": "Bubble storm", "fa": "طوفان حباب"}, "duration": 1.8, "steps": [
-        {"flash": {"color": "#5fd8ff", "strength": 0.25, "length": 0.3}},
-        {"burst": {"image": "bubble.svg", "count": 22, "speed": [160, 420], "size": [14, 34], "spin": 0, "gravity": -220}},
-        {"ring": {"color": "#5fd8ff", "max_radius": 240, "length": 0.8}}]},
-      {"name": {"en": "Jelly parade", "fa": "رژه‌ی عروس دریایی"}, "duration": 2.4, "steps": [
-        {"sprite": {"image": "jellyfish.svg", "from": "left", "to": "right", "y": 0.55, "size": 110, "length": 2.2,
-                    "motion": {"type": "bob", "amount": 14, "speed": 3}}},
-        {"text": {"text": {"en": "SPLASH!", "fa": "شالاپ!"}, "color": "#ff8ae0", "outline": "#03182b", "size": 46, "at": 0.4, "length": 1.6}}]}
-    ],
-    "rain": {"image": "jellyfish.svg", "size": 40}
+    "padding": [
+     5,
+     12
+    ]
+   },
+   "box": {
+    "corners": {
+     "all": {
+      "round": 18
+     }
+    },
+    "padding": [
+     8,
+     14
+    ]
+   },
+   "avatar": {
+    "shape": "circle",
+    "size": 1.1,
+    "ring": 2
+   },
+   "gap": 10
+  },
+  "name_font": {
+   "family": "Segoe UI",
+   "weight": 800,
+   "italic": false,
+   "caps": false,
+   "spacing": 2
+  },
+  "textures": {
+   "box": "ripples.svg",
+   "opacity": 0.6
+  },
+  "icon": "icon.svg",
+  "background": {
+   "gradient": [
+    "#021222",
+    "#063a5c"
+   ],
+   "layers": [
+    {
+     "image": "waves.svg",
+     "anchor": "bottom",
+     "height": 0.3,
+     "opacity": 0.7,
+     "motion": {
+      "type": "drift",
+      "speed": 12
+     }
+    }
+   ],
+   "particles": [
+    {
+     "image": "bubble.svg",
+     "count": 14,
+     "size": [
+      8,
+      22
+     ],
+     "direction": "up",
+     "speed": [
+      18,
+      45
+     ],
+     "fade": true
+    },
+    {
+     "image": "jellyfish.svg",
+     "count": 1,
+     "size": [
+      40,
+      60
+     ],
+     "direction": "float",
+     "speed": [
+      6,
+      12
+     ],
+     "opacity": 0.35
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "Bubble storm",
+     "fa": "طوفان حباب"
+    },
+    "duration": 1.8,
+    "steps": [
+     {
+      "flash": {
+       "color": "#5fd8ff",
+       "strength": 0.25,
+       "length": 0.3
+      }
+     },
+     {
+      "burst": {
+       "image": "bubble.svg",
+       "count": 22,
+       "speed": [
+        160,
+        420
+       ],
+       "size": [
+        14,
+        34
+       ],
+       "spin": 0,
+       "gravity": -220
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "BLUB!",
+        "fa": "قل‌قل!"
+       },
+       "color": "#9ff0ff",
+       "outline": "#03182b",
+       "size": 42,
+       "pop": true,
+       "at": 0.25,
+       "length": 1.3
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "A jellyfish drifts by",
+     "fa": "عروس دریایی رد می‌شود"
+    },
+    "duration": 2.4,
+    "steps": [
+     {
+      "sprite": {
+       "image": "jellyfish.svg",
+       "from": "left",
+       "to": "right",
+       "y": 0.9,
+       "size": 80,
+       "length": 2.2,
+       "motion": {
+        "type": "bob",
+        "amount": 14,
+        "speed": 3
+       }
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "SPLASH!",
+        "fa": "شالاپ!"
+       },
+       "color": "#ff8ae0",
+       "outline": "#03182b",
+       "size": 46,
+       "at": 0.4,
+       "length": 1.6
+      }
+     }
+    ]
+   }
+  ],
+  "rain": {
+   "image": "jellyfish.svg",
+   "size": 40
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.7,
+    "slices": {
+     "count": 7,
+     "dir": "h",
+     "x": "(1-ease_out(clamp(p*1.8-k*0.8)))*-120*dir",
+     "opacity": "clamp(p*1.8-k*0.8)*1.4"
+    }
+   },
+   "idle": {
+    "y": "sin(age*1.4+seed*6.3)*2.5",
+    "rotate": "sin(age*0.9+seed*4)*0.5"
+   },
+   "stack": {
+    "duration": 0.5,
+    "ease": "ease_inout(p)"
+   },
+   "exit": {
+    "duration": 0.9,
+    "y": "ease_in(p)*60",
+    "opacity": "1-p",
+    "scale": "1-p*0.15"
+   },
+   "react": [
+    {
+     "on": [
+      "donate",
+      "sub",
+      "gift"
+     ],
+     "target": "all",
+     "duration": 1.2,
+     "y": "sin(p*pi*3-i*0.7)*5*(1-p)"
+    }
+   ]
+  },
+  "badges": {
+   "style": "ring",
+   "ring": "#5fd8ff",
+   "size": 1.1,
+   "images": {
+    "*": "bubble.svg"
+   }
+  },
+  "events": {
+   "box": "#04213aee",
+   "box2": "#0b4a5cee",
+   "border": "#5fd8ff",
+   "text": "#e8faff",
+   "name": "#ff8ae0",
+   "radius": 18,
+   "pattern": "wave",
+   "pattern_color": "#5fd8ff1e",
+   "glow": 0.8,
+   "glow_color": "#5fd8ff"
+  },
+  "counters": {
+   "outline": "#5fd8ff",
+   "fill": "#04213acc",
+   "text": "#e8faff",
+   "accent": "#5fd8ff",
+   "accent2": "#0b5f8f",
+   "accent_text": "#021222"
+  },
+  "bars": {
+   "track": "#021222e6",
+   "palette": [
+    "#5fd8ff",
+    "#ff8ae0",
+    "#7affc8"
+   ],
+   "fill2": "#b8f1ff",
+   "border": "#5fd8ff",
+   "shape": "round",
+   "texture": "bar_waves.svg",
+   "texture_opacity": 0.6,
+   "glow": 0.7,
+   "glow_color": "#5fd8ff",
+   "label": "#02223a",
+   "complete": "jelly",
+   "complete_image": "jellyfish.svg"
   }
+ }
 }

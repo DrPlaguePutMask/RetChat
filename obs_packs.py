@@ -7,15 +7,23 @@ loop: background layers / particles / movers, user-look characters and big-effec
 
 PACK_CSS = r"""
 /* ── packs: themes and user looks from files (packs.py) ── */
-#pkbg{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:var(--bga,1);overflow:hidden;display:none}
+/* the pack background sits exactly under the chat area (like the app and the built-in game themes): the chat's own
+   colour first, then the pack's gradient / layers / particles / movers faded by "Chat area opacity" */
+#pkbg{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:0;overflow:hidden;display:none;
+      border-radius:10px;background:var(--bg)}
+#pkin{position:absolute;inset:0;opacity:var(--bga,1)}
+#pkanim{position:absolute;inset:0;opacity:var(--fxa,.8)}      /* particles + movers: "Animation opacity", not background */
+#pkanim>img{object-fit:contain}     /* a tall / wide particle picture keeps its proportions (like the app) */
 body.tfx-pack #pkbg{display:block}
+body.tfx-pack #chat{background:transparent!important}
+body.rainonly #pkbg,body.viewersonly #pkbg{display:none!important}
 #pkbg .pkl{position:absolute;left:0;width:100%;background-repeat:repeat-x;background-size:auto 100%}
 #pkbg img,.pkfx img,.pkfx .pkt,.pkdec{position:absolute;left:0;top:0;will-change:transform;user-select:none}
 #pkbg .pke{position:absolute;left:0;top:0;line-height:1;will-change:transform}
-body.tfx-pack #wrap{position:relative;z-index:1}
-body.tfx-pack.bubbles .msg .box,body.tfx-pack.bubbles .msg .head{position:relative;border-radius:var(--pkr,var(--radius))}
+body.tfx-pack #wrap{z-index:1}      /* stays position:fixed – a relative #wrap grew past the page with long chats */
+body.tfx-pack.bubbles .msg .box,body.tfx-pack.bubbles .msg .head{position:relative;isolation:isolate;border-radius:var(--pkr,var(--radius))}
 body.tfx-pack.bubbles .msg .box::after,body.tfx-pack.bubbles .msg .head::after{content:"";position:absolute;inset:0;
-  border-radius:inherit;pointer-events:none;background:var(--pktex) repeat;opacity:var(--pktexo,0)}
+  border-radius:inherit;pointer-events:none;background:var(--pktex) repeat;opacity:var(--pktexo,0);z-index:-1}   /* under the text, like the app */
 body.tfx-pack.bubbles .msg .head::after{background:var(--pktex2,none) repeat}
 body.tfx-pack .msg{filter:drop-shadow(0 0 var(--pkgs,6px) var(--pkglow,transparent))}
 body.tfx-pack.pkol.bubbles .msg .box,body.tfx-pack.pkol.bubbles .msg .head{box-shadow:0 0 0 2.5px var(--pkolc)}
@@ -29,6 +37,20 @@ body.tfx-pack .msg .name{font-family:var(--pkff,inherit);font-weight:var(--pkfw,
 .msg.pk .pksay{position:absolute;z-index:5;background:#fff;color:#1a1d2b;border-radius:99px;padding:1px .6em;font-size:.72em;
   font-weight:700;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.4);opacity:0;transition:opacity .3s}
 .msg.pk .pkspark{position:absolute;pointer-events:none;z-index:4}
+/* theme badges (packs._badges): size, frame style, own pictures, motion */
+body.tfx-pack .msg .head img.badge,body.tfx-pack .msg .head img.plat{height:calc(1.45em * var(--bdsz,1))}
+.msg .pkb{position:relative!important;display:inline-block!important;vertical-align:middle;margin:0 2px;
+  width:calc(1.45em * var(--bdsz,1))!important;height:calc(1.45em * var(--bdsz,1))!important;transform:none!important}
+.msg .bd{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin:0 2px;
+  width:calc(1.45em * var(--bdsz,1));height:calc(1.45em * var(--bdsz,1));box-sizing:border-box}
+.msg .bd>img,.msg .bd>.pkb{margin:0!important;height:100%!important;width:100%!important;object-fit:contain}
+.msg .bd-pill{background:var(--bdbg,#000a);border-radius:30%}.msg .bd-pill>*{height:74%!important;width:74%!important}
+.msg .bd-ring{border-radius:50%;box-shadow:inset 0 0 0 max(1.2px,.09em) var(--bdring,var(--bc))}.msg .bd-ring>*{height:80%!important;width:80%!important}
+.msg .bd-glow{filter:drop-shadow(0 0 .25em var(--bdring,var(--bc)))}
+@keyframes bdpulse{0%,100%{scale:1}50%{scale:var(--bda,1.08)}}@keyframes bdbob{0%,100%{translate:0 0}50%{translate:0 calc(-.08em * var(--bdam,6) / 6)}}
+@keyframes bdspin{to{rotate:360deg}}@keyframes bdfloat{0%,100%{translate:0 0}25%{translate:.04em -.05em}75%{translate:-.04em .05em}}
+.msg .pkb.bdm-pulse{animation:bdpulse var(--bdd,1.2s) ease-in-out infinite}.msg .pkb.bdm-bob{animation:bdbob var(--bdd,1.2s) ease-in-out infinite}
+.msg .pkb.bdm-spin{animation:bdspin var(--bdd,3s) linear infinite}.msg .pkb.bdm-float{animation:bdfloat var(--bdd,3s) ease-in-out infinite}
 """
 
 PACK_JS = r"""
@@ -41,13 +63,19 @@ function pkFrame(art,t){const fps=art.fps||8;
   if(art.sheet)return {f:art.sheet,i:Math.floor(t*fps)%Math.max(1,art.count||1)};
   return {f:art.image,i:-1}}
 function pkArtEl(id,art,size){                      // an <img> (or a sprite-sheet <div>) for an art spec
-  if(art.sheet){const d=document.createElement('div');d.style.cssText=`position:absolute;width:${size}px;height:${size}px;`+
-      `background:url('${pkSrc(id,art.sheet)}') no-repeat;background-size:${(art.columns||1)*100}% auto`;d._art=art;d._id=id;return d}
+  if(art.sheet){const d=document.createElement('div'),sh=document.createElement('div'),src=pkSrc(id,art.sheet),
+      cols=art.columns||1,rows=Math.ceil((art.count||1)/cols);
+    d.style.cssText=`position:absolute;width:${size}px;height:${size}px`;
+    sh.style.cssText=`position:absolute;left:0;top:0;width:100%;height:100%;background:url('${src}') no-repeat;`+
+      `background-size:${cols*100}% ${rows*100}%`;
+    const im=new Image();im.onload=()=>{const ar=(im.naturalWidth/cols)/(im.naturalHeight/rows);    // keep the frame's shape (like the app)
+      if(ar>=1){sh.style.height=100/ar+'%';sh.style.top=(100-100/ar)/2+'%'}else{sh.style.width=100*ar+'%';sh.style.left=(100-100*ar)/2+'%'}};
+    im.src=src;d.append(sh);d._sh=sh;d._art=art;d._id=id;return d}
   const i=new Image();i.alt='';i.style.width=size+'px';i.style.height=size+'px';i.style.objectFit='contain';
   i.src=pkSrc(id,pkFrame(art,0).f);i._art=art;i._id=id;return i}
 function pkArtTick(el,t){const a=el._art;if(!a)return;const fr=pkFrame(a,t);
   if(a.sheet){const cols=a.columns||1,rows=Math.ceil((a.count||1)/cols),c=fr.i%cols,r=Math.floor(fr.i/cols);
-    el.style.backgroundPosition=`${cols>1?c/(cols-1)*100:0}% ${rows>1?r/(rows-1)*100:0}%`;return}
+    (el._sh||el).style.backgroundPosition=`${cols>1?c/(cols-1)*100:0}% ${rows>1?r/(rows-1)*100:0}%`;return}
   if(a.frames){const s=pkSrc(el._id,fr.f);if(el._cur!==s){el._cur=s;el.src=s}}}
 function pkMotion(m,t,seed,loop){seed=seed||0;loop=loop||2;const ty=(m&&m.type)||'none';
   if(ty==='keys'){const K=m.keys,u=((t/Math.max(.05,loop))+seed)%1;let a=K[0],b=K[K.length-1];
@@ -65,14 +93,32 @@ function pkPlace(el,x,y,w,h,mirror,rot,sc,op){
   el.style.opacity=op}
 const pkR=(a)=>a[0]+Math.random()*(a[1]-a[0]);
 
+// theme badges: own (animated) picture per kind + frame style
+const PKB=new Set();
+function bdKind(b){let k=String(b.icon||'').toLowerCase();if(k.startsWith('kick_'))k=k.slice(5);
+  if(!k)k=String(b.title||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');return k}
+function bdEl(BS,kind,el){const plat=['kick','twitch','youtube','aparat','onefa'].includes(kind);
+  const art=BS.images[kind]||(!plat?BS.images['*']:null);
+  if(art){el=pkArtEl(PK.id,art,18);el.classList.add('pkb');PKB.add(el);
+    const mt=(BS.motion&&BS.motion.type)||'none';if(['pulse','bob','spin','float'].includes(mt))el.classList.add('bdm-'+mt)}
+  if(!el)return null;if(BS.style==='plain')return el;
+  const w=document.createElement('span');w.className='bd bd-'+BS.style;w.append(el);return w}
+function bdTick(t){for(const e of PKB){if(!e.isConnected){PKB.delete(e);continue}pkArtTick(e,t)}}
+
 // theme: colours / outline / glow / font come as CSS variables; the background is built in #pkbg
 function packApply(pk){
   const r=document.documentElement.style,on=!!(pk&&pk.theme);
   document.body.classList.toggle('tfx-pack',on);PK=on?pk:null;PKST=null;
-  let bg=document.getElementById('pkbg');
-  if(!bg){bg=document.createElement('div');bg.id='pkbg';document.body.prepend(bg)}
-  bg.innerHTML='';if(!on)return;
-  const th=pk.theme,id=pk.id;
+  let box=document.getElementById('pkbg');
+  if(!box){box=document.createElement('div');box.id='pkbg';document.body.prepend(box)}
+  box.innerHTML='';if(!on){chReset();for(const el of document.querySelectorAll('#pkfront>.pkfm'))el.remove();return}
+  const bg=document.createElement('div');bg.id='pkin';box.append(bg);
+  const fxl=document.createElement('div');fxl.id='pkanim';box.append(fxl);pkFitBg();
+  const th=pk.theme,id=pk.id,BS=th.badges;
+  if(BS){r.setProperty('--bdsz',BS.size);r.setProperty('--bdbg',BS.bg||'#000a');if(BS.ring)r.setProperty('--bdring',BS.ring);else r.removeProperty('--bdring');
+    const mo=BS.motion||{};r.setProperty('--bdd',(mo.type==='spin'?Math.max(.5,60/Math.max(1,mo.speed||10)):Math.max(.3,12/Math.max(1,mo.speed||10)))+'s');
+    r.setProperty('--bda',1+(mo.amount??6)/100);r.setProperty('--bdam',mo.amount??6)}
+  else ['--bdsz','--bdbg','--bdring'].forEach(k=>r.removeProperty(k));
   r.setProperty('--pkr',th.radius+'px');
   r.setProperty('--pkglow',th.glow.color);r.setProperty('--pkgs',(4+th.glow.strength*10).toFixed(1)+'px');
   r.setProperty('--pktex',th.textures.box?`url('${pkSrc(id,th.textures.box)}')`:'none');
@@ -84,7 +130,7 @@ function packApply(pk){
   r.setProperty('--pkft',nf.caps?'uppercase':'none');r.setProperty('--pkls',(nf.spacing/100)+'em');
   const g=th.background.gradient;
   if(g&&g.length)bg.style.background=g.length>1?`linear-gradient(180deg,${g.join(',')})`:g[0];else bg.style.background='';
-  const W=innerWidth,H=innerHeight;
+  const W=box.clientWidth||innerWidth,H=box.clientHeight||innerHeight;
   PKST={layers:[],parts:[],movers:[],last:pkNow()};
   for(const L of th.background.layers){const d=document.createElement('div');d.className='pkl';
     const src=`url('${pkSrc(id,L.image)}')`;
@@ -99,15 +145,18 @@ function packApply(pk){
     for(let i=0;i<cfg.count;i++){const s=pkR(cfg.size);let el;
       if(cfg.image){el=new Image();el.src=pkSrc(id,cfg.image);el.style.width=el.style.height=s+'px'}
       else{el=document.createElement('div');el.className='pke';el.textContent=cfg.emoji;el.style.fontSize=s+'px'}
-      bg.append(el);list.push({el,x:Math.random()*W,y:Math.random()*H,s,v:pkR(cfg.speed),r:Math.random()*360,ph:Math.random()*6.283})}
+      fxl.append(el);list.push({el,x:Math.random()*W,y:Math.random()*H,s,v:pkR(cfg.speed),r:cfg.spin?Math.random()*360:0,ph:Math.random()*6.283})}
     PKST.parts.push({cfg,list})});
+  for(const el of document.querySelectorAll('#pkfront>.pkfm'))el.remove();
   th.background.movers.forEach(m=>{const ents=[];const b=m.bounds;
+    if(m.path==='routine'){PKST.movers.push({m,ents});return}               // characters.py / obs_chars.js
     for(let i=0;i<m.count;i++){const s=pkR(m.size),sp=pkR(m.speed),a=Math.random()*6.283;
-      const el=pkArtEl(id,m.art,s);bg.append(el);
-      if(m.front){el.style.zIndex=14;el.style.position='fixed';document.body.append(el)}
+      const el=pkArtEl(id,m.art,s);fxl.append(el);
+      if(m.front){el.classList.add('pkfm');chFront().append(el)}             // in front of the messages
       ents.push({el,s,sp,i,seed:Math.random(),x:(b.x[0]+(b.x[1]-b.x[0])*Math.random())*W,y:(b.y[0]+(b.y[1]-b.y[0])*Math.random())*H,
                  vx:Math.cos(a)*sp,vy:Math.sin(a)*sp})}
-    PKST.movers.push({m,ents})})}
+    PKST.movers.push({m,ents})});
+  chReset()}
 function pkMoverPos(m,e,t,dt,W,H){const b=m.bounds,x0=b.x[0]*W,x1=b.x[1]*W,y0=b.y[0]*H,y1=b.y[1]*H,s=e.s,sp=e.sp;
   if(m.path==='walk'){const span=(x1-x0)+s,cross=span/Math.max(1,sp),cyc=cross+m.every,tt=t+e.i*cyc/Math.max(1,m.count),
       lap=Math.floor(tt/cyc),k=(tt%cyc)/cross;if(k>1)return null;const left=lap%2===1;let x=x0-s/2+k*span;if(left)x=x0+x1-x;
@@ -126,7 +175,11 @@ function pkMoverPos(m,e,t,dt,W,H){const b=m.bounds,x0=b.x[0]*W,x1=b.x[1]*W,y0=b.
   if(m.path==='fall'||m.path==='rise'){const span=(y1-y0)+s,q=(t*sp/span)+e.seed,k=q%1;let y=y0-s/2+k*span;if(m.path==='rise')y=y0+y1-y;
     const x=x0+s/2+((e.seed*7.31+Math.floor(q)*.618)%1)*Math.max(0,x1-x0-s);return [x,y,false]}
   return [e.x,e.y,false]}
-function pkTickBg(t){if(!PKST||!PK)return;const W=innerWidth,H=innerHeight,dt=Math.min(.1,t-PKST.last);PKST.last=t;
+// keep the background exactly over the chat area (bars above it, window resizes)
+function pkFitBg(){const box=document.getElementById('pkbg'),c=document.getElementById('chat');if(!box||!c)return;
+  const r=c.getBoundingClientRect(),st=box.style;
+  st.left=r.left+'px';st.top=r.top+'px';st.width=r.width+'px';st.height=r.height+'px'}
+function pkTickBg(t){if(!PKST||!PK)return;pkFitBg();const B=document.getElementById('pkbg'),W=(B&&B.clientWidth)||innerWidth,H=(B&&B.clientHeight)||innerHeight,dt=Math.min(.1,t-PKST.last);PKST.last=t;
   for(const {L,d} of PKST.layers){const ty=L.motion.type;
     if(ty==='drift'||ty==='parallax')d.style.backgroundPosition=`${(t*L.motion.speed*(ty==='parallax'?.5:1)).toFixed(1)}px 0`;
     else if(ty!=='none'){const [dx,dy,rot,sc,o]=pkMotion(L.motion,t);d.style.transform=`translate(${dx}px,${dy}px) rotate(${rot}deg) scale(${sc})`}}
@@ -157,7 +210,19 @@ function packDecor(d,box,head,bubbles,rtl){if(!PK||!bubbles)return;
     else{el.style.top='auto';el.style.left='auto';
       if(a.includes('top'))el.style.top=o;else if(a.includes('bottom'))el.style.bottom=o;else el.style.top=`calc(50% - ${dc.size/2}px)`;
       if(a.includes('left'))el.style.left=o;else if(a.includes('right'))el.style.right=o;else el.style.left=`calc(50% - ${dc.size/2}px)`}
-    if(dc.inside)host.style.overflow='hidden';host.append(el)}}
+    if(dc.inside||a.startsWith('stretch')){if(dc.inside)host.style.overflow='hidden';host.append(el);continue}
+    // sticks out: put it on the message's row – the box / tab are cut by their clip-path (shape) and the tab by
+    // overflow:hidden, which hid everything outside them (the app lets it stick out); the row is not outlined
+    // by the shape's drop-shadows on .msg, and motion / slices move the row as a whole
+    d.append(el);                                       // moved onto the row once the message is in it
+    const place=()=>{const R=d.parentElement||d;
+      for(const e of [R,d])if(getComputedStyle(e).position==='static')e.style.position='relative';
+      if(el.parentElement!==R)R.append(el);
+      const s=dc.size,ox=host.offsetLeft+(R!==d?d.offsetLeft:0),oy=host.offsetTop+(R!==d?d.offsetTop:0),
+        w=host.offsetWidth,h=host.offsetHeight;
+      el.style.left=(a.includes('left')?ox-s/2:a.includes('right')?ox+w-s/2:ox+w/2-s/2)+'px';
+      el.style.top=(a.includes('top')?oy-s/2:a.includes('bottom')?oy+h-s/2:oy+h/2-s/2)+'px';el.style.right=el.style.bottom='auto'};
+    requestAnimationFrame(place);setTimeout(place,400);setTimeout(place,1500)}}      // again when emotes have loaded
 
 // user looks: tint / texture / glow + a character on its path + speech bubble + sparks
 function packLook(m,d,box,bubbles){const L=m.sp_look,id=m.sp_pack;if(!L||!id)return;
@@ -210,7 +275,7 @@ function pkTickLooks(t){for(const d of document.querySelectorAll('.msg.pk')){con
 // big effects: flash / burst / sprite / ring / text steps
 function packBurst(b,x,y){const e=b.pack_effect,id=b.pack_id;if(!e||!id)return;
   const L=document.createElement('div');L.className='pkfx';document.body.append(L);
-  const W=innerWidth,H=innerHeight,T0=pkNow(),steps=[];
+  const W=innerWidth,H=innerHeight,T0=pkNow(),steps=[];y=Math.max(30,Math.min(H-20,y));   // like the app: a message still rising in from below
   for(const s of e.steps){const S={...s,els:[]};
     if(s.kind==='flash'){const f=document.createElement('div');f.style.cssText=`position:absolute;inset:0;background:${s.color};opacity:0`;L.append(f);S.els=[f]}
     else if(s.kind==='ring'){const r=document.createElement('div');r.style.cssText=`position:absolute;border-radius:50%;border:${s.width}px solid ${s.color};opacity:0`;L.append(r);S.els=[r]}
@@ -243,9 +308,9 @@ function packBurst(b,x,y){const e=b.pack_effect,id=b.pack_id;if(!e||!id)return;
           pkPlace(q.el,px+dx,py+dy,S.size,S.size,S.flip&&(left===(S.face==='right')),rot,sc,o)}}
       else if(S.kind==='text'){const el=S.els[0],sc=S.pop?(u<.15?.6+.5*(u/.15):(u<.25?1.1-.1*(u-.15)/.1:1)):1;
         const ly=y>S.size*2?Math.max(S.size,y-S.size*1.4):y+S.size*1.5;
-        el.style.transform=`translate(${x-el.offsetWidth/2}px,${ly-el.offsetHeight/2}px) scale(${sc})`;
+        const ow=el.offsetWidth,fit=Math.min(1,W*.92/Math.max(1,ow)),hw=ow*fit*Math.max(1,sc)/2+4,cx=Math.min(Math.max(x,hw),W-hw);el.style.transform=`translate(${cx-ow/2}px,${ly-el.offsetHeight/2}px) scale(${sc*fit})`;
         el.style.opacity=live?(u<.7?1:Math.max(0,1-(u-.7)/.3)):0}}
     if(t<e.duration+2.5)requestAnimationFrame(frame);else L.remove()}
   requestAnimationFrame(frame)}
-(function pkLoop(){const t=pkNow();try{pkTickBg(t);pkTickLooks(t)}catch(e){}requestAnimationFrame(pkLoop)})();
+(function pkLoop(){const t=pkNow();try{pkTickBg(t);pkTickLooks(t)}catch(e){}try{chTick()}catch(e){}try{bdTick(t)}catch(e){}requestAnimationFrame(pkLoop)})();
 """

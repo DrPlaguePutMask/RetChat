@@ -135,15 +135,56 @@ class BindingDialog(QDialog):
         l.setObjectName("h2")
         lay.addWidget(l)
 
+    CARD_ICONS = {"Group": "📁", "When chat says…": "💬", "…then": "⚡", "Who counts, and how much": "👥",
+                  "Progress bar": "📊"}
+
+    def _cardify(self, root: QVBoxLayout):
+        """Put each part of the editor (a heading and what follows it) in its own frame, like Appearance."""
+        items = []
+        while root.count():
+            items.append(root.takeAt(0))
+        card = None
+        for it in items:
+            w = it.widget()
+            if isinstance(w, QFrame) and w.frameShape() == QFrame.Shape.HLine:
+                w.hide()
+                w.deleteLater()
+                continue
+            if isinstance(w, QLabel) and w.objectName() == "h2":
+                fr = QFrame()
+                fr.setObjectName("secCard")
+                fr.setStyleSheet("QFrame#secCard{background:#151926;border:1px solid #2a3042;border-radius:10px}"
+                                 "QFrame#secCard QLabel{background:transparent;border:none}")
+                card = QVBoxLayout(fr)
+                card.setContentsMargins(10, 8, 10, 10)
+                card.setSpacing(8)
+                head = QHBoxLayout()
+                ic = QLabel(self.CARD_ICONS.get(w.text(), "•"))
+                ic.setProperty("noTranslate", True)
+                head.addWidget(ic)
+                t = QLabel(T(w.text()))
+                t.setStyleSheet("font-weight:700;font-size:13px;color:#e6e8ef")
+                head.addWidget(t, 1)
+                card.addLayout(head)
+                root.addWidget(fr)
+                w.hide()
+                w.deleteLater()
+                continue
+            target = card if card is not None else root
+            if w is not None:
+                target.addWidget(w)
+            elif it.layout() is not None:
+                target.addLayout(it.layout())
+            elif it.spacerItem() is not None:
+                target.addItem(it)
+
     def _build(self):
         root = QVBoxLayout(self)
         root.setSpacing(10)
         root.setContentsMargins(18, 18, 18, 18)
 
+        self._section(root, "Group")
         gr = QHBoxLayout()
-        gl = QLabel("Group")
-        gl.setObjectName("h2")
-        gr.addWidget(gl)
         self.group = QComboBox()
         self.group.setEditable(True)
         self.group.addItems(self._groups)
@@ -257,22 +298,33 @@ class BindingDialog(QDialog):
         root.addLayout(r)
         self.unique = QCheckBox("Each viewer counts only once per round (stops one person spamming)")
         root.addWidget(self.unique)
-        pr = QHBoxLayout()
+        self._section(root, "Progress bar")
         self.progress = QCheckBox("Show progress bar above the chat / overlay / OBS")
-        pr.addWidget(self.progress)
-        pr.addStretch()
+        root.addWidget(self.progress)
+        pr = QHBoxLayout()
         pr.addWidget(QLabel("Bar colour"))
         self.color_btn = QPushButton()
         self.color_btn.setFixedSize(46, 24)
         self.color_btn.setToolTip("Colour of this trigger's progress bar and its glow")
         self.color_btn.clicked.connect(self._pick_color)
         pr.addWidget(self.color_btn)
+        pr.addSpacing(16)
+        pr.addWidget(QLabel("Bar size"))
+        self.bar_size = QComboBox()
+        for k, t in ((0.7, "Small"), (1.0, "Normal"), (1.4, "Large"), (2.0, "Huge")):
+            self.bar_size.addItem(t, k)
+        self.bar_size.setCurrentIndex(1)
+        self.bar_size.setToolTip("This trigger's bar compared with the others (all bars: Triggers ▸ Bar size, "
+                                 "or Appearance ▸ Style ▸ Progress bars)")
+        pr.addWidget(self.bar_size)
+        pr.addStretch()
         root.addLayout(pr)
         self.show_key = QCheckBox("Show the key on the bar  (off: only the trigger word, e.g. \"shot\")")
         self.show_key.setToolTip("On: shot  →  MouseLeft    3 / 10\nOff: shot    3 / 10")
         self.progress.toggled.connect(self.show_key.setEnabled)
         root.addWidget(self.show_key)
 
+        self._cardify(root)
         btns = QHBoxLayout()
         btns.addStretch()
         cancel = QPushButton("Cancel")
@@ -400,6 +452,8 @@ class BindingDialog(QDialog):
         self.show_key.setEnabled(b.show_progress)
         self._enabled = b.enabled
         self._set_color(b.color)
+        sc = getattr(b, "bar_scale", 1.0) or 1.0
+        self.bar_size.setCurrentIndex(min(range(self.bar_size.count()), key=lambda i: abs(self.bar_size.itemData(i) - sc)))
 
     def _act(self) -> str:
         return self.action.currentData() or "press"
@@ -542,6 +596,7 @@ class BindingDialog(QDialog):
             show_key=self.show_key.isChecked(),
             group=self.group.currentText().strip() or "General",
             color=getattr(self, "_color", "#7c5cff"),
+            bar_scale=float(self.bar_size.currentData() or 1.0),
             action=self._act(), duration=self.duration.value(),
             media_path=self.media_path.text().strip(), media_size=self.media_size.value(),
             media_pos=self.media_pos.currentData() or "center", media_volume=self.media_vol.value(),

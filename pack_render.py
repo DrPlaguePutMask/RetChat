@@ -23,8 +23,140 @@ import i18n
 import packs
 
 
+def counters(fx):
+    """A pack theme's viewer counter colours (packs._counters), or None."""
+    pack = packs.pack_of_fx(fx) if packs.is_pack_fx(fx) else None
+    return (pack.get("theme") or {}).get("counters") if pack else None
+
+
+def badges(fx):
+    """The badge spec of a pack theme (packs._badges), or None."""
+    pack = packs.pack_of_fx(fx) if packs.is_pack_fx(fx) else None
+    return (pack.get("theme") or {}).get("badges") if pack else None
+
+
+def badge_pixmap(fx: str, spec: dict, key: Optional[str], base: Optional[QPixmap], size: int, now: float,
+                 ring_default: str = "#ffffff") -> Optional[QPixmap]:
+    """One badge as the theme wants it: its own picture for *key* (or *base*), framed by the style, moved by motion."""
+    pack = packs.pack_of_fx(fx) if packs.is_pack_fx(fx) else None
+    art = spec["images"].get(key) or (spec["images"].get("*") if key not in PLATFORM_KEYS else None) if key else None
+    inner = size * (0.74 if spec["style"] == "pill" else (0.8 if spec["style"] == "ring" else 1.0))
+    src = pixmap(pack, art, now, inner, inner) if (art and pack) else base
+    if src is None or src.isNull():
+        return None
+    dpr = 2.0
+    pm = QPixmap(int(size * dpr), int(size * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    r = QRectF(0.5, 0.5, size - 1, size - 1)
+    ring = _c(spec["ring"] or ring_default)
+    if spec["style"] == "pill":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(_c(spec["bg"]))
+        p.drawRoundedRect(r, size * 0.3, size * 0.3)
+    elif spec["style"] == "glow":
+        for k in range(4, 0, -1):
+            c = QColor(ring)
+            c.setAlphaF(0.12 * k)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(c)
+            d = size * (0.5 - 0.06 * (4 - k))
+            p.drawEllipse(QPointF(size / 2, size / 2), d, d)
+    dx, dy, rot, sc, o = motion_at(spec["motion"], now) if art else (0.0, 0.0, 0.0, 1.0, 1.0)
+    w, h = src.width() / src.devicePixelRatio(), src.height() / src.devicePixelRatio()
+    k = min(inner / max(1.0, w), inner / max(1.0, h))
+    p.save()
+    p.translate(size / 2 + dx * size / 24, size / 2 + dy * size / 24)
+    p.rotate(rot)
+    p.scale(k * sc, k * sc)
+    p.setOpacity(max(0.0, min(1.0, o)))
+    p.drawPixmap(QPointF(-w / 2, -h / 2), src)
+    p.restore()
+    if spec["style"] == "ring":
+        p.setPen(QPen(ring, max(1.2, size / 12)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(r.adjusted(1, 1, -1, -1))
+    p.end()
+    return pm
+
+
+PLATFORM_KEYS = ("kick", "twitch", "youtube", "aparat", "onefa")
+
+
+def badge_animated(spec: dict, key: Optional[str]) -> bool:
+    art = spec["images"].get(key) or (spec["images"].get("*") if key not in PLATFORM_KEYS else None) if key else None
+    if not art:
+        return False
+    return bool("frames" in art or "sheet" in art or str(art.get("image", "")).lower().endswith(".gif")
+                or (spec["motion"] or {}).get("type", "none") != "none")
+
+
+def shape(fx):
+    """The message shape spec of a pack theme (msg_shape.py), or None."""
+    pack = packs.pack_of_fx(fx) if packs.is_pack_fx(fx) else None
+    return (pack.get("theme") or {}).get("shape_spec") if pack else None
+
+
+_frames: Dict[str, QImage] = {}
+
+
+def paint_frame(p: QPainter, fx: str, fr: dict, r: QRectF):
+    """A 9-slice frame picture around the message box: corners stay sharp, edges stretch."""
+    pack = packs.pack_of_fx(fx) if packs.is_pack_fx(fx) else None
+    if not pack:
+        return
+    path = _file(pack, fr["image"])
+    img = _frames.get(path)
+    if img is None:
+        if path.lower().endswith(".svg"):
+            rd = _svg_of(path)
+            if not rd:
+                return
+            sz = rd.defaultSize()
+            img = QImage(max(1, sz.width() * 2), max(1, sz.height() * 2), QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            q = QPainter(img)
+            rd.render(q, QRectF(0, 0, img.width(), img.height()))
+            q.end()
+            img.setDevicePixelRatio(2.0)
+        else:
+            img = _image_of(path)
+            if img is None:
+                return
+        _frames[path] = img
+    dpr = img.devicePixelRatio()
+    iw, ih = img.width() / dpr, img.height() / dpr
+    t, rr, b, l = [min(v, iw / 2, ih / 2) for v in fr["slice"]]
+    t, b = min(t, r.height() / 2), min(b, r.height() / 2)
+    l, rr = min(l, r.width() / 2), min(rr, r.width() / 2)
+    xs_s, ys_s = (0, l, iw - rr, iw), (0, t, ih - b, ih)
+    xs_d, ys_d = (r.left(), r.left() + l, r.right() - rr, r.right()), (r.top(), r.top() + t, r.bottom() - b, r.bottom())
+    for i in range(3):
+        for j in range(3):
+            src = QRectF(xs_s[i] * dpr, ys_s[j] * dpr, (xs_s[i + 1] - xs_s[i]) * dpr, (ys_s[j + 1] - ys_s[j]) * dpr)
+            dst = QRectF(xs_d[i], ys_d[j], xs_d[i + 1] - xs_d[i], ys_d[j + 1] - ys_d[j])
+            if src.width() > 0 and src.height() > 0 and dst.width() > 0 and dst.height() > 0:
+                p.drawImage(dst, img, src)
+
+
+def motion(fx):
+    """The message motion of a pack theme (None for other themes / packs without one)."""
+    pack = packs.pack_of_fx(fx) if packs.is_pack_fx(fx) else None
+    return packs.motion_of(pack["id"]) if pack else None
+
+
 def _c(hex_: str, a: float = 1.0) -> QColor:
-    c = QColor(hex_)
+    h = str(hex_ or "").strip()
+    if len(h) == 9 and h.startswith("#"):          # #rrggbbaa (CSS order) – Qt alone would read it as #aarrggbb
+        try:
+            c = QColor(int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16), int(h[7:9], 16))
+        except ValueError:
+            c = QColor()
+    else:
+        c = QColor(h)
     if not c.isValid():
         c = QColor("#ffffff")
     c.setAlphaF(max(0.0, min(1.0, a * c.alphaF())))
@@ -68,10 +200,18 @@ def _gif_of(path: str):
     return g
 
 
+MAX_PIXELS = 4096 * 4096                                 # a bigger sheet is scaled down (grid stays the same)
+
+
 def _image_of(path: str) -> Optional[QImage]:
     img = _raw.get(path)
     if img is None:
-        img = _raw[path] = QImage(path)
+        rd = QImageReader(path)
+        sz = rd.size()
+        if sz.isValid() and sz.width() * sz.height() > MAX_PIXELS:
+            k = math.sqrt(MAX_PIXELS / (sz.width() * sz.height()))
+            rd.setScaledSize(sz * k)
+        img = _raw[path] = rd.read()
     return None if img.isNull() else img
 
 
@@ -246,7 +386,7 @@ def glow(fx: str):
     if not th:
         return QColor("#ffffff"), 0.2
     g = th["glow"]
-    return QColor(g["color"]), g["strength"]
+    return _c(g["color"]), g["strength"]
 
 
 def glow_live(fx: str, now: float) -> Optional[Tuple[QColor, float]]:
@@ -255,7 +395,7 @@ def glow_live(fx: str, now: float) -> Optional[Tuple[QColor, float]]:
     if not th or not th["glow"]["pulse"]:
         return None
     g = th["glow"]
-    return QColor(g["color"]), g["strength"] * (0.75 + 0.25 * math.sin(now * g["pulse"]))
+    return _c(g["color"]), g["strength"] * (0.75 + 0.25 * math.sin(now * g["pulse"]))
 
 
 def tile(fx: str, part: str) -> Optional[QPixmap]:
@@ -542,7 +682,9 @@ def _particles_init(cfg: dict, w: int, h: int, rnd: random.Random) -> List[dict]
     out = []
     for _ in range(cfg["count"]):
         out.append({"x": rnd.uniform(0, w), "y": rnd.uniform(0, h), "s": rnd.uniform(*cfg["size"]),
-                    "v": rnd.uniform(*cfg["speed"]), "r": rnd.uniform(0, 360), "ph": rnd.uniform(0, 6.283)})
+                    "v": rnd.uniform(*cfg["speed"]),
+                    "r": rnd.uniform(0, 360) if cfg.get("spin") else 0.0,     # no spin → upright (drips, rain, snow)
+                    "ph": rnd.uniform(0, 6.283)})
     return out
 
 
@@ -581,8 +723,11 @@ def _particle_step(cfg: dict, q: dict, dt: float, w: int, h: int, t: float, rnd:
     return cfg["opacity"] * max(0.0, min(1.0, 1.4 - abs(life - 0.5) * 2.4))
 
 
-def paint_bg(p: QPainter, fx: str, now: float, st, op: float, dt: float, w: int, h: int, s: dict, front: bool = False):
-    """The moving part: drifting layers, particles and movers (only *front* movers when front=True)."""
+def paint_bg(p: QPainter, fx: str, now: float, st, op: float, dt: float, w: int, h: int, s: dict, front: bool = False,
+             fxop: Optional[float] = None):
+    """The moving part: drifting layers (at *op*, the background opacity – they are pictures), particles and
+    movers (at *fxop*, the animation opacity; defaults to *op*) – only *front* movers when front=True."""
+    fxop = op if fxop is None else fxop
     th = packs.theme_of_fx(fx)
     pack = packs.pack_of_fx(fx)
     if not th:
@@ -607,13 +752,13 @@ def paint_bg(p: QPainter, fx: str, now: float, st, op: float, dt: float, w: int,
                 p.restore()
         for cfg, plist in zip(bg["particles"], s["parts"]):
             for q in plist:
-                a = _particle_step(cfg, q, dt, w, h, t, rnd) * op
+                a = _particle_step(cfg, q, dt, w, h, t, rnd) * fxop
                 if cfg["image"]:
                     draw_at(p, pixmap(pack, cfg["image"], t, q["s"], q["s"]), q["x"], q["y"], rot=q["r"], opacity=a)
                 else:
                     _emoji(p, cfg["emoji"], q["x"], q["y"], q["s"], q["r"], a)
     for m, ents in zip(bg["movers"], s["movers"]):
-        if m["front"] != front:
+        if m["front"] != front or m["path"] == "routine":
             continue
         for e in ents:
             x, y, left, vis = _mover_pos(m, e, t, dt, w, h)
@@ -622,7 +767,67 @@ def paint_bg(p: QPainter, fx: str, now: float, st, op: float, dt: float, w: int,
             dx, dy, rot, sc, o = motion_at(m["motion"], t, e["seed"])
             mirror = m["flip"] and (left == (m["face"] == "right"))
             draw_at(p, pixmap(pack, m["art"], t + e["seed"] * 3, e["size"], e["size"]), x + dx, y + dy,
-                    mirror=mirror, rot=rot, scale=sc, opacity=m["opacity"] * o * op)
+                    mirror=mirror, rot=rot, scale=sc, opacity=m["opacity"] * o * fxop)
+
+
+# ── front layer: movers in front of the chat + characters that act on messages ──
+def has_front(fx: str) -> bool:
+    th = packs.theme_of_fx(fx)
+    return bool(th and any(m["front"] or m["path"] == "routine" for m in th["background"]["movers"]))
+
+
+def _runners(fx: str, s: dict) -> list:
+    import characters as ch
+    th = packs.theme_of_fx(fx)
+    if s.get("runners_fx") != fx:
+        s["runners_fx"] = fx
+        s["runners"] = [ch.Runner(m, (i * 0.618 + 0.13) % 1.0) for i, m in enumerate(th["background"]["movers"])
+                        if m["path"] == "routine"] if th else []
+    return s["runners"]
+
+
+def trigger_front(fx: str, s: dict, kinds: set, msg_id, boxes, now: float, w: float, h: float):
+    for r in _runners(fx, s):
+        r.trigger(kinds, msg_id, boxes, now, w, h)
+
+
+def _art_time(art: dict, t: float) -> float:
+    """Animations with "loop": false stop on their last frame."""
+    if art.get("loop", True):
+        return t
+    n = len(art["frames"]) if "frames" in art else art.get("count", 1)
+    return min(t, (n - 0.5) / max(1.0, art.get("fps", 8)))
+
+
+def paint_front(p: QPainter, fx: str, now: float, st, dt: float, w: int, h: int, s: dict, boxes) -> bool:
+    """Front movers + routine characters (boxes = characters.Box list, newest first).  → anything drawn."""
+    import characters as ch
+    th = packs.theme_of_fx(fx)
+    pack = packs.pack_of_fx(fx)
+    if not th:
+        return False
+    s.setdefault("t0", now)
+    paint_bg(p, fx, now, st, 1.0, dt, w, h, s, front=True)
+    drawn = False
+    for r in _runners(fx, s):
+        res = r.tick(now, boxes, w, h)
+        if not res:
+            continue
+        x, y, state, face, clip = res
+        m = r.m
+        art = ch.state_art(m, state)
+        size = r.size
+        tt = _art_time(art, now - r.state_t0) if not art.get("loop", True) else now - s["t0"] + r.seed * 3
+        dx, dy, rot, sc, o = motion_at(m["motion"], now - s["t0"], r.seed)
+        mirror = m["flip"] and ((face < 0) == (m["face"] == "right"))
+        p.save()
+        if clip is not None:
+            p.setClipRect(QRectF(-w, -h, 3 * w, clip + h))
+        draw_at(p, pixmap(pack, art, tt, size, size), x + dx, y - size / 2 + dy, mirror=mirror, rot=rot, scale=sc,
+                opacity=m["opacity"] * o)
+        p.restore()
+        drawn = True
+    return drawn or any(m["front"] and m["path"] != "routine" for m in th["background"]["movers"])
 
 
 def has_motion(fx: str) -> bool:
@@ -721,11 +926,15 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
                 if d["pop"] else 1.0
             a = 1.0 if u < 0.7 else max(0.0, 1 - (u - 0.7) / 0.3)
             f = QFont("Arial Black")
-            f.setPixelSize(max(8, int(d["size"] * sc)))
+            f.setPixelSize(max(8, int(d["size"])))
+            fit = min(1.0, w * 0.92 / max(1.0, QFontMetricsF(f).horizontalAdvance(d["label"])))   # long words shrink to fit
+            f.setPixelSize(max(8, int(d["size"] * fit * sc)))
             fm = QFontMetricsF(f)
+            tw = fm.horizontalAdvance(d["label"])
+            cx = min(max(x, tw / 2 + 4), w - tw / 2 - 4)                                       # and stay on screen
             ly = max(d["size"], y - d["size"] * 1.4) if y > d["size"] * 2 else y + d["size"] * 1.5
             path = QPainterPath()
-            path.addText(x - fm.horizontalAdvance(d["label"]) / 2, ly + fm.ascent() / 2 - 2, f, d["label"])
+            path.addText(cx - tw / 2, ly + fm.ascent() / 2 - 2, f, d["label"])
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(_c(d["outline"], a), max(3.0, d["size"] / 8), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                           Qt.PenJoinStyle.RoundJoin))
@@ -783,7 +992,7 @@ def tab_room(kind: str, fs: float) -> float:
 
 def name_color(kind: str) -> str:
     pack, look = _look(kind)
-    return (look or {}).get("colors", {}).get("name", "") if look else ""
+    return packs.solid((look or {}).get("colors", {}).get("name", "")) if look else ""
 
 
 def _soft_glow(p: QPainter, shape: QPainterPath, color: QColor, strength: float):
@@ -808,7 +1017,7 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
     g = look["glow"]
     if g["color"]:
         s = g["strength"] * ((0.75 + 0.25 * math.sin(now * g["pulse"] + seed * 6.283)) if g["pulse"] else 1.0)
-        _soft_glow(p, shape, QColor(g["color"]), s)
+        _soft_glow(p, shape, _c(g["color"]), s)
     if col["box"]:
         p.fillPath(body_path, _c(col["box"], 0.9))
     if look["texture"]:

@@ -22,8 +22,8 @@ Limits (a pack that breaks one is refused, never half-loaded):
 | Rule | Limit |
 |---|---|
 | Pictures | `.svg` `.png` `.gif` `.webp` only, plain names (`cat.svg`, no folders, no `..`) |
-| One picture | at most 2 MB |
-| Whole pack | at most 5 MB |
+| One picture | at most 6 MB (a bigger sprite sheet than 4096 × 4096 pixels is scaled down when loaded) |
+| Whole pack | at most 20 MB |
 | `pack.json` | at most 256 KB, valid JSON |
 | SVG | plain drawings: **no** `<script>`, no `on…=` attributes, no `<foreignObject>`, no links to the internet |
 
@@ -37,6 +37,12 @@ several frames (below), not with SVG/SMIL animation.
 | particles, burst pieces, decor, icon | any square-ish viewBox (e.g. `0 0 40 40`) | fitted into `size` px, proportions kept |
 | textures (`textures`, `look.texture`) | a small seamless tile, 8–48 units square | repeated at that size |
 | background `layers` with `bottom` / `top` | wide, e.g. `0 0 400 120`, with `preserveAspectRatio="none"` | stretched over the strip |
+| badges (`badges.images`) | square, e.g. `0 0 32 32` | fitted into the badge size (≈ the name's height) |
+| frame pictures (`shape.box.frame`) | any size; corners as big as `slice` | 9-slice stretched over the box |
+
+Inside an SVG, references to its own parts (`fill="url(#grad)"`, `<defs>`, `<use href="#a">`) are fine – only links
+to other files or the internet are refused. Every picture is drawn on its own, never pasted into a page, so the same
+`id` in different files can't clash.
 
 
 ---
@@ -48,7 +54,7 @@ several frames (below), not with SVG/SMIL animation.
   "format": 1,
   "id": "my_pack",
   "version": "1.0.0",
-  "min_app": "4.5",
+  "min_app": "4.6",
   "name": {"en": "My Pack", "fa": "بسته‌ی من"},
   "author": "your name",
   "theme": { … },
@@ -61,11 +67,15 @@ several frames (below), not with SVG/SMIL animation.
 | `format` | yes | always `1` |
 | `id` | yes | 2–40 characters: `a-z 0-9 _ -`, starts with a letter or digit. Must equal the folder name. |
 | `version` | yes | e.g. `"1.0.0"`. Raise it to publish an update – RetChat installs higher versions. |
-| `min_app` | no | oldest RetChat that can use it (`"4.5"`). |
+| `min_app` | no | oldest RetChat that can use it. Use `"4.6"` when the pack has `motion`, the new `shape` parts, `badges`, `counters`, `states` or a `routine`: without it RetChat 4.5 would load the pack and simply leave those parts out (the validator warns). |
 | `name` | yes | a text (see *Texts*) shown on the theme button and in the pack list |
 | `author` | no | who made it |
+| `category` | no | where the theme button goes: `"downloaded"` (default – the *Downloaded themes* row) or `"game"` (with the built-in *Game themes*) |
 | `theme` | at least one of the two (both is fine) | a chat theme (section 3) |
 | `users` | at least one of the two (both is fine) | special looks for chat names (section 4) |
+
+**Art shorthand:** wherever a picture or an animation (*Art*, section 5) is asked for – `art`, `states.*`,
+`badges.images.*`, a mover, a decor – a plain file name is the same as `{"image": "file.svg"}`.
 
 **Texts** can be one string (`"Party"`) or both languages (`{"en": "Party", "fa": "مهمونی"}`).
 **Colours** are `#rgb`, `#rrggbb` or `#rrggbbaa`. **Ranges** are a number (`40`) or `[min, max]` (`[20, 60]`) –
@@ -84,7 +94,13 @@ to 1 (bottom). So `{"x": [0, 1], "y": [0.85, 1]}` is a strip along the bottom 15
   "colors":     {"text": "#fff4e8", "name": "#ffd23f", "box": "#150b09", "tab": "#c4161c",
                  "border": "#ff7a1a", "background": "#0a0505", "box_opacity": 0.93},
   "shape":      {"radius": 14, "border_width": 2, "outline": "#000000",
-                 "glow": {"color": "#ff6a00", "strength": 0.45, "pulse": 0}},
+                 "glow": {"color": "#ff6a00", "strength": 0.45, "pulse": 0},
+                 "box": { … }, "tab": { … }, "avatar": { … }, "gap": 8},
+  "motion":     {"enter": { … }, "idle": { … }, "stack": { … }, "exit": { … }, "react": [ … ]},
+  "badges":     {"size": 1.2, "style": "pill", "images": { … }},
+  "counters":   {"outline": "#ff4655", "fill": "#0f1923", "text": "#ece8e1", "accent": "#ff4655", "accent2": "#7a1d26"},
+  "events":     {"box": "#150b09ee", "border": "#ff7a1a", "name": "#ffd23f", "pattern": "dots", "corners": "cut"},
+  "bars":       {"track": "#150b09e6", "palette": ["#ff7a1a", "#ffd23f"], "shape": "soft", "glow": 0.8},
   "name_font":  {"family": "Arial Black", "weight": 900, "italic": false, "caps": false, "spacing": 0},
   "textures":   {"box": "dots.svg", "tab": "stripes.svg", "opacity": 0.6},
   "decor":      [ … ],
@@ -114,6 +130,185 @@ to 1 (bottom). So `{"x": [0, 1], "y": [0.85, 1]}` is a strip along the bottom 15
 | `outline` | colour | an extra thick outline around box + tab (comic look) – leave out for none |
 | `glow.color` / `glow.strength` | colour / 0–1.5 | soft glow around each message |
 | `glow.pulse` | 0–10 | 0 = steady, higher = the glow breathes faster |
+| `box`, `tab`, `avatar`, `gap`, `compact_radius` | | **the message's own shape and sizes** – see *Shape and sizes* below |
+
+#### Shape and sizes (4.6)
+Give any of these to change the form of every message, not only its colours (an angled "game" look, a speech
+bubble, a ticket …). Leave them out for the usual rounded box.
+
+```json
+"shape": {"radius": 4, "border_width": 1.5,
+  "box": {"corners": {"top-end": {"cut": 6}, "bottom-end": {"cut": 12}, "bottom-start": "square"},
+          "padding": [8, 14], "slant": 0, "accent": {"side": "start", "width": 3, "color": "#ff4655"}},
+  "tab": {"corners": {"top-start": "square", "top-end": {"cut": 9}}, "padding": [4, 12], "extra": 8},
+  "avatar": {"shape": "hexagon", "size": 1.1, "ring": 2},
+  "gap": 10, "compact_radius": 4}
+```
+| Key | Values | Meaning |
+|---|---|---|
+| `box.corners` | per corner: `top-start` `top-end` `bottom-end` `bottom-start` (or `all`) | each corner is a kind, a number (round with that radius) or `{"kind": size}`. Kinds: `round`, `cut` (angled), `notch` (a square bite), `square`, `scoop` (curved inwards). A kind without a size uses `radius`. *start* is the left side in left-to-right messages – right-to-left ones are mirrored. In the *Bubbles* layout the box's top-start corner sits under the name tab and is always square. Corners and paths are for *Bubbles*; the one-line *Compact* layout uses `compact_radius`, and event cards keep their own rounded look. |
+| `box.padding` | `[vertical, horizontal]` px, 0–40 | space between the box edge and the text (default `[7, 12]`) |
+| `box.slant` | −40…40 px | the top of the box leans over by this much (parallelogram); the text stays straight |
+| `box.path` | 3–40 points `[x, y]` | **any outline**: each x and y is a formula (*Maths*) with `w` `h` (box size), `t` (seconds – the shape can move!) and `dir`. Replaces `corners`. Example wavy bottom: `[["0","0"],["w","0"],["w","h-8"],["w*0.5","h-8+sin(t*3)*4"],["0","h-8"]]` |
+| `box.accent` | `side` (`start` `end` `top` `bottom`), `width` 1–12, `color` | a coloured bar along one edge, inside the box |
+| `box.frame` | `image`, `slice` (one number or `[top, right, bottom, left]` px) | a **9-slice frame picture**: its corners stay sharp, its edges stretch to any message size – the way game menus draw panels. Draw the frame at any size with a transparent middle (or a filled one). |
+| `tab.corners` | `top-start` `top-end` (or `all`) | like `box.corners` (the tab's bottom joins the box) |
+| `tab.padding` | `[vertical, horizontal]` px, 0–30 | default `[4, 10]` – a bigger vertical value makes a taller name tab |
+| `tab.extra` | 0–60 px | extra room at the end of the tab (for a cut corner or a stripe) |
+| `tab.path` | points like `box.path` | any outline for the name tab (`w` `h` = tab size) |
+| `avatar.shape` | `circle` `rounded` `square` `hexagon` `diamond` `octagon` `none` | shape of the profile pictures (`none` hides them) |
+| `avatar.size` | 0.5–2 | picture size × |
+| `avatar.ring` | 0–6 px | the line around the picture |
+| `gap` | 0–40 px | space between messages |
+| `compact_radius` | 0–20 px | corner roundness in the *Compact* layout |
+
+The streamer can still override all of this with *Appearance ▸ Messages ▸ Shape ▸ My shape*.
+
+### motion – how messages appear, move, leave and react (4.6)
+Message animation written as **maths** – no fixed list of effects: every value is a formula (see *Maths*).
+
+```json
+"motion": {
+  "enter": {"duration": 0.45, "scale": "back(p)", "x": "(1-ease_out(p))*-60*dir", "opacity": "clamp(p*3)"},
+  "idle":  {"y": "sin(age*2+seed*6)*2", "rotate": "sin(age*1.3+i)*0.6"},
+  "stack": {"duration": 0.35, "ease": "back(p)"},
+  "exit":  {"duration": 0.5, "y": "p*p*140", "rotate": "p*30*dir", "opacity": "1-p"},
+  "react": [{"on": ["donate", "sub", "gift"], "target": "all", "duration": 0.7, "x": "sin(p*50)*7*(1-p)"},
+            {"on": ["trigger"], "target": "self", "duration": 0.8, "scale": "1+sin(p*pi)*0.15"}],
+  "for":   {"event": {"enter": {"duration": 0.6, "scale": "elastic(p)"}}}
+}
+```
+| Part | When | Keys |
+|---|---|---|
+| `enter` | a new message appears (`p` goes 0 → 1 over `duration` 0–5 s) | movement outputs, `clip`, `slices` |
+| `idle` | all the time while it is shown (use `age`, `t` = `age`) | movement outputs |
+| `stack` | older messages make room for a new one | only `duration` 0–3 s (default 0.26) and `ease`: a formula of `p` (0 → 1, also `t`, `d`) that says how far the glide is – `ease_out(p)` glides (default), `back(p)` overshoots, `bounce(p)` bounces, `1` jumps. No movement outputs here. |
+| `exit` | the message leaves: *Fade out after* time ran out, the chat is over its message limit, or a moderator deleted it (played faster) | movement outputs, `clip`, `slices` |
+| `react` | up to 8 reactions: `on` = list of `new_message` `trigger` `event` `donate` `sub` `gift` `redeem` `follow` `raid` `notice` `special` `mod` `vip` `first` `burst`; `target` = `self` (the message that set it off), `all` or `others`; `duration` 0.05–10 s | movement outputs |
+| `for` | a different motion for some messages: keys `event` `trigger` `special` `sub` `mod` `vip` `first` `bot` (the first that matches, in that order, wins) | any of the parts above. **Each part replaces only that part**: a `for.special` with just `enter` keeps the main `idle`, `stack`, `exit` and `react`. |
+
+**Kinds of messages** (used by `for`, `react.on`, routine `when` / `target` and the 1/0 formula flags):
+
+| Kind | Meaning |
+|---|---|
+| `new_message` | any new chat message (not the old ones RetChat shows when it starts) |
+| `special` | a message from a name that has a special look – built into RetChat or from a pack's `users` |
+| `trigger` | a message that counts toward one of the streamer's triggers (it glows in the trigger's colour) |
+| `event` | any event card: a redeem, follow, sub, gift, donation, raid or announcement; each also has its own kind `redeem` `follow` `sub` `gift` `donate` `raid` `notice` (`notice` = an announcement) |
+| `sub` / `mod` / `vip` | written by a subscriber / moderator (or the streamer) / VIP |
+| `first` | the site says it is the person's first message in this channel (not every site tells) |
+| `bot` | a bot (only shown when the streamer shows bot messages) |
+| `me` | the streamer's own message, when the site marks it |
+| `burst` | a big theme effect (*big_effects*) has just started on this message |
+
+**Movement outputs** (each a formula): `x` `y` (px, + = right / down), `scale`, `sx` `sy` (width / height ×),
+`rotate` `skew_x` `skew_y` (degrees), `opacity` (0–1). Parts that run at the same time add up (positions) or
+multiply (scales, opacity).
+
+**`clip`** cuts part of the message away: `{"start": "…", "end": "…", "top": "…", "bottom": "…"}` (or `left` /
+`right`), each 0 = nothing cut … 1 = all of it. `"end": "1-ease_out(p)"` reveals the message from its start side –
+a typewriter / cut-in.
+
+**`slices`** cuts the message into strips that move on their own: `{"count": 8, "dir": "h", "x": "…", "y": "…",
+"opacity": "…", "scale": "…", "rotate": "…"}` – `count` 2–24 (default 6); the *key* `dir` is `h` = horizontal strips
+(default) or `v` = vertical ones – not to be mixed up with the *variable* `dir` (1 / −1) inside formulas. In the
+formulas `k` is the strip: strip number ÷ (count − 1), so 0 = the top strip (`h`) or the left one (`v`) … 1 = the
+bottom / right one (strips are not mirrored for right-to-left). `k` only exists inside `slices`.
+`"x": "(1-ease_out(clamp(p*1.7-k*0.7)))*-140*dir"` lets them fly in one after another. A part may have both `clip`
+(cuts the whole message) and `slices`.
+
+The same formulas run in the app, the overlay and the OBS page. The streamer can pick another animation or make
+their own (*Appearance ▸ Motion*); “The theme's own” uses this one.
+
+### badges – platform logos and badges (4.6)
+```json
+"badges": {"size": 1.3, "style": "pill", "bg": "#ffffff22", "ring": "#ff4655", "position": "before",
+           "show": true, "platform": true,
+           "images": {"moderator": {"sheet": "mod_spin.png", "frames": 48, "columns": 8, "fps": 24},
+                      "vip": "crown.svg", "subscriber": {"frames": ["sub1.svg", "sub2.svg"], "fps": 4},
+                      "kick": "kick_logo.svg", "*": "star.svg"},
+           "motion": {"type": "pulse", "amount": 10, "speed": 12}}
+```
+| Key | Values | Meaning |
+|---|---|---|
+| `size` | 0.5–2.5 | badge and logo size × |
+| `style` | `plain` `pill` `ring` `glow` | `pill` = on a rounded patch (`bg` colour, default `#000000aa`), `ring` = in a circle (`ring` colour, else the theme's border colour), `glow` = a soft glow (`ring` colour) |
+| `position` | `before` · `after` | before or after the name |
+| `show` / `platform` | true/false | hide all badges / the site logo |
+| `images` | per kind: `broadcaster` `moderator` `vip` `subscriber` `founder` `og` `staff` `verified` `partner` `friend` `sub_gifter`, a site (`kick` `twitch` `youtube` `aparat` `onefa` = its logo), or `*` = every other badge | the theme's own picture – any *Art*, so it can be **animated** (frames, a sprite sheet or a GIF) |
+| `motion` | a **named** motion: `pulse` `bob` `spin` `float` with `amount` / `speed` (*Motion*) – no keyframes | extra movement for the theme's own badge pictures |
+
+(In the example, `"frames": 48` is a number because it goes with `sheet`; with separate files `frames` is a list –
+see *Art*.)
+
+### counters – viewer counter colours (4.6)
+`{"outline": "#…", "fill": "#…", "text": "#…", "accent": "#…", "accent2": "#…", "accent_text": "#…",
+"total_outline": "#…", "radius": 6, "glow": true}` – site chips use `outline` / `fill` / `text`; the total chip is a
+gradient `accent` → `accent2` with `accent_text`; `total_outline` draws a line around it. `radius` 0–30 px (leave
+out for round pills). `glow` true/false: a soft halo in the `accent` colour around the total chip (default: on for
+effect and pack themes). Any colour left out is worked out from the theme's own colours. Used while the streamer
+keeps *Viewers ▸ Follow the chat theme* on.
+
+### events – how donation / sub / gift cards look (4.6)
+Event cards (a donation, sub, gift, redeem, follow, raid or announcement) are drawn in the theme's own style. Without
+`events` a pack's cards use its `colors` (box, tab, border, name, text); give `events` to design them:
+
+```json
+"events": {"box": "#150b09ee", "box2": "#3a0d08ee", "border": "#ff7a1a", "border_width": 2, "text": "#fff4e8",
+           "name": "#ffd23f", "accent": "kind", "corners": "cut", "radius": 12, "pattern": "dots",
+           "pattern_color": "#ffd23f18", "glow": 0.8, "glow_color": "#ff6a00", "bar": "start", "bar_width": 4,
+           "font": "Arial Black", "caps": false, "texture": "halftone.svg", "texture_opacity": 0.4,
+           "kinds": {"donate": "#ffd23f", "raid": "#ff2a2a"}}
+```
+| Key | Values | Meaning |
+|---|---|---|
+| `box`, `box2` | colours | the card – `box2` makes it a top → bottom gradient |
+| `border`, `border_width` | colour, 0–6 px | the outline |
+| `text` | colour | the sentence (“… donated $5”) and the viewer's note |
+| `name` | colour or `"kind"` | the viewer's name; `"kind"` = the colour of the event kind (default: the theme's name colour) |
+| `accent` | colour or `"kind"` | the accent bar and tint; `"kind"` (default) keeps a colour per kind – green donation, purple sub … – so people still see what happened |
+| `kinds` | `donate` `sub` `gift` `redeem` `follow` `raid` `notice` → colour | your own colour for some kinds (accent, and `name` when it is `"kind"`) |
+| `corners`, `radius` | `round` `cut` `square` `ticket`, 0–30 px | the card's shape (`ticket` = round notches in both sides) |
+| `pattern`, `pattern_color` | `none` `stripes` `grid` `scan` `dots` `hatch` `checks` `pixel` `wave`, colour (use a see-through one, e.g. `#ffffff18`) | a drawn texture over the card |
+| `texture`, `texture_opacity` | picture, 0–1 | a tile picture of the pack over the card |
+| `glow`, `glow_color` | 0–1.5, colour or `"kind"` | the soft glow around it (it flares up when the card arrives) |
+| `bar`, `bar_width` | `start` `top` `bottom` `none`, 0–12 px | where the accent bar sits |
+| `font`, `caps` | a Windows font, true/false | the card's font, upper-case names |
+
+### bars – how trigger progress bars look (4.6)
+With **Bars follow the chat theme** on (Appearance ▸ Style ▸ Progress bars, the default), the trigger bars over the
+chat take the theme's look. Without `bars` a pack's bars use its `events` / `colors` and its box `texture`; give
+`bars` to design them:
+
+```json
+"bars": {"track": "#150b09e6", "palette": ["#ff7a1a", "#ffd23f", "#c4161c"], "fill2": "#ffd23f",
+         "border": "#ff7a1a", "border_width": 1.6, "shape": "soft", "segments": 0, "glow": 0.8, "glow_color": "#ff6a00",
+         "texture": "grill.svg", "texture_opacity": 0.35, "label": "#fff4e8", "font": "Arial Black", "caps": false,
+         "gloss": true}
+```
+| Key | Values | Meaning |
+|---|---|---|
+| `track` | colour | the empty part of the bar |
+| `palette` | up to 6 colours | the fill of bar 1, 2, 3 … (it repeats), so several bars stay easy to tell apart; `fill` alone sets the first |
+| `fill2` | colour | the first bar's fill fades to this colour (the others fade to a lighter shade of their own) |
+| `border`, `border_width` | colour, 0–6 px | the outline |
+| `shape` | `round` `soft` `square` `cut` `slant` `pixel` | pill, small corners, square, angled corners, a parallelogram, stepped pixel corners |
+| `segments` | 0–40 | 0 = one smooth fill; more = the fill is drawn as that many blocks (an XP / health bar) |
+| `texture`, `texture_opacity` | picture, 0–1 | a tile picture of the pack over the fill (fainter on the track) |
+| `glow`, `glow_color` | 0–1.5, colour | the soft glow around the bars (it pulses when a trigger fires) |
+| `label`, `font`, `caps` | colour, a Windows font, true/false | the text on the bar |
+| `gloss` | true/false | a shiny top half on the fill |
+| `complete` | an animation name (below) | what plays when a bar fills up – and its small version each time the bar moves forward |
+| `complete_image` | picture | your own particle picture for that animation (used by `ink`, `slash`, `jelly`, `squirt`; the others draw their own shapes) |
+
+Animations: `decode` (the label decodes, code falls), `zap` (lightning), `ignite` (flames), `melt` (dripping),
+`shimmer` (rainbow light), `glitch`, `retro` (neon scan lines), `bubble`, `flicker` (neon flicker), `goal` (a ball rolls
+in), `spike` (shards burst), `plant` (a blinking beacon), `shield` (shield cells), `airdrop` (a crate drops in),
+`levelup` (golden rays, +1), `wanted` (stars pop), `xp` (orbs fly in, LEVEL UP), `sizzle` (steam), `venom` (drips),
+`shine`, `sparkle`, `confetti`, `petals`, `splash`, `ink` (ink splats), `drizzle` (rain), `slash` (a blade cut),
+`jelly` (your picture floats up), `squirt` (sauce bursts).
+
+With the switch off, bars use each trigger's own colour as before.
 
 ### name_font
 `family` (a font installed on Windows, e.g. `"Arial Black"`, `"Bahnschrift"`, `"Consolas"`; if it is missing the
@@ -162,9 +357,9 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   | `image` or `emoji` | picture / up to 8 characters | |
   | `count` | 1–60 | how many |
   | `size` | 4–160 (range) | px |
-  | `direction` | `up` `down` `left` `right` `float` | where they travel; they come back from the other side |
-  | `speed` | 0–600 (range) | px/s |
-  | `spin` | −720…720 | degrees per second |
+  | `direction` | `up` `down` `left` `right` `float` | where they travel (anywhere in the chat area); they come back from the other side |
+  | `speed` | 0–600 (range) | px/s (for `float`: how fast they drift around) |
+  | `spin` | −720…720 | degrees per second (spinning ones start at a random angle; with 0 they stay upright – good for drips, rain and snow) |
   | `fade` | true/false | fade in and out along the way |
   | `opacity` | 0–1 | |
 
@@ -190,6 +385,8 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   | `face` | `right` · `left` | which way the picture looks as drawn |
   | `front` | true/false | in front of the messages instead of behind |
   | `opacity`, `motion` | | extra wobble on top of the path (*Motion*) |
+  | `states` | `{"walk": art, "run": art, "jump": art, "fall": art, "sit": art, "idle": art, …}` | **different animations for what it is doing** (4.6). Missing ones fall back: `run`→`walk`, `fall`→`jump`, `sit`/`land`/`react`→`idle`, then the mover's own art. Give `"loop": false` in an art to stop on its last frame (a landing, a wave). |
+  | `routine` | see *Characters that act on messages* | with `"path": "routine"` |
 
   **Paths** (all stay inside `bounds`):
 
@@ -201,9 +398,55 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   | `orbit` | circles around the middle of its area |
   | `points` | follows `points` in a loop |
   | `fall` / `rise` | falls down (rises up) through its area and starts again at a new spot |
+  | `routine` | **acts on messages** – runs to a message, jumps on it, sits there … (below) |
+
+  #### Characters that act on messages (`"path": "routine"`, 4.6)
+  When something happens in chat the character plays its **routine**: a list of steps. It is drawn in front of the
+  messages, stands on the top edge of a message box and **rides along when the chat scrolls**.
+
+  ```json
+  {"art": "walk1.svg", "size": 60, "path": "routine", "face": "right",
+   "states": {"walk": {"frames": ["walk1.svg", "walk2.svg", "walk3.svg", "walk4.svg"], "fps": 10},
+              "run": {"frames": ["run1.svg", "run2.svg"], "fps": 14}, "jump": "jump.svg", "sit": "sit.svg"},
+   "routine": {"when": ["special", "donate"], "target": "self", "cooldown": 8, "chance": 1,
+     "steps": [{"go": "target", "speed": 320}, {"jump": "target", "height": 70},
+               {"stay": 4}, {"hop_messages": 2}, {"walk_top": 2, "speed": 80},
+               {"jump": "floor"}, {"go": "offscreen"}]}}
+  ```
+  | Key | Values | Meaning |
+  |---|---|---|
+  | `when` | `always` `new_message` `trigger` `event` `donate` `sub` `gift` `redeem` `follow` `raid` `notice` `special` `mod` `vip` `first` `burst` | what starts it (`always` = again and again with the newest message) |
+  | `target` | `self` (the message that started it) `newest` `newest_special` `trigger` `event` `random` | which message it goes to |
+  | `cooldown` | 0–600 s | rest after a routine |
+  | `chance` | 0–1 | how often it reacts (0.3 = about every third time) |
+  | `steps` | up to 16 | each step is an object with ONE of the keys below, plus optional `state` (which animation), `speed`, `height`, `duration`, `at` (where on the message, 0 = start … 1 = end, default 0.7) |
+
+  For a routine mover `bounds`, `count` (always 1), `speed`, `every` and `points` are not used – it moves over the
+  whole chat. `size`, `face`, `flip` (mirrors it when it moves left; default true), `opacity`, `motion` and
+  `states` are used. It is always in front of the messages.
+
+  | Step | Value | What it does | Shows (unless `state` says otherwise) | Defaults |
+  |---|---|---|---|---|
+  | `go` | `target` · `offscreen` · `floor` | walks along the floor (bottom of the chat) to below the message / off the nearest side / straight down to the floor | `walk`, or `run` when `speed` > 200 | `speed` 140 |
+  | `jump` | `target` · `floor` · `next` | jumps in an arc onto the message, down to the floor, or up to the next older message (which then becomes the target) | `jump` while rising, `fall` while coming down | `height` 50, `duration` 0.6 |
+  | `stay` | seconds | sits on the message, following it as chat scrolls | `sit` | |
+  | `walk_top` | seconds | walks back and forth on top of the message | `walk` | `speed` 60 |
+  | `hop_messages` | 1–10 | jumps up from message to message; each jump makes that message the target, so later steps (`stay`, `walk_top` …) use the last one. `{"hop_messages": 1}` is the same as `{"jump": "next"}` | `jump` / `fall` | `height` 40, `duration` 0.55 per jump |
+  | `peek` | seconds | pops up from behind the message's top edge and sinks again | `idle` | |
+  | `free` | seconds | any path: `x` and `y` formulas (*Maths*) with `t` `p` `d`, the message `mx` `my` `mw` `mh`, start `x` `y`, `size`, `W` `H`, `seed`, `dir` | `walk` | |
+  | `wait` | seconds | stands still (rides along if it stands on a message) | `idle` | |
+
+  `land` and `react` (and your own names) only play when a step asks for them with `"state"`. A `"loop": false`
+  animation starts when its state starts: for a jump, make it last about the jump's `duration`
+  (frames ≈ duration × fps, e.g. 0.6 s × 20 fps = 12 frames).
+
+  If its message scrolls away or is deleted it drops to the floor and walks off. A character still on screen at the
+  end of the routine walks off by itself.
 
 ### big_effects (max 4; one is picked at random each time)
-A big effect plays over the whole chat when a message gets one (rare – see *Big effects on messages*).
+A big effect plays over the whole chat when a message gets one. Which messages get one is the streamer's choice
+(*Appearance ▸ Style ▸ Big effects on messages*: special people – VIPs, mods, subs –, now and then at random, or both), so
+it stays rare; RetChat picks one of the theme's big effects at random each time.
 
 ```json
 {"name": {"en": "Hot-dog parade"}, "duration": 2.4, "steps": [
@@ -283,10 +526,29 @@ Anywhere a picture is asked for you can give:
 | Form | Example | Meaning |
 |---|---|---|
 | one picture | `"image": "cat.svg"` | a still picture (an animated **GIF** plays by itself) |
-| frames | `"frames": ["a.svg", "b.svg", "c.svg"], "fps": 8` | a flip-book animation (1–24 frames, 1–30 fps) |
-| sprite sheet | `"sheet": "run.png", "frames": 8, "columns": 4, "fps": 12` | frames in a grid in one picture |
+| frames | `"frames": ["a.svg", "b.svg", "c.svg"], "fps": 8` | a flip-book animation (up to 240 files, 1–60 fps) |
+| sprite sheet | `"sheet": "run.png", "frames": 120, "columns": 12, "fps": 24` | frames in a grid in one picture (up to 512 frames) – **best for long animations** |
 
+Any art can add `"loop": false` (stop on the last frame instead of starting again).
 Repeat a file in `frames` to hold it longer (e.g. a blink: `["eyes.svg", "eyes.svg", "eyes.svg", "blink.svg"]`).
+
+**How many frames?** frames = fps × how long the action lasts. Smooth movement needs 12–24 fps; 8 frames is fine for
+a short loop but not for a long animation.
+
+| Action | fps | Frames | Tip |
+|---|---|---|---|
+| walk cycle (one step left + right, ~1 s) | 24 | 24 | loop; first and last frame should join smoothly |
+| run cycle (~0.5 s) | 24 | 12 | loop |
+| idle / breathing (~3 s) | 12 | 36 | loop; small changes only |
+| jump (take-off → air → land) | 24 | 12–18 | `"loop": false` |
+| sit down + sit | 24 | 12 + a 2–4 frame loop | two states: `sit` can be the loop |
+| long dance / entrance (~5 s) | 24 | 120 | sprite sheet |
+| spinning badge (~2 s) | 24 | 48 | sprite sheet |
+
+For **100+ frames** use one sprite sheet (PNG or WEBP, transparent background) instead of many files: 256–384 px per
+frame is plenty (RetChat draws characters at 40–120 px). 120 frames of 256 px in 12 columns = a 3072 × 2560 sheet –
+as WEBP usually 1–4 MB, well inside the 20 MB pack limit. All frames of one animation must be the same size, with the
+character standing on the same spot (feet on the bottom edge) so it doesn't jump around.
 
 ## 6. Motion (extra movement)
 
@@ -303,6 +565,60 @@ Repeat a file in `frames` to hold it longer (e.g. a blink: `["eyes.svg", "eyes.s
 
 ---
 
+## 6b. Maths (formulas)
+Anything marked *formula* takes a small maths expression as text – `"sin(t*2)*6"`, `"back(p)"`, `"w-6"` – or a plain
+number. It is **only maths**: RetChat reads it with its own calculator; nothing else can be named, so a formula can
+never run code. Up to 300 characters. Wrong formulas are listed by `pack_tool.py validate` (and shown in red in the
+app's Motion editor); impossible results (dividing by 0, `sqrt` of a negative …) become 0.
+
+| Write | Means |
+|---|---|
+| `+ - * /` `%` `^` | add, subtract, multiply, divide, remainder, power (`p^2`) |
+| `( )` | grouping |
+| `a < b` `<=` `>` `>=` `==` `!=` | 1 when true, 0 when false |
+| `and` `or` `not` (or `&&` `\|\|` `!`) | logic (0 = false, anything else = true) |
+| `c ? a : b` | `a` when `c` is true, else `b` – e.g. `sub ? 6 : 0` |
+| `pi` `tau` `e` | 3.14159…, 6.28318…, 2.71828… |
+
+| Functions | |
+|---|---|
+| `sin cos tan asin acos atan atan2(y,x)` | angles in radians (`sin(t*2*pi)` = once per second) |
+| `abs min max floor ceil round frac sqrt pow(a,b) exp log sign hypot(a,b)` | the usual |
+| `clamp(x)` · `clamp(x, a, b)` | keep between 0 and 1 / between a and b |
+| `lerp(a, b, t)` · `mix(a, b, t)` | from a to b as t goes 0 → 1 |
+| `step(edge, x)` · `smooth(x)` · `smooth(a, b, x)` | 0/1 switch · soft 0→1 |
+| `ease_in(p) ease_out(p) ease_inout(p)` | smooth starts / ends (p is kept between 0 and 1) |
+| `back(p)` · `elastic(p)` · `bounce(p)` | overshoot · wobble · bounce at the end |
+| `tri(x)` · `saw(x)` · `pulse(x)` · `pulse(x, duty)` | waves that repeat every 1: 0→1→0 · 0→1 · on/off |
+| `noise(x)` · `rand(x)` | smooth random 0–1 · random 0–1 that stays the same for the same x |
+
+**Variables** depend on where the formula is:
+
+| Where | Variables |
+|---|---|
+| `motion` (message motion) | `p` progress 0→1 of the part, `t` seconds in it, `d` its length, `age` seconds since the message came, `i` place from the bottom (0 = newest), `n` number of messages, `w` `h` message size, `W` `H` chat size, `dir` 1 (or −1 right-to-left), `seed` random 0–1 per message, `k` strip 0–1 (slices), `ev` seconds since its last reaction, and 1/0 flags `sub` `mod` `vip` `trigger` `special` `event` `first` `bot` `me` |
+| `shape` `path` points | `w` `h` (box or tab size), `t` seconds, `dir` |
+| routine `free` steps | `t` `p` `d`, `mx` `my` `mw` `mh` (the message box), `x` `y` (where the step started), `size`, `W` `H`, `seed`, `dir` |
+
+**Recipes**
+
+| Effect | Formula(s) |
+|---|---|
+| pop in | enter `scale`: `back(p)`, `opacity`: `clamp(p*3)` |
+| slide in from its side | enter `x`: `(1-ease_out(p))*-80*dir` |
+| drop and bounce | enter `y`: `(1-bounce(p))*-60` |
+| jelly | enter `sy`: `elastic(p)`, `sx`: `1+(1-elastic(p))*0.3` |
+| cut in / typewriter | enter `clip`: `{"end": "1-ease_out(p)"}` |
+| glitch | enter `x`: `(1-p)*(rand(floor(t*30)+seed*50)-0.5)*40`, `opacity`: `pulse(t*20, 0.3+p*0.7)` |
+| strips fly in | enter `slices`: `{"count": 8, "x": "(1-ease_out(clamp(p*1.7-k*0.7)))*-140*dir"}` |
+| float while shown | idle `y`: `sin(age*1.6+seed*6.3)*2.2` |
+| wave down the chat | idle `y`: `sin(age*3-i*0.8)*3` |
+| only subs wobble | idle `rotate`: `sub ? sin(age*4)*2 : 0` |
+| fall away | exit `y`: `p*p*140`, `rotate`: `p*30*dir`, `opacity`: `1-p` |
+| shrink away | exit `scale`: `1-ease_in(p)` |
+| shake on a donation | react `on` `["donate"]`, `target` `all`: `x`: `sin(p*50)*7*(1-p)` |
+| springy glide | stack `ease`: `back(p)` |
+
 ## 7. Test and publish
 
 ```
@@ -318,6 +634,9 @@ To publish for everybody: put the folder in `packs/` of the RetChat repository, 
 
 ## 8. Examples in this folder
 - `sausage_party/` – theme: walking hot dogs (4-frame walk cycle, bounded to the bottom strip), a bouncing hot dog in
-  the top area, embers, flames + mustard decor, halftone texture, 3 big effects (parade, ketchup squirt, fire burst).
-- `ocean_jelly/` – theme: drifting waves layer, rising bubbles, floating jellyfish, 2 big effects.
+  the top area, embers, flames + mustard decor, halftone texture, 3 big effects (parade, ketchup squirt, fire burst);
+  since 1.1 also a cut-corner shape with a mustard accent bar, a pop-in motion that shakes on donations, mustard-bottle
+  badges, counter colours, and **a hot dog that runs to special messages, jumps on top and sits there**.
+- `ocean_jelly/` – theme: drifting waves layer, rising bubbles, floating jellyfish, 2 big effects; since 1.1 messages
+  arrive as strips like a wave, float while shown, sink away, and have a scooped name tab with round pictures.
 - `demo_robot/` – a look for the name `retchat_demo`: a blinking robot pacing in its corner, speech bubbles, sparks.

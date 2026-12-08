@@ -43,18 +43,26 @@ SPECIAL_USERS = {
     "r3stive": "sausage",
     "mamad1139": "detective",
     "hamid_scorpion": "scorpion",
+    "sandaligamingr3stive": "chair",
+    "sandaliiiiir3stive": "chair",
+    "sandali_gaming_hastam": "chair",
 }
-KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion")
+# names that only count on one site (the same person has another name there)
+SITE_USERS = {
+    "aparat": {"ttvgiri": "tvgirl"},              # TTVGirl's Aparat account
+}
+KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion", "chair")
 
 # the detective's lines – always English (also when RetChat is in Persian)
 DETECTIVE_LINES = ("Interesting...", "I already knew.", "Obviously.", "Case closed.", "Hmm... clever.")
 
 
-def _match(name) -> Optional[str]:
+def _match(name, platform: str = "") -> Optional[str]:
     k = str(name or "").strip()
     if k.startswith("@"):
         k = k[1:]
-    return SPECIAL_USERS.get(k.lower())
+    k = k.lower()
+    return SPECIAL_USERS.get(k) or SITE_USERS.get(platform or "", {}).get(k)
 
 
 def special_for(msg: dict) -> Optional[str]:
@@ -70,7 +78,7 @@ def special_for(msg: dict) -> Optional[str]:
     got = packs.user_kind(msg.get("username"), pf) or (packs.user_kind(login, pf) if login else None)
     if got and got[1]:
         return got[0]
-    kind = _match(msg.get("username")) or (_match(login) if login else None)
+    kind = _match(msg.get("username"), pf) or (_match(login, pf) if login else None)
     if kind:
         return kind
     return got[0] if got else None
@@ -175,6 +183,8 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
         _under_detective(p, shape, body_path, body, now, seed)
     elif kind == "scorpion":
         _under_scorpion(p, shape, body_path, body, now, seed)
+    elif kind == "chair":
+        _under_chair(p, shape, body_path, body, now, seed)
     p.restore()
 
 
@@ -319,6 +329,8 @@ def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, 
     elif kind == "scorpion":
         _crawler(p, strip, body, now, seed, fs, rtl)
         art.draw_hamid(p, QRectF(strip.left() - strip.width() * 0.1, strip.top(), strip.width() * 1.2, strip.height()), now, seed)
+    elif kind == "chair":
+        _in_box(p, cx, base, sc, False, lambda: art.draw_chair(p, now, seed))
     p.restore()
 
 
@@ -1011,3 +1023,63 @@ def _crawler(p, strip: QRectF, body: QRectF, now, seed, fs, rtl):
         strike = math.sin(math.pi * k / pause)
     x = left + span * art.ease(k)
     art.draw_scorpion(p, x, body.bottom() - 1.5, max(5.0, fs * 0.45), face, now, strike)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Sandali (gaming chair): carbon-fibre black, red racing stripes and stitching, a spinning chair
+# ══════════════════════════════════════════════════════════════════════════════
+
+_CARBON: list = []
+
+
+def _carbon() -> QPixmap:
+    if not _CARBON:
+        pm = QPixmap(8, 8)
+        pm.fill(QColor(0, 0, 0, 0))
+        q = QPainter(pm)
+        for x in range(0, 8, 4):
+            for y in range(0, 8, 4):
+                light = ((x + y) // 4) % 2 == 0
+                q.fillRect(QRectF(x, y, 4, 2), QColor(255, 255, 255, 18 if light else 6))
+                q.fillRect(QRectF(x, y + 2, 4, 2), QColor(255, 255, 255, 6 if light else 18))
+        q.end()
+        _CARBON.append(pm)
+    return _CARBON[0]
+
+
+def _under_chair(p, shape, body_path, body, now, seed):
+    g = QLinearGradient(body.topLeft(), body.bottomLeft())
+    g.setColorAt(0, _c("#1a1a1d", 0.62))
+    g.setColorAt(1, _c("#0a0a0c", 0.66))
+    p.fillPath(shape, QBrush(g))
+    p.save()
+    p.setClipPath(body_path)
+    p.setOpacity(p.opacity() * 0.9)
+    p.fillRect(body, QBrush(_carbon()))                 # carbon-fibre weave
+    for i, off in enumerate((0.0, 9.0)):                # two red racing stripes across the box
+        path = QPainterPath()
+        x0 = body.left() + body.width() * 0.62 + off
+        path.moveTo(x0, body.top())
+        path.lineTo(x0 + 5, body.top())
+        path.lineTo(x0 + 5 - body.height() * 0.6, body.bottom())
+        path.lineTo(x0 - body.height() * 0.6, body.bottom())
+        path.closeSubpath()
+        p.fillPath(path, _c("#d81e2a", 0.38 if i == 0 else 0.22))
+    # a light sweep, like a showroom light over leather
+    ph = _wave(now, 4.0, seed)
+    x = body.left() - 40 + ph * (body.width() + 80)
+    lg = QLinearGradient(QPointF(x - 30, 0), QPointF(x + 30, 0))
+    lg.setColorAt(0, _c("#ffffff", 0))
+    lg.setColorAt(0.5, _c("#ffffff", 0.07))
+    lg.setColorAt(1, _c("#ffffff", 0))
+    p.fillRect(body, QBrush(lg))
+    p.restore()
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(_c("#d81e2a", 0.3), 4))
+    p.drawPath(shape)
+    p.setPen(QPen(_c("#e8252f", 0.98), 1.6))
+    p.drawPath(shape)
+    pen = QPen(_c("#ff6a70", 0.55), 0.9)                # red stitching just inside the edge
+    pen.setDashPattern([2.5, 2.0])
+    p.setPen(pen)
+    p.drawRoundedRect(body.adjusted(3.5, 3.5, -3.5, -3.5), 5, 5)

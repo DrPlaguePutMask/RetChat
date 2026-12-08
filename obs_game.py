@@ -295,6 +295,10 @@ A("body.tfx-valorant .msg:not(.trig):not([class*=\" fx-\"]){filter:drop-shadow(0
 A('body[class*="tfx-"].gbg #chat{position:relative;isolation:isolate}')
 A('body.gbg #chat::before,body.gbg #chat::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;'
   'opacity:var(--bga,0);border-radius:10px}')
+# the moving layer (storm, plane, clouds, embers, smoke, sweeps, the streamer runners) is an animation, not background:
+# it follows "Animation opacity"; Football's ::after is a still vignette, so it stays with the background
+A('body.gbg #chat::after{opacity:var(--fxa,.8)}')
+A('body.gbg.tfx-football #chat::after{opacity:var(--bga,0)}')
 A(f"""
 /* Football: grass name tab, mowing stripes, white chalk line, corner arc; the pitch behind */
 body.tfx-football{{--bw:2px}}
@@ -474,6 +478,34 @@ function gbits(L,add,x,y,n,o){for(let i=0;i<n;i++){const d=document.createElemen
   d.style.setProperty('--c',o.cols[Math.floor(Math.random()*o.cols.length)]);
   d.style.setProperty('--dx',(Math.cos(a)*sp)+'px');d.style.setProperty('--dy',(Math.sin(a)*sp+(o.fall||0))+'px');
   d.style.setProperty('--r',(Math.random()*900-450)+'deg');d.style.setProperty('--d',(o.d0+Math.random()*o.d1)+'s');add(d,(o.d0+o.d1)*1000+100)}}
+// theme-specific hits (no generic rings): spray line, speed lines, comic starburst, cracks, pixel pluses,
+// sparkle, rising runes, a storm wall – the same as the app (game_themes.py)
+function gxEl(add,css,ms){const d=document.createElement('div');d.style.cssText='position:absolute;pointer-events:none;'+css;add(d,ms);return d}
+function gxSpray(add,x,y){for(let i=0;i<22;i++){const u=i/21,d=gxEl(add,`left:${x-90+180*u-2.6}px;top:${y+30+Math.sin(u*Math.PI)*8-1.6}px;width:5.2px;height:3.2px;border-radius:50%;background:#fff;opacity:0`,1600+u*450);
+  d.animate([{opacity:0},{opacity:.85,offset:.05},{opacity:.85,offset:.6},{opacity:0}],{duration:1500,delay:u*450,fill:'both'})}}
+function gxLines(add,x,y,c,n,reach,ms){n=n||18;reach=reach||260;ms=ms||500;for(let i=0;i<n;i++){const a=i/n*360+(i%3)*10;
+  const d=gxEl(add,`left:${x}px;top:${y}px;width:${reach}px;height:2.4px;transform-origin:0 50%;background:linear-gradient(90deg,transparent 15%,${c});opacity:0`,ms+60);
+  d.animate([{transform:`rotate(${a}deg) translateX(20px) scaleX(.1)`,opacity:.9},{transform:`rotate(${a}deg) translateX(40px) scaleX(1)`,opacity:0}],{duration:ms,fill:'both'})}}
+function gxStarburst(add,x,y,c){const pts=[];for(let i=0;i<24;i++){const a=i/24*2*Math.PI,r=i%2?.55+.08*((i*7)%3):1;
+    pts.push(`${(50+Math.cos(a)*50*r).toFixed(1)}% ${(50+Math.sin(a)*40*r).toFixed(1)}%`)}
+  const o=gxEl(add,`left:${x-49}px;top:${y-49}px;width:98px;height:98px;background:#1a1206;clip-path:polygon(${pts.join(',')})`,650);
+  const d=gxEl(add,`left:${x-46}px;top:${y-46}px;width:92px;height:92px;background:${c};clip-path:polygon(${pts.join(',')})`,650);
+  for(const e of [o,d])e.animate([{transform:'scale(.4)',opacity:.9},{transform:'scale(1.2)',opacity:.85,offset:.45},{transform:'scale(1.2)',opacity:0}],{duration:550,fill:'both'})}
+function gxCracks(add,x,y,c){for(let i=0;i<9;i++){const a=i/9*360+Math.random()*20,ln=60+Math.random()*50;
+  const d=gxEl(add,`left:${x}px;top:${y}px;width:${ln}px;height:2px;transform-origin:0 50%;background:${c};box-shadow:0 0 6px ${c};opacity:0`,950);
+  d.animate([{transform:`rotate(${a}deg) scaleX(0)`,opacity:1},{transform:`rotate(${a}deg) scaleX(1)`,opacity:1,offset:.35},{transform:`rotate(${a}deg) scaleX(1)`,opacity:0}],{duration:900,fill:'both'})}}
+function gxPlus(add,x,y,c){for(let i=0;i<9;i++){const px=x-60+120*i/8;
+  const d=gxEl(add,`left:${px-4.5}px;top:${y-14}px;width:9px;height:9px;background:linear-gradient(${c},${c}) center/9px 3px no-repeat,linear-gradient(${c},${c}) center/3px 9px no-repeat;opacity:0`,950);
+  d.animate([{transform:'translateY(0)',opacity:1},{transform:`translateY(-${60+(i%3)*10}px)`,opacity:0}],{duration:900,fill:'both'})}}
+function gxSparkle(add,x,y,c){const d=gxEl(add,`left:${x-60}px;top:${y-60}px;width:120px;height:120px;background:${c};clip-path:polygon(50% 0,56% 44%,100% 50%,56% 56%,50% 100%,44% 56%,0 50%,44% 44%)`,850);
+  d.animate([{transform:'scale(.3) rotate(0)',opacity:.95},{transform:'scale(1.2) rotate(60deg)',opacity:0}],{duration:800,fill:'both'})}
+function gxRunes(add,x,y,c){const R='ᚠᚢᚦᚨᚱᚲᛃᛇᛉᛟ';for(let i=0;i<7;i++){
+  const d=gxEl(add,`left:${x-70+140*i/6-6}px;top:${y-24}px;font:18px 'Segoe UI Symbol';color:${c};text-shadow:0 0 6px ${c};opacity:0`,1650+i*80);
+  d.textContent=R[(i*3)%R.length];
+  d.animate([{transform:'translateY(0)',opacity:0},{transform:'translateY(-30px)',opacity:1,offset:.35},{transform:'translateY(-90px)',opacity:0}],{duration:1500,delay:i*80,fill:'both'})}}
+function gxStormWall(add,c){const W=innerWidth,H=innerHeight,left=Math.random()<.5;
+  const d=gxEl(add,`top:0;left:0;width:70px;height:${H}px;background:linear-gradient(${left?90:270}deg,transparent,color-mix(in srgb,${c} 60%,transparent));opacity:0`,1000);
+  d.animate([{transform:`translateX(${left?-70:W}px)`,opacity:1},{transform:`translateX(${left?W:-70}px)`,opacity:1,offset:.95},{opacity:0}],{duration:900,easing:'ease-out',fill:'both'})}
 function gameBurst(b,x,y,L,add,flash,user,bc){
   const W=innerWidth,H=innerHeight;const div=(c)=>{const d=document.createElement('div');d.className=c;return d};
   const at=(d,px,py)=>{d.style.left=px+'px';d.style.top=py+'px';return d};
@@ -491,13 +523,12 @@ function gameBurst(b,x,y,L,add,flash,user,bc){
       const g=div('ggoal');g.textContent=b.label||'GOAL!';g.style.top=(y>H*.4?Math.max(50,y-70):y+70)+'px';add(g,1750)},420)}
   else if(b.fx==='valorant'){flash(`color-mix(in srgb,${user} 30%,transparent)`,300);const ang=18+Math.random()*16;
     for(const a of [ang,-ang]){const bl=at(div('vblade'),x,y);bl.style.setProperty('--a',a+'deg');add(bl,800)}
-    add(at(div('vring'),x,y),650);
     gbits(L,add,x,y,18,{cls:'tri',min:160,max:420,s0:6,s1:10,cols:[user,'#ece8e1','#3ee6c1'],d0:.6,d1:.5})}
   else if(b.fx==='cs'){if(v==='flash'){const f=div('csflash');f.style.setProperty('--x',x+'px');f.style.setProperty('--y',y+'px');add(f,1700)}
     else for(let i=0;i<14;i++){const p=at(div('cspuff'),x,y);const a=Math.random()*6.283,d=20+Math.random()*80;const s=110+Math.random()*110;
       p.style.setProperty('--s',s+'px');p.style.setProperty('--dx',Math.cos(a)*d+'px');p.style.setProperty('--dy',(Math.sin(a)*d*.7-40)+'px');
       p.style.setProperty('--dl',(Math.random()*.4)+'s');add(p,2900)}}
-  else if(b.fx==='fortnite'){add(at(div('fstorm'),x,y),1000);
+  else if(b.fx==='fortnite'){gxStormWall(add,bc);
     setTimeout(()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(255,255,255,.7),transparent 25%)`,300);
       gbits(L,add,x,y,16,{cls:'star',min:140,max:380,s0:12,s1:14,cols:['#ffe23d','#3df2ff','#ff5ad7','#ffffff'],fall:40,d0:.7,d1:.3})},700)}
   else if(b.fx==='pubg'){const d=div('pdrop');d.innerHTML='<div class="pc"></div><div class="pk"></div>';
@@ -511,7 +542,7 @@ function gameBurst(b,x,y,L,add,flash,user,bc){
         p.style.setProperty('--dl',(Math.random()*.9)+'s');add(p,2400)}
       d.animate([{opacity:1},{opacity:0}],{duration:400,delay:850,fill:'forwards'})},1150)}
   else if(b.fx==='dota'){const pl=div('dpillar');pl.style.left=x+'px';pl.style.height=y+'px';add(pl,650);
-    const r=at(div('drune'),x,y);r.innerHTML=GRUNE.replaceAll('COL',user);add(r,1750);
+    gxRunes(add,x,y,user);
     flash(`radial-gradient(circle at ${x}px ${y}px,color-mix(in srgb,${user} 50%,#fff),transparent 22%)`,350);
     gbits(L,add,x,y,30,{cls:'dot',min:70,max:240,s0:3,s1:3,cols:['#ffe7a8','#ff5a1f',user],fall:-80,d0:.9,d1:.7})}
   else if(b.fx==='gta'){add(div('glight l'),1350);add(div('glight r'),1350);
@@ -550,9 +581,9 @@ function gameExtra(v,b,x,y,add,flash,user,bc){
       for(let j=0;j<=14;j++){const t=j/14*1.25,u=Math.max(0,(t-.45)/.8),rr=r0*(1-Math.pow(u,1.6));
         kf.push({transform:T(x+Math.cos(a)*rr-sz/2,y+Math.sin(a)*rr*.7-6*Math.sin(t*6+ph)-sz/2),opacity:j===14?0:1})}
       go(el(`width:${sz}px;height:${sz}px;background:linear-gradient(135deg,#f4ff9a 0 45%,#b8f03a 45%);box-shadow:0 0 8px 3px rgba(200,255,90,.6)`),kf,{duration:1250},1300)}
-    later(1250,()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(200,255,90,.65),transparent 22%)`,300);ring('#c8ff5a',0,120,4,450);ring('#c8ff5a',100,120,4,450)});
+    later(1250,()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(200,255,90,.65),transparent 22%)`,300);gxPlus(add,x,y,'#c8ff5a')});
     return true}
-  if(v==='redcard'){flash('rgba(255,40,40,.18)',300);for(let i=0;i<3;i++)ring('#fff',i*100,170);
+  if(v==='redcard'){flash('rgba(255,40,40,.18)',300);gxSpray(add,x,y);
     const rot=(4+R()*10)*(R()<.5?1:-1),sx=W/2+(x-W/2)*.3-24,ty=Math.max(70,y-80)-33;
     const c=go(el('width:48px;height:66px;border-radius:6px;background:linear-gradient(135deg,#ff4a4a,#c41422);'+
       'border:2px solid rgba(255,255,255,.9);box-shadow:4px 5px 0 rgba(0,0,0,.35);box-sizing:border-box'),
@@ -562,7 +593,7 @@ function gameExtra(v,b,x,y,add,flash,user,bc){
     ball.style.cssText='position:absolute;left:0;top:0;width:36px;height:36px';
     go(ball,[{transform:T(x-18,y-18,'scale(.45) rotate(0)')},{transform:T(x-18,y-18,`scale(${big}) rotate(560deg)`),offset:.8,opacity:1},
       {transform:T(x-18,y-18,`scale(${big*1.08}) rotate(620deg)`),opacity:0}],{duration:780,easing:'ease-in'},900);
-    later(600,()=>{flash('rgba(255,255,255,.35)',250);ring('#fff',0,Math.max(W,H)*.5,5,500);ring('#fff',120,Math.max(W,H)*.5,5,500);
+    later(600,()=>{flash('rgba(255,255,255,.35)',250);gxLines(add,x,y,'#fff',18,260,500);
       gbits(null,add,x,y,34,{min:160,max:420,s0:3,s1:4,cols:['#4ade80','#4ade80','#ffffff'],fall:120,d0:.6,d1:.3})});return true}
   if(v==='wall'){const n=5,pw=Math.min(W*.82,360)/n,x0=x-pw*n/2;
     for(let i=0;i<n;i++){const p=go(el(`width:${pw-4}px;height:74px;transform-origin:50% 100%;background:linear-gradient(0deg,rgba(62,230,193,.45),rgba(62,230,193,.1)),`+
@@ -614,7 +645,7 @@ function gameExtra(v,b,x,y,add,flash,user,bc){
     go(pan,[{transform:T(px,py-25,`${m} rotate(-120deg)`)},{transform:T(px,py-25,`${m} rotate(0deg)`),offset:.3},
       {transform:T(px,py-25,`${m} rotate(-12deg)`),offset:.42},{transform:T(px,py-25,`${m} rotate(4deg)`),offset:.6,opacity:1},
       {transform:T(px,py+40,`${m} rotate(50deg)`),opacity:0}],{duration:1100},1200);
-    later(320,()=>{flash('rgba(255,255,255,.4)',150);for(let i=0;i<3;i++)ring('#ffe9a0',i*70,110,4,400);
+    later(320,()=>{flash('rgba(255,255,255,.4)',150);gxStarburst(add,x,y,'#ffe23d');
       for(let i=0;i<5;i++){const s=el(`width:15px;height:15px;background:#ffe23d;clip-path:${'STARCLIP'}`),kf=[];
         for(let j=0;j<=12;j++){const a=i*1.2566+j/12*6.283;kf.push({transform:T(x-7+Math.cos(a)*34,y-37+Math.sin(a)*10,`rotate(${a}rad)`)})}
         go(s,kf,{duration:600,iterations:2},1200);s.animate([{opacity:1},{opacity:0}],{duration:300,delay:850,fill:'forwards'})}});return true}
@@ -624,15 +655,14 @@ function gameExtra(v,b,x,y,add,flash,user,bc){
       'height:20px;border-radius:50%;background:#3a2a22;border:2px solid #ff8a3a;box-shadow:0 0 14px 6px rgba(255,106,32,.8);box-sizing:border-box"></div>'),
       [{transform:T(sx,sy,`rotate(${ang}deg)`)},{transform:T(x,y,`rotate(${ang}deg)`)}],{duration:500,easing:'ease-in'},520);
     later(500,()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(255,210,122,.75),rgba(255,176,96,.25) 30%,transparent 55%)`,600);
-      ring('#ff6a20',0,160,6,700);ring('#ff6a20',100,160,6,700);
+      gxCracks(add,x,y,'#ff6a20');
       gbits(null,add,x,y,34,{cls:'dot',min:80,max:280,s0:2,s1:3,cols:['#ffe7a8','#ff8a3a','#ff3a10'],fall:-50,d0:.6,d1:.5})});return true}
   if(v==='arcane'){const cols=['#8a5cff','#4dd8ff','#c9a7ff'];
     for(let i=0;i<6;i++){const a0=i*1.0472,c=cols[i%3],kf=[];
       for(let j=0;j<=16;j++){const u=j/16,t=u*.8,a=a0+t*9,r=130*(1-Math.pow(u,1.5))+4;kf.push({transform:T(x+Math.cos(a)*r-9,y+Math.sin(a)*r*.6-9)})}
       go(el(`width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#fff,${c} 45%,transparent 70%);box-shadow:0 0 10px ${c}`),kf,{duration:800},820)}
     later(800,()=>{flash(`radial-gradient(circle at ${x}px ${y}px,rgba(230,220,255,.75),transparent 25%)`,300);
-      go(el('width:240px;height:240px',GRUNE.replaceAll('COL','#b49bff')),[{transform:`translate(${x-120}px,${y-120}px) scale(.15,.09) rotate(0)`,opacity:1},
-        {transform:`translate(${x-120}px,${y-120}px) scale(1,.6) rotate(0)`,opacity:0}],{duration:800,easing:'ease-out'},850)});return true}
+      gxSparkle(add,x,y,'#b49bff')});return true}
   if(v==='cash'){flash('rgba(95,191,107,.15)',200);
     for(let i=0;i<28;i++){const vx=R()*400-200,vy=-220-R()*300,ph=R()*6.28,sp=2+R()*3,dl=R()*250,kf=[];
       for(let j=0;j<=14;j++){const t=j/14*1.85,px=x+vx*t+18*Math.sin(t*sp+ph),py=y+vy*(1-Math.exp(-t*1.2))/1.2+160*t*t;

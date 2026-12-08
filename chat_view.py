@@ -23,16 +23,22 @@ from typing import Dict, List, Optional
 
 from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QUrl, QVariantAnimation
 from PyQt6.QtGui import (QRadialGradient, QAbstractTextDocumentLayout, QColor, QConicalGradient, QFont, QFontMetricsF,
-                         QDesktopServices, QLinearGradient, QMovie, QPainter, QPainterPath,
+                         QDesktopServices, QImage, QLinearGradient, QMovie, QPainter, QPainterPath,
                          QPalette, QPen, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor,
-                         QTextDocument, QTextImageFormat, QTextOption)
+                         QTextDocument, QTextImageFormat, QTextOption, QPolygonF, QBrush)
 from PyQt6.QtWidgets import QApplication, QFrame, QMenu, QScrollArea, QVBoxLayout, QWidget
 
 import i18n
 from events import event_look
 import game_themes as gt
+import motion as mo
+import motion_math as mm
+import msg_shape
 import special_users as spu
 import pack_render as pr
+import packs
+import theme_look
+import theme_tex
 from images import ImageCache, badge_icon, platform_icon
 from i18n import T
 
@@ -58,6 +64,8 @@ class ChatStyle:
     use_user_colors: bool = True       # platform colour per user (Twitch/Kick/OneFa)
     bg: str = "#12131a"                # chat AREA background (behind all bubbles)
     bg_alpha: float = 0.0
+    fx_alpha: float = 0.8              # theme animations (falling code, lightning, embers, movers …) – their own opacity,
+                                       # independent of the background (they stay when the background is 0)
     direction: str = "auto"            # auto | rtl | ltr
     show_platform: bool = True
     show_badges: bool = True
@@ -69,6 +77,7 @@ class ChatStyle:
     show_bots: bool = False            # bot messages (Nightbot, StreamElements…) are hidden
     bar_height: int = 22               # trigger progress bars
     bar_font: int = 12
+    bars_follow_theme: bool = True     # trigger bars take the chat theme's look (off: each trigger's own colour)
     layout: str = "bubbles"            # bubbles | compact
     bubble_bg: str = "#1d2130"         # message box background
     bubble_alpha: float = 0.88
@@ -82,6 +91,15 @@ class ChatStyle:
     rain_screen_monitor: int = 0       # which monitor (index in the screen list)
     rain_obs_chat: bool = True         # rain on the OBS chat page (the rain-only page always rains)
     anim_in: str = "side"              # side | right | left | fade | none  (new-message animation)
+    motion_source: str = "auto"        # auto (theme's motion, else anim_in) | preset:<name> | custom
+    motion: dict = field(default_factory=dict)   # the user's own motion (formulas), used when motion_source="custom"
+    shape_source: str = "theme"        # theme (the theme's own shape) | custom (the settings below)
+    shape_corner: str = "round"        # round | cut | notch | square | scoop  (size = radius)
+    shape_slant: int = 0               # px the top leans over (parallelogram look)
+    shape_pad: float = 1.0             # message padding ×
+    shape_tab: float = 1.0             # name tab height ×
+    avatar_shape: str = "circle"       # circle | square | rounded | hexagon | diamond | octagon | none
+    avatar_scale: float = 1.0          # profile picture size ×
     fade_after: float = 0.0            # seconds before a message fades out (0 = never)
     fade_overlay_only: bool = False    # fade only in the overlay + OBS, keep messages in the app
     border_width: int = 1              # border around each message (0 = none)
@@ -95,6 +113,13 @@ class ChatStyle:
     viewers_sites: bool = True         # show one number per site (the total always counts every site)
     viewers_overlay: bool = True       # viewer count in the chat overlay (viewers_show = in the app)
     viewers_platforms: list = field(default_factory=lambda: ["twitch", "kick", "youtube", "aparat", "onefa"])
+    viewers_follow_theme: bool = True  # counter colours come from the chat theme (off = the colours below)
+    viewers_outline: str = "#3a4158"   # site chips: outline / inside / text
+    viewers_fill: str = "#1d2130"
+    viewers_text: str = "#e6e8ef"
+    viewers_accent: str = "#7cc4ff"    # total chip: gradient from / to, its text
+    viewers_accent2: str = "#3f6fa8"
+    viewers_accent_text: str = "#ffffff"
     show_events: bool = True           # redeems, follows, subs, gifts, donations, raids, announcements
     event_kinds: list = field(default_factory=lambda: ["redeem", "follow", "sub", "gift", "donate", "raid", "notice"])
     events_from_bots: bool = True      # a bot's "Thanks for the follow @x" shows as an event card
@@ -104,6 +129,7 @@ class ChatStyle:
     theme_bursts: str = "both"         # who gets big theme effects: both / special (VIP, mod, sub) / random
     theme_bursts_on: bool = True       # big theme effects on messages (effect themes only)
     theme_rain: bool = True            # game themes: drawn drops now and then (Football: footballs)
+    theme_key: str = ""                # the colour theme picked (its name) – its own motion / shape / event card
 
     def family(self) -> str:
         return self.theme_font or self.font_family
@@ -187,7 +213,7 @@ def rain_symbol(msg: dict) -> Optional[dict]:
 class _Item:
     __slots__ = ("msg", "doc", "head", "urls", "rtl", "system", "x", "y", "w", "h", "tw", "th",
                  "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst", "gdeco", "event",
-                 "rep", "rw", "rh", "sp")
+                 "rep", "rw", "rh", "sp", "seed", "flags", "mkind", "mv", "leave", "pox", "poy")
 
     def __init__(self, msg: dict):
         self.msg = msg
@@ -204,7 +230,7 @@ class _Item:
         self.av: Optional[str] = msg.get("avatar") or None
         now = time.time()
         self.born = msg.setdefault("_shown_at", now)  # shared by all views → same fade timing
-        self.anim = (now - self.born) < 0.4 and not msg.get("history")
+        self.anim = (now - self.born) < 5.0 and not msg.get("history")   # may still play its entry
         self.yd: Optional[float] = None               # drawn y (eases toward y → smooth slide)
         self.glow: Optional[str] = None               # glow colour for trigger messages
         self.cache: Optional[QPixmap] = None          # text drawn once; repaints just copy it
@@ -218,6 +244,12 @@ class _Item:
         self.rep: Optional[dict] = None               # reply card (what this message answers), fitted text
         self.rw = self.rh = 0.0                       # reply card size (0 = no reply)
         self.sp: Optional[str] = spu.special_for(msg)  # built-in special style of a few streamers
+        self.seed = mo.seed_of(msg.get("id") or msg.get("_shown_at") or id(msg))   # motion: random 0–1 per message
+        self.flags: Optional[Dict[str, float]] = None  # motion: sub / mod / trigger … as 1 / 0 (made on first use)
+        self.mkind: Optional[str] = None              # motion: which "for" variant applies
+        self.mv: Optional[tuple] = None               # motion: running stack move (from_y, t0, to_y)
+        self.leave: Optional[tuple] = None            # motion: leaving (t0, duration) – trimmed / deleted
+        self.pox = self.poy = 0.0                     # motion: last drawn offset (for clicks)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -305,27 +337,110 @@ class _Canvas(QWidget):
         now = time.time()
         ctx = QAbstractTextDocumentLayout.PaintContext()
         ctx.palette.setColor(QPalette.ColorRole.Text, QColor(st.color_text))
-        for it in v._items:
+        look = (bubbles, bub, tabc, border, ctx)
+        n = len(v._items)
+        drawn = [(it, n) for it in v._leaving] + [(it, n - 1 - i) for i, it in enumerate(v._items)]
+        reach = 40 + v._motion_reach
+        for it, idx in drawn:
             y = it.yd if it.yd is not None else it.y
-            if y + it.h < clip.top() - 20 or y > clip.bottom() + 20:
+            if y + it.h < clip.top() - reach or y > clip.bottom() + reach:
                 continue
-            alpha, dx = v._anim_state(it, now)
-            if alpha <= 0.01:
+            pose = v._pose(it, now, idx, n)
+            it.pox, it.poy = pose.x, pose.y
+            if pose.opacity <= 0.01:
                 continue
             p.save()
-            p.setOpacity(alpha)
+            p.setOpacity(pose.opacity)
+            bx, by, bw, bh = v._block_rect(it, y)
+            if pose.moved():
+                cx, cy = bx + bw / 2, by + bh / 2
+                p.translate(cx + pose.x, cy + pose.y)
+                if pose.rotate:
+                    p.rotate(pose.rotate)
+                if pose.skew_x or pose.skew_y:
+                    p.shear(math.tan(math.radians(max(-80.0, min(80.0, pose.skew_x)))),
+                            math.tan(math.radians(max(-80.0, min(80.0, pose.skew_y)))))
+                p.scale(pose.scale * pose.sx, pose.scale * pose.sy)
+                p.translate(-cx, -cy)
+            if pose.clipped():
+                cl, cr, ct, cb = pose.clip
+                g = 18.0                                   # keep the glow when nothing is cut on that side
+                p.setClipRect(QRectF(bx - (g if cl <= 0 else 0) + cl * bw, by - (g if ct <= 0 else 0) + ct * bh,
+                                     bw * max(0.0, 1 - cl - cr) + (g if cl <= 0 else 0) + (g if cr <= 0 else 0),
+                                     bh * max(0.0, 1 - ct - cb) + (g if ct <= 0 else 0) + (g if cb <= 0 else 0)),
+                              Qt.ClipOperation.IntersectClip)
+            if pose.slices:
+                self._paint_slices(p, it, y, now, look, pose, (bx, by, bw, bh))
+            else:
+                self._paint_item(p, it, y, now, look)
+            p.restore()
+        p.end()
+
+    def _paint_slices(self, p: QPainter, it, y: float, now: float, look, pose, box):
+        """A cut-in / cut-out: draw the message once into a picture, then each strip with its own formulas."""
+        bx, by, bw, bh = box
+        m = 22.0
+        dpr = max(1.0, self.devicePixelRatioF())
+        img = QImage(int((bw + 2 * m) * dpr) + 1, int((bh + 2 * m) * dpr) + 1, QImage.Format.Format_ARGB32_Premultiplied)
+        img.setDevicePixelRatio(dpr)
+        img.fill(Qt.GlobalColor.transparent)
+        q = QPainter(img)
+        q.setRenderHint(QPainter.RenderHint.Antialiasing)
+        q.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        q.translate(m - bx, m - by)
+        self._paint_item(q, it, y, now, look)
+        q.end()
+        spec, env = pose.slices, pose.slice_env
+        nn = spec["count"]
+        W, H = bw + 2 * m, bh + 2 * m
+        base = p.opacity()
+        for j in range(nn):
+            dx, dy, op, sc, rot = mo.slice_pose(spec, env, j)
+            if op <= 0.01:
+                continue
+            if spec["dir"] == "h":
+                src = QRectF(0, j * H / nn, W, H / nn)
+            else:
+                src = QRectF(j * W / nn, 0, W / nn, H)
+            dst = src.translated(bx - m + dx, by - m + dy)
+            p.save()
+            p.setOpacity(base * op)
+            if sc != 1 or rot:
+                c = dst.center()
+                p.translate(c)
+                p.rotate(rot)
+                p.scale(sc, sc)
+                p.translate(-c)
+            p.drawImage(dst, img, QRectF(src.x() * dpr, src.y() * dpr, src.width() * dpr, src.height() * dpr))
+            p.restore()
+
+    def _paint_item(self, p: QPainter, it, y: float, now: float, look):
+        """One message (avatar, box, tab, text, effects) at its own place."""
+        v = self.view
+        st = v.style_
+        bubbles, bub, tabc, border, ctx = look
+        dx = 0.0
+        p.save()
+        try:
+            self._paint_item_body(p, it, y, now, v, st, bubbles, bub, tabc, border, ctx, dx)
+        finally:
+            p.restore()
+
+    def _paint_item_body(self, p, it, y, now, v, st, bubbles, bub, tabc, border, ctx, dx):
+        if True:
             glow = bool(it.glow and st.highlight_triggers)
             if it.system:
                 if it.event:
                     v._paint_event_card(p, it, it.x + dx, y, now)
                 p.drawPixmap(QPointF(it.x + dx, y), v._text_pixmap(it, ctx))
-                p.restore()
-                continue
+                return
             if it.ax is not None:
                 v._draw_avatar(p, it, it.ax + dx, y + (v._tab_pad()[1] if bubbles else v._pads(it)[1]))
             if bubbles:
-                if it.shp is None:
+                if it.shp is None or v._shape_live:
                     it.shp = v._shapes(it, 0.0, 0.0)
+                    if v._shape_live:
+                        it.gdeco = None
                 _tab, _body, shape, tab_path, body_path = it.shp
                 p.translate(it.x + dx, y)
                 fx = it.fx
@@ -341,10 +456,17 @@ class _Canvas(QWidget):
                         self._glow(p, shape, tcol, ts)
                 game = st.theme_fx in gt.GAME_FX
                 if game:                               # texture + outline of the game theme (cached)
-                    p.drawPixmap(QPointF(-gt.DECO_M, -gt.DECO_M), v._game_deco(it))
+                    dm = v._deco_m()
+                    p.drawPixmap(QPointF(-dm, -dm), v._game_deco(it))
                 else:
                     p.fillPath(body_path, bub)
                     p.fillPath(tab_path, tabc)
+                    if v._tex is not None:             # the theme's own texture in the box and the name tab
+                        tb = QBrush(v._tex)
+                        p.fillPath(body_path, tb)
+                        p.fillPath(tab_path, tb)
+                if v._shape and (v._shape.get("accent") or v._shape.get("frame")):
+                    v._paint_accent_frame(p, it, _body, body_path)
                 if glow:
                     c = QColor(it.glow)
                     c.setAlphaF(min(1.0, 0.55 + 0.45 * v._glow_strength(it, now)))
@@ -382,7 +504,8 @@ class _Canvas(QWidget):
             else:
                 r = QRectF(it.x + dx, y, it.w, it.h)
                 line = QPainterPath()
-                line.addRoundedRect(r, 6, 6)
+                cr = v._compact_r()
+                line.addRoundedRect(r, cr, cr)
                 fx = it.fx
                 if st.theme_fx in gt.GAME_FX:
                     gt.paint_compact(p, st.theme_fx, st, r, line, it.rtl)
@@ -403,7 +526,7 @@ class _Canvas(QWidget):
                     p.setPen(QPen(border, st.border_width))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     hw = st.border_width / 2
-                    p.drawRoundedRect(r.adjusted(hw, hw, -hw, -hw), 6, 6)
+                    p.drawRoundedRect(r.adjusted(hw, hw, -hw, -hw), cr, cr)
                 if it.sp:
                     p.translate(r.x(), r.y())
                     local = QRectF(0, 0, it.w, it.h)
@@ -413,8 +536,6 @@ class _Canvas(QWidget):
                     v._paint_sp_over(p, it, local, now)
                 else:
                     p.drawPixmap(QPointF(r.x(), r.y()), v._text_pixmap(it, ctx))
-            p.restore()
-        p.end()
 
     @staticmethod
     def _glow(p: QPainter, shape: QPainterPath, c: QColor, s: float):
@@ -539,16 +660,66 @@ class RainLayer(QWidget):
         p.end()
 
 
+class CharLayer(QWidget):
+    """Front layer of a pack theme: movers in front of the chat and characters that act on messages."""
+
+    def __init__(self, view: "ChatView"):
+        super().__init__(view)
+        self.view = view
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.state: dict = {}
+        self._last = time.time()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+
+    def reset(self):
+        self.state = {}
+        on = pr.has_front(self.view.style_.theme_fx)
+        if on and not self._timer.isActive():
+            self._last = time.time()
+            self._timer.start(33)
+        elif not on and self._timer.isActive():
+            self._timer.stop()
+            self.update()
+
+    def trigger(self, kinds: set, it):
+        if self._timer.isActive():
+            vp = self.view.scroll.viewport()
+            pr.trigger_front(self.view.style_.theme_fx, self.state, kinds, id(it), self.view.message_boxes(),
+                             time.time(), vp.width(), vp.height())
+
+    def _tick(self):
+        if self.isVisible():
+            self.update()
+
+    def paintEvent(self, e):
+        fx = self.view.style_.theme_fx
+        if not self._timer.isActive():
+            return
+        now = time.time()
+        dt = min(0.1, now - self._last)
+        self._last = now
+        vp = self.view.scroll.viewport()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.translate(self.view.scroll.geometry().topLeft() + vp.geometry().topLeft())
+        p.setClipRect(QRectF(0, 0, vp.width(), vp.height()))
+        pr.paint_front(p, fx, now, self.view.style_, dt, vp.width(), vp.height(), self.state, self.view.message_boxes())
+        p.end()
+
+
 class BurstLayer(QWidget):
     """Big one-off effects of the effect themes, drawn on top of the chat (click-through)."""
 
     DUR = {"thunder": 0.95, "matrix": 1.5, "fire": 1.6, "aurora": 1.8, "neon": 1.1}
     # several big effects per theme, one picked at random each time
     VARIANTS = {"thunder": ("strike", "storm", "arc"), "matrix": ("storm", "glitch", "wall"),
-                "fire": ("burst", "fireball", "rise"), "aurora": ("wave", "curtain", "ripple"),
-                "neon": ("rings", "sweep", "spokes")}
+                "fire": ("burst", "fireball", "rise"), "aurora": ("wave", "curtain", "edges"),
+                "neon": ("tear", "sweep", "spokes")}
     VAR_DUR = {"storm_thunder": 1.6, "arc": 1.0, "glitch": 0.95, "wall": 1.5, "fireball": 1.7, "rise": 1.9,
-               "curtain": 2.1, "ripple": 1.6, "sweep": 1.1, "spokes": 1.2}
+               "curtain": 2.1, "edges": 1.8, "tear": 0.9, "sweep": 1.1, "spokes": 1.2}
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
@@ -832,19 +1003,19 @@ class BurstLayer(QWidget):
                     cc3.setAlphaF(0.05 * env)
                     g.setColorAt(1, cc3)
                     p.fillRect(QRectF(cx_ + sway - cw / 2, 0, cw, h), g)
-            elif fx == "aurora" and b.get("var") == "ripple":
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                for i in range(4):
-                    kk = k * 1.3 - i * 0.12
-                    if kk <= 0 or kk >= 1:
-                        continue
-                    r_ = 20 + max(w, h) * 0.8 * kk
-                    cc = QColor.fromHsvF((0.33 + i * 0.13 + t * 0.1) % 1.0, 0.6, 1.0)
-                    for wdt, a in ((22, 0.08), (10, 0.18), (4, 0.6)):
-                        c_ = QColor(cc)
-                        c_.setAlphaF(a * (1 - kk))
-                        p.setPen(QPen(c_, wdt))
-                        p.drawEllipse(QPointF(b["x"], b["y"]), r_, r_)
+            elif fx == "aurora" and b.get("var") == "edges":    # aurora ribbons flow down both sides of the chat
+                env_ = math.sin(math.pi * min(1.0, k * 1.05))
+                for side in (0, 1):
+                    for j in range(6):
+                        cc = QColor.fromHsvF((0.33 + j * 0.08 + t * 0.15) % 1.0, 0.65, 1.0)
+                        cc.setAlphaF(max(0.0, 0.32 * env_ * (1 - j / 7)))
+                        x0 = 6 + j * 5 if side == 0 else w - 6 - j * 5
+                        path = QPainterPath(QPointF(x0, 0))
+                        for yy in range(0, int(h) + 12, 12):
+                            path.lineTo(x0 + math.sin(yy / 40 + t * 4 + j) * 6 * (1 if side == 0 else -1), yy)
+                        p.setPen(QPen(cc, 5 - j * 0.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                        p.setBrush(Qt.BrushStyle.NoBrush)
+                        p.drawPath(path)
             elif fx == "aurora":
                 yc = -120 + (h + 240) * k
                 for i in range(-9, 10):
@@ -876,21 +1047,20 @@ class BurstLayer(QWidget):
                         cc.setAlphaF(a * (1 - k))
                         p.setPen(QPen(cc, wdt, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                         p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
-            else:                                          # neon: expanding glowing rings + flash
+            else:                                          # neon: the chat tears into glitchy colour bars
                 fl = QColor(c2)
-                fl.setAlphaF(max(0.0, 0.16 * (1 - t / 0.3)))
+                fl.setAlphaF(max(0.0, 0.16 * (1 - t / 0.2)))
                 p.fillRect(self.rect(), fl)
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                for delay, col in ((0.0, c2), (0.18, c1)):
-                    kk = (t - delay) / (b["dur"] - delay)
-                    if kk <= 0 or kk >= 1:
-                        continue
-                    r_ = 20 + max(w, h) * 0.7 * (1 - (1 - kk) ** 2)
-                    for wdt, a in ((16, 0.12), (8, 0.3), (3, 0.95)):
-                        cc = QColor(col)
-                        cc.setAlphaF(a * (1 - kk))
-                        p.setPen(QPen(cc, wdt))
-                        p.drawEllipse(QPointF(b["x"], b["y"]), r_, r_)
+                rnd = random.Random(int(t * 24))
+                fade = max(0.0, 1 - k)
+                for _ in range(11):
+                    yy = b["y"] + rnd.uniform(-70, 70)
+                    cc = QColor(c1 if rnd.random() < 0.5 else c2)
+                    cc.setAlphaF(0.5 * fade)
+                    p.fillRect(QRectF(rnd.uniform(-20, w * 0.6), yy, rnd.uniform(40, w * 0.7), rnd.uniform(2, 9)), cc)
+                for off, col in ((-3, QColor(0, 255, 255)), (3, QColor(255, 0, 170))):    # colour split line
+                    col.setAlphaF(0.6 * fade)
+                    p.fillRect(QRectF(0, b["y"] + off + rnd.uniform(-4, 4), w, 1.5), col)
         p.end()
 
 
@@ -940,6 +1110,14 @@ class ChatView(QWidget):
         self.style_ = style
         self._items: List[_Item] = []
         self._msgs: List[dict] = []
+        self._leaving: List[_Item] = []             # trimmed / deleted messages playing their exit
+        self._reacts: List[tuple] = []              # running reactions (phase, t0, item id, target)
+        self._mo: mo.Motion = mo.preset("side")     # the motion in use (see apply_style)
+        self._motion_reach = 0.0                    # how far motion may move a message (repaint margin)
+        self._shape: Optional[dict] = None          # message shape spec (msg_shape.py) or None = the usual one
+        self._ev: dict = dict(theme_look.DEFAULT_EVENT)   # event card look (theme_look.event_spec)
+        self._tex = None                            # message texture tile (theme_tex)
+        self._shape_live = False                    # the outline moves (formula uses t)
         self._stick = True                          # follow new messages
         self.force_bottom = False                   # locked overlay: always stay at the newest message
 
@@ -961,6 +1139,7 @@ class ChatView(QWidget):
         sb.rangeChanged.connect(self._on_range)
 
         self.rain_layer = RainLayer(self, images)
+        self.char_layer = CharLayer(self)
         self.burst_layer = BurstLayer(self)
         images.ready.connect(self._on_image_ready)
 
@@ -973,10 +1152,12 @@ class ChatView(QWidget):
         self._frame = QTimer(self)                  # entry / slide / fade animation (~60 fps)
         self._frame.timeout.connect(self._frame_tick)
         self._last_frame = time.time()
-        self._scroll_anim = QVariantAnimation(self)  # smooth follow when new messages arrive
-        self._scroll_anim.setDuration(260)
-        self._scroll_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._scroll_anim = QVariantAnimation(self)  # smooth follow when new messages arrive (0→1, eased by
+        self._scroll_anim.setDuration(260)           # the motion's "stack" formula)
+        self._scroll_anim.setStartValue(0.0)
+        self._scroll_anim.setEndValue(1.0)
         self._scroll_anim.valueChanged.connect(self._auto_scroll_to)
+        self._scroll_from = self._scroll_to = 0.0
         self._auto_scrolling = False
         self._bgfx_timer = QTimer(self)             # effect-theme background (falling code, lightning, embers)
         self._bgfx_timer.timeout.connect(self._bgfx_tick)
@@ -984,6 +1165,16 @@ class ChatView(QWidget):
 
     # ── public API ────────────────────────────────────────────────────────────
     def apply_style(self):
+        self._mo = mo.resolve(self.style_, pr.motion(self.style_.theme_fx) or theme_look.motion(self.style_))
+        st = self.style_
+        self._shape = (msg_shape.from_style(st) if st.shape_source == "custom"
+                       else pr.shape(st.theme_fx) or theme_look.shape(st))
+        self._ev = theme_look.event_spec(st)        # this theme's event card
+        self._tex = theme_tex.image(st)             # this theme's message texture (colour / effect themes)
+        self._shape_live = msg_shape.live(self._shape)
+        if hasattr(self, "char_layer"):
+            self.char_layer.reset()
+        self._motion_reach = 160.0 if (self._mo.idle or self._mo.react) else 0.0
         self._update_bgfx()
         self.update()
         self.rerender()
@@ -1024,10 +1215,16 @@ class ChatView(QWidget):
         self._items.append(it)
         over = len(self._items) - self.style_.max_messages
         if over > 0:
+            self._leave(self._items[:over], 1.0)
             del self._items[:over]
             del self._msgs[:max(0, len(self._msgs) - self.style_.max_messages)]
         self._layout_item(it, self._avail())
         self._positions()
+        if not msg.get("history") and (not it.system or it.event):
+            kinds = mo.react_kinds(msg, self._flags(it))
+            if not it.system:
+                self._react(it, kinds)
+            self.char_layer.trigger(kinds, it)
         self._kick()
 
     def update_avatar(self, user_key: str, url: str, proxy: Optional[str] = None):
@@ -1057,14 +1254,17 @@ class ChatView(QWidget):
         n = len(self._msgs)
         self._msgs = [m for m in self._msgs if m.get("system") or not pred(m)]
         if len(self._msgs) != n:
+            self._leave([it for it in self._items if not it.system and pred(it.msg)], 0.6)
             self._items = [it for it in self._items if it.system or not pred(it.msg)]
             self._relayout()
             self.canvas.update()
+            self._kick()
 
     def rerender(self):
         msgs = [m for m in self._msgs if (m.get("system") or self.visible(m)) and not self._expired(m)]
         self._msgs = msgs[-self.style_.max_messages:]
         self._items = [self._build(m) for m in self._msgs]
+        self._leaving = []
         self._relayout()
 
     def scroll_to_bottom(self):
@@ -1078,28 +1278,32 @@ class ChatView(QWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.rain_layer.setGeometry(self.rect())
+        self.char_layer.setGeometry(self.rect())
         self.burst_layer.setGeometry(self.rect())
         self._relayout_soon()                       # keep messages anchored to the bottom
 
     def paintEvent(self, e):
         st = self.style_
-        if st.bg_alpha <= 0:
+        fxa = max(0.0, min(1.0, getattr(st, "fx_alpha", 0.8)))
+        if st.bg_alpha <= 0 and (fxa <= 0 or st.theme_fx not in THEME_FX_BG):
             return
-        c = QColor(st.bg)
-        c.setAlphaF(max(0.0, min(1.0, st.bg_alpha)))
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         path = QPainterPath()
         path.addRoundedRect(QRectF(self.rect()), 10, 10)
-        p.fillPath(path, c)
-        if st.theme_fx in THEME_FX_BG:
+        if st.bg_alpha > 0:                         # the background colour follows "Background opacity" …
+            c = QColor(st.bg)
+            c.setAlphaF(max(0.0, min(1.0, st.bg_alpha)))
+            p.fillPath(path, c)
+        if st.theme_fx in THEME_FX_BG:              # … the theme's moving parts follow "Animation opacity"
+
             p.setClipPath(path)
             self._paint_bgfx(p, time.time())
         p.end()
 
     # ── effect themes ─────────────────────────────────────────────────────────
     def _update_bgfx(self):
-        on = self.style_.theme_fx in THEME_FX_BG_ANIM and self.style_.bg_alpha > 0.05
+        on = self.style_.theme_fx in THEME_FX_BG_ANIM and getattr(self.style_, "fx_alpha", 0.8) > 0.01
         if on and not self._bgfx_timer.isActive():
             self._bg_last = time.time()
             self._bgfx_timer.start(66)
@@ -1132,6 +1336,7 @@ class ChatView(QWidget):
         sb = self.scroll.verticalScrollBar().value()
         if it is not None:
             it.burst = time.time()
+            self._react(it, {"burst"})
             x = vp.x() + it.x + it.w / 2
             y = vp.y() + it.y + it.h / 2 - sb
         else:
@@ -1174,9 +1379,10 @@ class ChatView(QWidget):
         dt = max(0.0, min(0.2, now - getattr(self, "_bg_last", now)))
         self._bg_last = now
         w, h = self.width(), self.height()
-        op = max(0.2, min(1.0, st.bg_alpha))
+        bg_op = max(0.2, min(1.0, st.bg_alpha)) if st.bg_alpha > 0 else 0.0   # static pictures: the background
+        op = max(0.0, min(1.0, getattr(st, "fx_alpha", 0.8)))                 # moving parts: the animation opacity
         if st.theme_fx in gt.GAME_FX:
-            gt.paint_bg(self, p, st.theme_fx, now, st, op, dt)
+            gt.paint_bg(self, p, st.theme_fx, now, st, bg_op, dt, op)
         elif st.theme_fx == "matrix":
             step = 16
             cols = max(1, w // step)
@@ -1279,18 +1485,37 @@ class ChatView(QWidget):
         if it.system:
             return 4.0, 2.0
         if self.style_.layout == "bubbles":
-            return 12.0, 7.0
+            sp = self._shape
+            return tuple(sp["box"]["pad"]) if sp and sp["box"].get("pad") else (12.0, 7.0)
         return 6.0, 2.0
 
-    @staticmethod
-    def _tab_pad():
-        return 10.0, 4.0
+    def _tab_pad(self):
+        sp = self._shape
+        return tuple(sp["tab"]["pad"]) if sp and sp["tab"].get("pad") else (10.0, 4.0)
 
     def _av_size(self) -> int:
         st = self.style_
         if not st.show_avatars:
             return 0
-        return int(st.font_size * (2.6 if st.layout == "bubbles" else 1.7))
+        sp = self._shape
+        if sp and sp["avatar"]["shape"] == "none":
+            return 0
+        k = sp["avatar"]["size"] if sp else 1.0
+        return int(st.font_size * (2.6 if st.layout == "bubbles" else 1.7) * k)
+
+    def _gap(self) -> float:
+        sp = self._shape
+        if sp and sp.get("gap") is not None:
+            return float(sp["gap"])
+        return self.style_.line_gap + (6 if self.style_.layout == "bubbles" else 0)
+
+    def _compact_r(self) -> float:
+        sp = self._shape
+        return float(sp["compact_radius"]) if sp and sp.get("compact_radius") is not None else 6.0
+
+    def _deco_m(self) -> float:
+        sp = self._shape
+        return gt.DECO_M + (math.ceil(abs(sp["box"].get("slant", 0.0))) if sp else 0)
 
     def _layout_item(self, it: _Item, avail: float):
         st = self.style_
@@ -1355,36 +1580,88 @@ class ChatView(QWidget):
             it.x = avail - self.SIDE - it.w if right else self.SIDE
 
     # ── event card ────────────────────────────────────────────────────────────
+    def _event_path(self, r: QRectF, spec: dict) -> QPainterPath:
+        """The card outline: round, cut (angled corners), square or ticket (round notches in both sides)."""
+        kind, rad = spec.get("corners", "round"), float(spec.get("radius", 12))
+        path = QPainterPath()
+        if kind == "cut":
+            c = max(3.0, min(rad, r.height() / 3))
+            path.addPolygon(QPolygonF([QPointF(r.left() + c, r.top()), QPointF(r.right() - c, r.top()),
+                                       QPointF(r.right(), r.top() + c), QPointF(r.right(), r.bottom() - c),
+                                       QPointF(r.right() - c, r.bottom()), QPointF(r.left() + c, r.bottom()),
+                                       QPointF(r.left(), r.bottom() - c), QPointF(r.left(), r.top() + c)]))
+            path.closeSubpath()
+        elif kind == "square":
+            path.addRect(r)
+        else:
+            rr = min(rad, r.height() / 2)
+            path.addRoundedRect(r, rr, rr)
+            if kind == "ticket":
+                n = min(7.0, r.height() / 4)
+                for cx in (r.left(), r.right()):
+                    hole = QPainterPath()
+                    hole.addEllipse(QPointF(cx, r.center().y()), n, n)
+                    path = path.subtracted(hole)
+        return path
+
     def _paint_event_card(self, p: QPainter, it: _Item, x: float, y: float, now: float):
-        """Tinted card with an accent bar and a soft glow in the event's colour."""
-        st = self.style_
-        acc = QColor(event_look(it.msg)["color"])
+        """The theme's event card (theme_look.event_spec): its colours, pattern / texture, shape and border,
+        with an accent bar + glow in the event's own colour so the kind stays easy to read."""
+        spec = self._ev
+        kind = event_look(it.msg)["kind"]
+        acc = QColor(theme_look.kind_color(spec, kind, event_look(it.msg)["color"]))
         if not acc.isValid():
             acc = QColor("#7c5cff")
         r = QRectF(0, 0, it.w, it.h)
-        rad = min(12.0, gt.radius(st.theme_fx, 12.0))
-        path = QPainterPath()
-        path.addRoundedRect(r, rad, rad)
+        path = self._event_path(r, spec)
         p.save()
         p.translate(x, y)
         age = now - it.born
-        _Canvas._glow(p, path, acc, 0.55 + (0.6 * max(0.0, 1 - age / 1.5)))      # flares up when it arrives
-        bg = QColor(st.bubble_bg)
-        bg.setAlphaF(max(0.55, min(1.0, st.bubble_alpha)))
-        p.fillPath(path, bg)
-        g = QLinearGradient(r.topLeft() if not it.rtl else r.topRight(), r.topRight() if not it.rtl else r.topLeft())
-        c0 = QColor(acc); c0.setAlphaF(0.34)
-        c1 = QColor(acc); c1.setAlphaF(0.06)
-        g.setColorAt(0, c0)
-        g.setColorAt(1, c1)
-        p.fillPath(path, g)
+        gc = acc if spec.get("glow_color", "kind") == "kind" else pr._c(spec["glow_color"])
+        _Canvas._glow(p, path, gc, float(spec.get("glow", 0.55)) + 0.6 * max(0.0, 1 - age / 1.5))   # flares up on arrival
+        g = QLinearGradient(r.topLeft(), r.bottomLeft())
+        g.setColorAt(0, pr._c(spec["box"]))
+        g.setColorAt(1, pr._c(spec.get("box2") or spec["box"]))
+        p.fillPath(path, QBrush(g))
         p.setClipPath(path)
-        p.fillRect(QRectF(it.w - 4 if it.rtl else 0, 0, 4, it.h), acc)
+        if spec.get("texture") and spec.get("pack"):
+            pk = packs.get(spec["pack"])
+            nw, nh = pr.natural_size(pk, spec["texture"]) if pk else (0, 0)
+            tex = pr.pixmap(pk, spec["texture"], 0.0, nw, nh, 1.0) if pk and nw else None
+            if tex is not None and not tex.isNull():
+                p.save()
+                p.setOpacity(p.opacity() * float(spec.get("texture_opacity", 0.5)))
+                p.fillRect(r, QBrush(tex))
+                p.restore()
+        # every kind has its own card texture (donate = banknote paper, gift = wrapping paper, raid = map …),
+        # tinted by the theme – a pack's own events.texture wins
+        own = None if spec.get("texture") else theme_tex.kind_image(kind, spec.get("text") or "#ffffff", acc.name())
+        if own is not None:
+            p.save()
+            p.setOpacity(p.opacity() * 0.95)
+            p.fillRect(r, QBrush(own))
+            p.restore()
+        else:
+            theme_look.paint_pattern(p, r, spec.get("pattern", "none"), pr._c(spec.get("pattern_color", "#ffffff14")))
+        tint = QLinearGradient(r.topLeft() if not it.rtl else r.topRight(), r.topRight() if not it.rtl else r.topLeft())
+        c0 = QColor(acc); c0.setAlphaF(0.16)
+        c1 = QColor(acc); c1.setAlphaF(0.0)
+        tint.setColorAt(0, c0)
+        tint.setColorAt(0.6, c1)
+        p.fillPath(path, QBrush(tint))
+        bw, bar = float(spec.get("bar_width", 4)), spec.get("bar", "start")
+        if bar == "start":
+            p.fillRect(QRectF(it.w - bw if it.rtl else 0, 0, bw, it.h), acc)
+        elif bar == "top":
+            p.fillRect(QRectF(0, 0, it.w, bw), acc)
+        elif bar == "bottom":
+            p.fillRect(QRectF(0, it.h - bw, it.w, bw), acc)
         p.setClipping(False)
-        pen_c = QColor(acc); pen_c.setAlphaF(0.75)
-        p.setPen(QPen(pen_c, 1.2))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(path)
+        if float(spec.get("border_width", 1.2)) > 0:
+            p.setPen(QPen(pr._c(spec["border"]), float(spec.get("border_width", 1.2)), Qt.PenStyle.SolidLine,
+                          Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.MiterJoin))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
         p.restore()
 
     # ── reply card: ┃ ↰ @name  first line of the message it answers… ─────────────
@@ -1576,6 +1853,8 @@ class ChatView(QWidget):
         return gt.style_name_font(st.theme_fx, f)
 
     def _tab_extra(self) -> float:
+        if self._shape:
+            return float(self._shape["tab"].get("extra", 0.0))
         return gt.tab_extra(self.style_.theme_fx)
 
     def _game_deco(self, it: _Item) -> QPixmap:
@@ -1585,7 +1864,7 @@ class ChatView(QWidget):
         if it.shp is None:
             it.shp = self._shapes(it, 0.0, 0.0)
         tab, body, shape, tab_path, body_path = it.shp
-        m = gt.DECO_M
+        m = self._deco_m()
         dpr = self.devicePixelRatioF() or 1.0
         pm = QPixmap(int((math.ceil(it.w) + 2 * m) * dpr), int((math.ceil(it.h) + 2 * m) * dpr))
         pm.setDevicePixelRatio(dpr)
@@ -1658,6 +1937,9 @@ class ChatView(QWidget):
     def _shapes(self, it: _Item, x: float, y: float):
         """Name tab + message box as one outline (no seam where they meet)."""
         fx = self.style_.theme_fx
+        if self._shape:                              # a pack's / the user's own shape
+            return msg_shape.paths(self._shape, x, y, it.w, it.h, it.tw, it.th, it.rtl,
+                                   time.time() % 3600 if self._shape_live else 0.0)
         if fx in gt.GAME_FX:
             g = gt.shapes(fx, x, y, it.w, it.h, it.tw, it.th, it.rtl)
             if g is not None:
@@ -1680,12 +1962,35 @@ class ChatView(QWidget):
         body_path = body_path.united(corner)
         return tab, body, tab_path.united(body_path), tab_path, body_path
 
+    def _paint_accent_frame(self, p: QPainter, it: _Item, body: QRectF, body_path: QPainterPath):
+        """A shape's accent bar (start / end / top / bottom) and its 9-slice frame picture."""
+        sp = self._shape
+        acc = sp.get("accent")
+        p.save()
+        p.setClipPath(body_path)
+        if acc:
+            wd, side = acc["width"], acc["side"]
+            if side in ("start", "end"):
+                left = (side == "start") != it.rtl
+                r = (QRectF(body.left() - 20, body.top(), wd + 20, body.height()) if left
+                     else QRectF(body.right() - wd, body.top(), wd + 20, body.height()))
+            elif side == "top":
+                r = QRectF(body.left() - 20, body.top(), body.width() + 40, wd)
+            else:
+                r = QRectF(body.left() - 20, body.bottom() - wd, body.width() + 40, wd)
+            p.fillRect(r, QColor(acc["color"]))
+        p.restore()
+        fr = sp.get("frame")
+        if fr:
+            pr.paint_frame(p, self.style_.theme_fx, fr, body)
+
     def _draw_avatar(self, p: QPainter, it: _Item, x: float, y: float):
         img = self.images._imgs.get(it.av) if it.av else None
         if isinstance(img, QMovie):                  # animated avatar: draw live
             self._paint_avatar(p, it, x, y)
             return
-        state = (it.av if img is not None else None, self._av_size(), self.style_.border_color)
+        state = (it.av if img is not None else None, self._av_size(), self.style_.border_color,
+                 repr(self._shape["avatar"]) if self._shape else "")
         if it.avpm is None or it.avpm[0] != state:
             size = self._av_size()
             dpr = self.devicePixelRatioF() or 1.0
@@ -1703,8 +2008,8 @@ class ChatView(QWidget):
     def _paint_avatar(self, p: QPainter, it: _Item, x: float, y: float):
         size = float(self._av_size())
         r = QRectF(x, y, size, size)
-        circle = QPainterPath()
-        circle.addEllipse(r)
+        sp = self._shape
+        circle = msg_shape.avatar_path(sp["avatar"]["shape"] if sp else "circle", r)
         img = self.images._imgs.get(it.av) if it.av else None
         pm = img.currentPixmap() if isinstance(img, QMovie) else img
         if isinstance(pm, QPixmap) and not pm.isNull():
@@ -1729,12 +2034,17 @@ class ChatView(QWidget):
             p.setPen(QColor("white"))
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, ch)
         ring = QColor(self.style_.border_color)
-        p.setPen(QPen(ring, 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawEllipse(r.adjusted(0.5, 0.5, -0.5, -0.5))
+        rw = sp["avatar"]["ring"] if sp else 1.0
+        if rw > 0:
+            p.setPen(QPen(ring, rw))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            if sp and sp["avatar"]["shape"] != "circle":
+                p.drawPath(msg_shape.avatar_path(sp["avatar"]["shape"], r.adjusted(rw / 2, rw / 2, -rw / 2, -rw / 2)))
+            else:
+                p.drawEllipse(r.adjusted(rw / 2, rw / 2, -rw / 2, -rw / 2))
 
     def _positions(self):
-        gap = self.style_.line_gap + (6 if self.style_.layout == "bubbles" else 0)
+        gap = self._gap()
         total = 10.0 + sum(it.h + gap for it in self._items) + 8
         vh = float(self.scroll.viewport().height())
         sb = self.scroll.verticalScrollBar()
@@ -1743,7 +2053,7 @@ class ChatView(QWidget):
         y = 10.0 + max(0.0, vh - total)              # few messages → sit at the bottom
         for it in self._items:
             it.y = y
-            if it.yd is None or self.style_.anim_in == "none":
+            if it.yd is None or self._stack_d() <= 0:
                 it.yd = y                            # new messages appear in place (slide in sideways)
             y += it.h + gap
         self.canvas.setFixedHeight(int(max(total, vh)))
@@ -1760,9 +2070,13 @@ class ChatView(QWidget):
             for it in self._items:
                 if id(it) not in fresh and it.yd is not None:
                     it.yd += d
+                    it.mv = None                     # restart its glide from where it is now
+            for it in self._leaving:
+                if it.yd is not None:
+                    it.yd += d
         # A new message rises together with the older ones that glide up to make room for it,
         # instead of sitting at its final place while they still overlap it.
-        if fresh and self.style_.anim_in != "none":
+        if fresh and self._stack_d() > 0:
             rise = max((it.yd - it.y for it in self._items if id(it) not in fresh and it.yd is not None),
                        default=0.0)
             if rise > 0.5:
@@ -1783,9 +2097,11 @@ class ChatView(QWidget):
     def _auto_scroll_to(self, v):
         # our own follow-glide: its in-between positions must not count as "the user scrolled up",
         # or a busy chat stops following new messages (the chat got stuck above the bottom)
+        st = self._mo.stack
+        e = st.ease(mm.Env(p=float(v), t=float(v) * st.duration, d=st.duration)) if st and st.ease else float(v)
         self._auto_scrolling = True
         try:
-            self.scroll.verticalScrollBar().setValue(int(v))
+            self.scroll.verticalScrollBar().setValue(int(round(self._scroll_from + (self._scroll_to - self._scroll_from) * e)))
         finally:
             self._auto_scrolling = False
 
@@ -1810,12 +2126,12 @@ class ChatView(QWidget):
         if not self._stick:
             return
         sb = self.scroll.verticalScrollBar()
-        if self.style_.anim_in == "none" or hi - sb.value() > 600:
+        if self._stack_d() <= 0 or hi - sb.value() > 600:
             sb.setValue(hi)
         else:                                        # glide up instead of jumping
             self._scroll_anim.stop()
-            self._scroll_anim.setStartValue(float(sb.value()))
-            self._scroll_anim.setEndValue(float(hi))
+            self._scroll_from, self._scroll_to = float(sb.value()), float(hi)
+            self._scroll_anim.setDuration(max(1, int(self._stack_d() * 1000)))
             self._scroll_anim.start()
 
     # ── building one message ──────────────────────────────────────────────────
@@ -1885,20 +2201,38 @@ class ChatView(QWidget):
             lk = event_look(m)
             fs = st.font_size
             ico = int(fs * 1.45)
+            ev = self._ev
+            etext = ev.get("text") or st.color_text
+            ename = (_readable(theme_look.kind_color(ev, lk["kind"], lk["color"]), st.color_user)
+                     if ev.get("name", "kind") == "kind" else ev["name"])
+            if ev.get("font"):                     # the card's own font (Consolas terminal, Georgia …)
+                _fmt0 = fmt
+
+                def fmt(color, size=st.font_size, bold=False, italic=False):
+                    f = _fmt0(color, size, bold, italic)
+                    font = f.font()
+                    font.setFamilies([ev["font"], st.family()])
+                    f.setFont(font)
+                    return f
             if st.show_platform and m.get("platform"):
                 self._img(it.doc, cur, f"plat:{m['platform']}", platform_icon(m["platform"], ico), ico)
-                cur.insertText(" ", fmt(st.color_text))
-            cur.insertText(lk["icon"] + " ", fmt(st.color_text, fs + 1))
+                cur.insertText(" ", fmt(etext))
+            cur.insertText(lk["icon"] + " ", fmt(etext, fs + 1))
             if lk.get("img"):                      # Aparat ruby: the emoji that was sent
                 self._url_img(it, it.doc, cur, lk["img"], int(fs * 2.2), "", m.get("proxy") or None)
-                cur.insertText(" ", fmt(st.color_text))
+                cur.insertText(" ", fmt(etext))
             if lk["user"]:
-                cur.insertText("⁨" + lk["user"] + "⁩", fmt(_readable(lk["color"], st.color_user), bold=True))
+                uf = fmt(ename, bold=True)
+                if ev.get("caps"):
+                    font = uf.font()
+                    font.setCapitalization(QFont.Capitalization.AllUppercase)
+                    uf.setFont(font)
+                cur.insertText("⁨" + lk["user"] + "⁩", uf)
             iso = "⁧" if it.rtl else "⁦"          # the sentence follows the card's direction
-            cur.insertText(iso + lk["rest"] + "⁩", fmt(st.color_text))
+            cur.insertText(iso + lk["rest"] + "⁩", fmt(etext))
             if lk["note"]:
                 cur.insertBlock(blk(3))
-                cur.insertText("⁨“" + lk["note"] + "”⁩", fmt(st.color_text, max(8, fs - 1), italic=True))
+                cur.insertText("⁨“" + lk["note"] + "”⁩", fmt(etext, max(8, fs - 1), italic=True))
             return it
         if it.system:
             cur.insertText(m.get("text", ""), fmt(m.get("color") or st.color_reply,
@@ -1917,19 +2251,38 @@ class ChatView(QWidget):
         if bubbles:
             ucol = gt.tab_name_color(st.theme_fx, ucol, st.name_bg)
 
-        def header(c: QTextCursor, doc_for_images: QTextDocument):
-            if st.show_platform and m.get("platform"):
-                self._img(doc_for_images, c, f"plat:{m['platform']}", platform_icon(m["platform"], ico), ico)
+        bs = pr.badges(st.theme_fx)                     # a pack theme may restyle the badges
+        bico = int(ico * bs["size"]) if bs else ico
+
+        def icons(c: QTextCursor, doc_for_images: QTextDocument):
+            if st.show_platform and m.get("platform") and (bs is None or bs["platform"]):
+                if bs:
+                    self._theme_badge(it, doc_for_images, c, bs, m["platform"], platform_icon(m["platform"], bico), bico)
+                else:
+                    self._img(doc_for_images, c, f"plat:{m['platform']}", platform_icon(m["platform"], ico), ico)
                 c.insertText(" ", fmt(st.color_text, name_fs))
-            if st.show_badges:
+            if st.show_badges and (bs is None or bs["show"]):
                 for b in m.get("badges") or []:
-                    if self._badge(it, doc_for_images, c, b, ico, proxy):
-                        c.insertText(" ", fmt(st.color_text, name_fs))
+                    kind = packs.badge_kind(b) if bs else ""
+                    if bs and (kind in bs["images"] or "*" in bs["images"] or (not b.get("url") and bs["style"] != "plain")):
+                        ok = self._theme_badge(it, doc_for_images, c, bs, kind, badge_icon(b.get("icon") or "", bico), bico)
+                    else:
+                        ok = self._badge(it, doc_for_images, c, b, bico, proxy)
+                    if ok:
+                        c.insertText(" ", fmt(st.color_text, name_fs))
+
+        def header(c: QTextCursor, doc_for_images: QTextDocument):
+            after = bool(bs and bs["position"] == "after")
+            if not after:
+                icons(c, doc_for_images)
             shown = name if name is not None else m.get("username", "?")
             nf = fmt(ucol, name_fs, bold=True)
             if st.theme_fx in gt.GAME_FX:
                 nf.setFont(gt.style_name_font(st.theme_fx, nf.font()))
             c.insertText(mark + "⁨" + shown + "⁩" + mark, nf)
+            if after:
+                c.insertText(" ", fmt(st.color_text, name_fs))
+                icons(c, doc_for_images)
 
         if bubbles:
             # name tab: [platform] [badges] name [time]  – one line, never wraps
@@ -1989,6 +2342,18 @@ class ChatView(QWidget):
             self._img(doc, cur, f"icon:{b['icon']}:{size}", pm, size, b.get("title", ""))
             return True
         return False
+
+    def _theme_badge(self, it, doc, cur, spec: dict, key: str, base: Optional[QPixmap], size: int) -> bool:
+        """A badge drawn the pack theme's way; animated ones are refreshed by _tick ("pb:" urls)."""
+        fx = self.style_.theme_fx
+        pm = pr.badge_pixmap(fx, spec, key, base, size, time.time(), self.style_.border_color)
+        if pm is None:
+            return False
+        name = f"pb:{key}:{size}:{len(it.urls)}"
+        self._img(doc, cur, name, pm, size)
+        if pr.badge_animated(spec, key):
+            it.urls[name] = f"pb:{key}:{size}"
+        return True
 
     @staticmethod
     def _img(doc, cur, name: str, pm: QPixmap, size: int, tooltip: str = ""):
@@ -2072,14 +2437,15 @@ class ChatView(QWidget):
             if it.system:
                 continue
             y = it.yd if it.yd is not None else it.y
-            if QRectF(it.x, y, it.w, it.h).contains(pos):
+            if QRectF(it.x + it.pox, y + it.poy, it.w, it.h).contains(pos):
                 return it
         return None
 
     def link_at(self, it: Optional[_Item], pos: QPointF) -> Optional[str]:
         if it is None:
             return None
-        y = it.yd if it.yd is not None else it.y
+        y = (it.yd if it.yd is not None else it.y) + it.poy
+        pos = QPointF(pos.x() - it.pox, pos.y())
         px, py = self._pads(it)
         if self.style_.layout == "bubbles" and it.head is not None:
             origin = QPointF(it.x + px, y + it.th - 1 + py)
@@ -2102,29 +2468,131 @@ class ChatView(QWidget):
 
     def _expired(self, m: dict) -> bool:
         fa = self._fade()
-        return fa > 0 and time.time() - m.get("_shown_at", time.time()) > fa + self.FADE
+        return fa > 0 and time.time() - m.get("_shown_at", time.time()) > fa + self._exit_d()
 
-    def _anim_state(self, it: _Item, now: float):
-        """(opacity, x-offset) for an item right now."""
-        st = self.style_
-        a, dx = 1.0, 0.0
-        if it.anim and st.anim_in != "none":
-            t = (now - it.born) / self.ENTRY
-            if t < 1:
-                e = 1 - (1 - max(0.0, t)) ** 3
-                a = e
-                if st.anim_in != "fade":
-                    if st.anim_in == "side":
-                        sign = 1 if (it.rtl and st.layout == "bubbles") else -1
-                    else:
-                        sign = 1 if st.anim_in == "right" else -1
-                    dx = (1 - e) * 80 * sign
-        fa = self._fade()
-        if fa > 0:
-            over = now - it.born - fa
-            if over > 0:
-                a *= max(0.0, 1 - over / self.FADE)
-        return a, dx
+    # ── motion (formulas from motion.py) ─────────────────────────────────────
+    def _stack_d(self) -> float:
+        return self._mo.stack.duration if self._mo.stack else 0.0
+
+    def _exit_d(self) -> float:
+        return self._mo.exit.duration if (self._mo.exit and not self._mo.exit.empty()) else 0.0
+
+    def _flags(self, it: _Item) -> Dict[str, float]:
+        if it.flags is None:
+            it.flags = mo.flags_of(it.msg, bool(it.glow), bool(it.sp))
+            it.mkind = mo.kind_of(it.flags)
+        return it.flags
+
+    def message_boxes(self) -> list:
+        """Messages on screen as characters.Box (viewport coordinates, newest first) – for routine characters."""
+        import characters as ch
+        sb = self.scroll.verticalScrollBar().value()
+        vh = self.scroll.viewport().height()
+        out = []
+        for it in reversed(self._items):
+            if it.system and not it.event:
+                continue
+            y = (it.yd if it.yd is not None else it.y) + it.poy - sb
+            if y + it.h < -40 or y > vh + 40:
+                continue
+            top = it.th - 1 if (self.style_.layout == "bubbles" and not it.system and it.th) else 0.0   # stand on the box
+            out.append(ch.Box(id(it), it.x + it.pox, y + top, it.w, it.h - top, mo.react_kinds(it.msg, self._flags(it))))
+        return out
+
+    def _block_rect(self, it: _Item, y: float):
+        """(x, y, w, h) of the whole message incl. its profile picture – what motion moves and cuts."""
+        x0 = it.x
+        if it.ax is not None:
+            x0 = min(x0, it.ax)
+        x1 = it.x + it.w
+        if it.ax is not None:
+            x1 = max(x1, it.ax + self._av_size())
+        return x0, y, x1 - x0, it.h
+
+    def _leave(self, items, speed: float):
+        """Trimmed (speed 1) or deleted (quicker) messages play the exit instead of vanishing."""
+        d = self._exit_d() * speed
+        if d <= 0.02 or not self.isVisible():
+            return
+        now = time.time()
+        vr = self.scroll.viewport().rect().translated(0, self.scroll.verticalScrollBar().value())
+        for it in items:
+            y = it.yd if it.yd is not None else it.y
+            if it.system or y + it.h < vr.top() - 40 or y > vr.bottom() + 40:
+                continue
+            it.leave = (now, d)
+            it.yd = y
+            it.y = y
+            self._leaving.append(it)
+
+    def _react(self, it: _Item, kinds: set):
+        now = time.time()
+        for ph in self._mo.react:
+            if kinds & set(ph.on):
+                self._reacts.append((ph, now, id(it), ph.target))
+        if len(self._reacts) > 40:
+            self._reacts = self._reacts[-40:]
+
+    def _env(self, it: _Item, now: float, idx: int, n: int) -> mm.Env:
+        _x, _y, bw, bh = self._block_rect(it, 0.0)
+        vp = self.scroll.viewport()
+        env = mm.Env(self._flags(it))
+        env.update(age=now - it.born, i=float(idx), n=float(n), w=bw, h=bh, W=float(vp.width()),
+                   H=float(vp.height()), dir=-1.0 if it.rtl else 1.0, seed=it.seed, ev=999.0)
+        return env
+
+    def _pose(self, it: _Item, now: float, idx: int, n: int) -> mo.Pose:
+        """Where / how a message is drawn right now: enter + idle + reactions + exit, all from formulas."""
+        pose = mo.Pose()
+        m = self._mo.for_kind(self._flags(it) and it.mkind)
+        env = None
+        age = now - it.born
+        ent = m.enter
+        if it.anim and ent is not None and ent.duration > 0 and age < ent.duration and not ent.empty():
+            env = self._env(it, now, idx, n)
+            env.update(t=age, p=max(0.0, age / ent.duration), d=ent.duration)
+            mo.apply_phase(pose, ent, env, it.rtl)
+            if ent.slices:
+                pose.slices, pose.slice_env = ent.slices, mm.Env(env)   # own copy: idle / reactions change env
+        if m.idle is not None and not m.idle.empty():
+            if env is None:
+                env = self._env(it, now, idx, n)
+            env.update(t=age, p=0.0, d=0.0)
+            mo.apply_phase(pose, m.idle, env, it.rtl)
+        if self._reacts:
+            me = id(it)
+            for ph, t0, who, target in self._reacts:
+                lt = now - t0
+                if lt < 0 or lt >= ph.duration:
+                    continue
+                if (target == "self" and who != me) or (target == "others" and who == me):
+                    continue
+                if env is None:
+                    env = self._env(it, now, idx, n)
+                env.update(t=lt, p=lt / ph.duration, d=ph.duration, ev=min(env["ev"], lt))
+                mo.apply_phase(pose, ph, env, it.rtl)
+        ex = m.exit
+        lt = None
+        if it.leave is not None:
+            lt, d = now - it.leave[0], it.leave[1]
+        else:
+            fa = self._fade()
+            d = ex.duration if ex else 0.0
+            if fa > 0 and age > fa:
+                lt = age - fa
+        if lt is not None:
+            if ex is None or ex.empty() or d <= 0:
+                pose.opacity = 0.0
+            else:
+                if env is None:
+                    env = self._env(it, now, idx, n)
+                env.update(t=lt, p=min(1.0, lt / d), d=d)
+                mo.apply_phase(pose, ex, env, it.rtl)
+                if ex.slices:
+                    pose.slices, pose.slice_env = ex.slices, mm.Env(env)
+                if lt >= d:
+                    pose.opacity = 0.0
+        return pose
 
     def _kick(self):
         if not self._frame.isActive():
@@ -2133,30 +2601,54 @@ class ChatView(QWidget):
 
     def _frame_tick(self):
         now = time.time()
-        dt = min(0.1, now - self._last_frame)
         self._last_frame = now
-        st = self.style_
-        active = False
+        active = fast = False
+        st_ph = self._mo.stack
+        sd = self._stack_d()
         for it in self._items:
-            if it.yd is not None and abs(it.y - it.yd) > 0.5:
-                it.yd += (it.y - it.yd) * min(1.0, dt * 14)
-                active = True
-            elif it.yd is not None:
-                it.yd = it.y
-            if it.anim and now - it.born < self.ENTRY:
-                active = True
-            if self._fade() > 0 and now - it.born > self._fade():
-                active = True
-        if self._fade() > 0:                         # drop messages that finished fading
-            gone = [it for it in self._items if now - it.born > self._fade() + self.FADE]
-            if gone:
+            if it.yd is None:
+                continue
+            if abs(it.y - it.yd) > 0.5 or it.mv is not None:
+                if sd <= 0:
+                    it.yd, it.mv = it.y, None
+                    continue
+                if it.mv is None or abs(it.mv[2] - it.y) > 0.5:
+                    it.mv = (it.yd, now, it.y)            # start (or restart) a glide toward the new place
+                y0, t0, y1 = it.mv
+                pp = (now - t0) / sd
+                if pp >= 1:
+                    it.yd, it.mv = it.y, None
+                else:
+                    it.yd = y0 + (y1 - y0) * st_ph.ease(mm.Env(p=pp, t=now - t0, d=sd))
+                    active = fast = True
+            if it.anim and self._mo.enter and now - it.born < self._mo.enter.duration:
+                active = fast = True
+        fa = self._fade()
+        if fa > 0:
+            if any(now - it.born > fa for it in self._items):
+                active = fast = True
+            gone = [it for it in self._items if now - it.born > fa + self._exit_d()]
+            if gone:                                     # drop messages that finished leaving
                 ids = {id(it.msg) for it in gone}
                 self._items = [it for it in self._items if id(it.msg) not in ids]
                 self._msgs = [m for m in self._msgs if id(m) not in ids]
                 self._positions()
+        if self._leaving:
+            self._leaving = [it for it in self._leaving if now - it.leave[0] < it.leave[1]]
+            active = fast = active or bool(self._leaving)
+        if self._reacts:
+            self._reacts = [r for r in self._reacts if now - r[1] < r[0].duration]
+            if self._reacts:
+                active = fast = True
+        if (self._mo.idle_live() or self._shape_live) and self._items and self.isVisible():
+            active = True                                # idle motion: keep drawing (30 fps is enough)
         self.canvas.update()
         if not active:
             self._frame.stop()
+        else:
+            want = 16 if fast else 33
+            if self._frame.interval() != want:
+                self._frame.setInterval(want)
 
     def _glow_strength(self, it: _Item, now: float) -> float:
         age = now - it.born
@@ -2168,7 +2660,7 @@ class ChatView(QWidget):
         if not self.isVisible() or not self._items:
             return
         fa = self._fade()
-        if fa > 0 and any(time.time() - it.born > fa for it in self._items):
+        if (fa > 0 and any(time.time() - it.born > fa for it in self._items)) or self._mo.idle_live() or self._shape_live:
             self._kick()
         vr = self.scroll.viewport().rect().translated(0, self.scroll.verticalScrollBar().value())
         now = time.time()
@@ -2179,6 +2671,17 @@ class ChatView(QWidget):
                      or self.style_.theme_fx in THEME_FX_ANIMATED or (it.burst and now - it.burst < 1.7)
                      or bool(it.sp and not it.system))
             for name, url in it.urls.items():
+                if url.startswith("pb:"):                      # an animated theme badge: next frame
+                    bs = pr.badges(self.style_.theme_fx)
+                    if bs:
+                        _p, key, size = url.split(":", 2)
+                        pm = pr.badge_pixmap(self.style_.theme_fx, bs, key, None, int(size), now, self.style_.border_color)
+                        if pm is not None:
+                            for d in self._docs(it):
+                                d.addResource(QTextDocument.ResourceType.ImageResource, QUrl(name), pm)
+                            it.cache = None
+                            dirty = True
+                    continue
                 img = self.images._imgs.get(url)
                 if isinstance(img, QMovie):
                     pm = img.currentPixmap()

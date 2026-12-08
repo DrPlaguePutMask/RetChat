@@ -233,7 +233,7 @@ STREAMER_CSS = f"""
   background-size:auto 13%,auto;animation:grbg 10s linear infinite}}
 @keyframes grbg{{0%{{background-position:-15% 100%,0 0}}70%{{background-position:115% 100%,0 224px}}100%{{background-position:115% 100%,0 320px}}}}
 {_S} #chat::before{{inset:auto;left:50%;top:62%;width:min(84%,84vh);height:auto;aspect-ratio:1;transform:translate(-50%,-50%);
-  background:var(--runeimg) center/contain no-repeat;opacity:calc(var(--bga,0) * .14);border-radius:50%;animation:gsrot 45s linear infinite}}
+  background:none;display:none}}      /* the rotating magic circle is gone (it did not say anything) */
 @keyframes gsrot{{to{{transform:translate(-50%,-50%) rotate(360deg)}}}}
 {_S} #chat::after{{background:var(--scimg) no-repeat,var(--sclight) center/100% 100% no-repeat,
   radial-gradient(ellipse at 50% 100%,rgba(20,120,30,.35),transparent 70%),var(--sccrack);
@@ -321,7 +321,7 @@ const _gameBurst0=gameBurst;
 gameBurst=function(b,x,y,L,add,flash,user,bc){
   if(b.fx!=='r3stive'&&b.fx!=='scorpion')return _gameBurst0(b,x,y,L,add,flash,user,bc);
   const W=innerWidth,H=innerHeight,R=Math.random;
-  const vs=b.fx==='r3stive'?['parade','squirt','fire']:['circle','lightning','sting'];
+  const vs=b.fx==='r3stive'?['grill','squirt','fire']:['venom','lightning','sting'];
   const v=vs.includes(b.v)?b.v:vs[Math.floor(R()*vs.length)];
   const el=(css,html)=>{const d=document.createElement('div');d.style.cssText='position:absolute;left:0;top:0;pointer-events:none;'+css;
     if(html)d.innerHTML=html;return d};
@@ -329,13 +329,16 @@ gameBurst=function(b,x,y,L,add,flash,user,bc){
   const T=(px,py,extra)=>`translate(${px}px,${py}px) ${extra||''}`;
   const ring=(c,delay,rmax,w,dur)=>go(el(`width:20px;height:20px;border-radius:50%;border:${w||3}px solid ${c};box-sizing:border-box`),
     [{transform:T(x-10,y-10,'scale(1)'),opacity:1},{transform:T(x-10,y-10,`scale(${rmax/10})`),opacity:0}],{duration:dur||700,delay:delay||0,easing:'ease-out'},(dur||700)+(delay||0)+50);
-  if(v==='parade'){const d=R()<.5?1:-1;
-    for(let i=0;i<6;i++){const s=48+R()*22,dy=R()*52-26,dl=i*240+R()*80;const im=document.createElement('img');im.src=GDRAWN.hotdog;
-      im.className='hdrun';im.style.height=s+'px';const kf=[];
-      for(let j=0;j<=12;j++){const u=j/12,px=d>0?-s+u*(W+2*s):W+s-u*(W+2*s),bob=Math.abs(Math.sin(u*Math.PI*8))*-8;
-        kf.push({transform:T(px-s*.38,y-s*.55+dy+bob,`rotate(${d*14}deg) scaleX(${d})`)})}
-      go(im,kf,{duration:1500,delay:dl},1500+dl+50)}
-    ring('#ffd23f',0,30,4,600);return}
+  if(v==='grill'){const bw=150+R()*80;                       // grill marks sear across the message, steam rises
+    for(let i=0;i<5;i++){const cx=x-bw/2+bw*(i+.5)/5;
+      go(el('width:5px;height:40px;border-radius:3px;background:#1a0a04;box-shadow:0 0 8px 2px rgba(255,122,26,.55)'),
+        [{transform:T(cx-2.5,y-20,'rotate(-37deg) scaleY(0)'),opacity:.9},{transform:T(cx-2.5,y-20,'rotate(-37deg) scaleY(1)'),opacity:.9,offset:.15},
+         {transform:T(cx-2.5,y-20,'rotate(-37deg) scaleY(1)'),opacity:.85,offset:.8},{transform:T(cx-2.5,y-20,'rotate(-37deg) scaleY(1)'),opacity:0}],
+        {duration:2100,delay:i*80},2250)}
+    for(let i=0;i<9;i++){const sx=x+(R()*2-1)*bw*.5,dl=200+R()*600;
+      go(el('width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,rgba(242,232,220,.5),transparent 70%)'),
+        [{transform:T(sx-15,y-20,'scale(.4)'),opacity:.9},{transform:T(sx-15+(R()*20-10),y-100,'scale(1.4)'),opacity:0}],{duration:1200,delay:dl,easing:'ease-out'},1300+dl)}
+    return}
   if(v==='squirt'){const span=Math.min(W*.8,420),x0=x-span/2;
     for(const [c,off,dl] of [['#d9261c',-10,0],['#ffd23f',8,120]]){let pts=`${x0},${y+off}`;
       for(let i=1;i<=14;i++)pts+=` ${x0+span*i/14},${y+off+(i%2?9:-9)}`;
@@ -351,21 +354,19 @@ gameBurst=function(b,x,y,L,add,flash,user,bc){
       go(el(`width:${ln}px;height:${w}px;background:linear-gradient(90deg,#fff3a0,#ff8a1a 50%,transparent);clip-path:polygon(0 0,100% 50%,0 100%);transform-origin:0 50%`),
         [{transform:T(x,y-w/2,`rotate(${a}deg) translateX(14px) scaleX(.1)`),opacity:1},{transform:T(x,y-w/2,`rotate(${a}deg) translateX(14px) scaleX(1)`),opacity:1,offset:.4},
          {transform:T(x,y-w/2,`rotate(${a}deg) translateX(40px) scaleX(1)`),opacity:0}],{duration:1400,delay:dl,easing:'ease-out'},1600)}
-    go(el('width:20px;height:20px;border-radius:50%;border:6px dotted #ff5a1a;box-sizing:border-box'),
-      [{transform:T(x-10,y-10,'scale(1)'),opacity:.9},{transform:T(x-10,y-10,'scale(16)'),opacity:0}],{duration:800,easing:'ease-out'},850);
     flash('radial-gradient(circle at '+x+'px '+y+'px,rgba(255,160,40,.35),transparent 30%)',300);
     gbits(L,add,x,y,30,{cls:'dot',min:80,max:260,s0:3,s1:3,cols:['#ffb43a','#ff5a1a','#ffe066'],fall:-60,d0:1,d1:.6});return}
-  if(v==='circle'){flash('rgba(57,255,106,.18)',350);
-    for(const [s,dir,o] of [[340,1,.95],[200,-1,.75]])go(el(`width:${s}px;height:${s}px;background:url("${RUNE_IMG}") center/contain no-repeat;filter:drop-shadow(0 0 6px #39ff6a)`),
-      [{transform:T(x-s/2,y-s/2,'scale(.15) rotate(0deg)'),opacity:0},{transform:T(x-s/2,y-s/2,`scale(1) rotate(${dir*80}deg)`),opacity:o,offset:.35},
-       {transform:T(x-s/2,y-s/2,`scale(1.05) rotate(${dir*200}deg)`),opacity:o,offset:.75},{transform:T(x-s/2,y-s/2,`scale(1.1) rotate(${dir*260}deg)`),opacity:0}],
-      {duration:1900,easing:'ease-out'},1950);
-    gbits(L,add,x,y,30,{cls:'dot',min:60,max:220,s0:3,s1:3,cols:['#7dff8a','#39ff6a','#d9ffcc'],d0:1.1,d1:.6});return}
+  if(v==='venom'){flash('rgba(57,255,106,.12)',300);              // green venom drips off the message
+    for(let i=0;i<12;i++){const px=x+(R()-.5)*200,dl=R()*900,r=3+R()*3;
+      go(el(`width:${2*r}px;height:${3*r}px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 40% 60%,#c8ff9a,#1d8f27);transform-origin:50% 0`),
+        [{transform:T(px-r,y+12,'scaleY(.2)'),opacity:1},{transform:T(px-r,y+12,'scaleY(1)'),opacity:1,offset:.3},
+         {transform:T(px-r,y+12+H*.5,'scaleY(1.3)'),opacity:0}],{duration:1300,delay:dl,easing:'ease-in'},1350+dl)}
+    return}
   if(v==='lightning'){const bolts=[];for(let i=0;i<3;i++){const sx=x+R()*240-120;let px=sx,py=0,d=`M${px} ${py}`;
       while(py<y-10){px+=R()*44-22;py+=18+R()*22;d+=` L${px} ${Math.min(py,y)}`}d+=` L${x+(i-1)*12} ${y}`;bolts.push(d)}
     const s=el(`width:${W}px;height:${H}px`,`<svg width="${W}" height="${H}">`+bolts.map((d,i)=>`<path d="${d}" stroke="#39ff6a" stroke-opacity=".4" stroke-width="${9-i*2}" fill="none"/><path d="${d}" stroke="#eaffea" stroke-width="${2.6-i*.5}" fill="none"/>`).join('')+'</svg>');
     go(s,[{opacity:1},{opacity:.2,offset:.1},{opacity:.9,offset:.18},{opacity:.25,offset:.3},{opacity:.8,offset:.4},{opacity:0}],{duration:1200},1250);
-    flash('rgba(57,255,106,.16)',500);for(let j=0;j<3;j++)ring('#39ff6a',j*120,26,3,700);return}
+    flash('rgba(57,255,106,.16)',500);return}
   if(v==='sting'){const side=R()<.5?1:-1,ax=side>0?W+30:-30,ay=-30,tx=x,ty=y-20;
     const dx=tx-ax,dy=ty-ay,L2=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)*180/Math.PI,n=10;let segs='';
     for(let i=0;i<n;i++){const r=22-i*1.3,cx=L2*(i+.5)/n;segs+=`<ellipse cx="${cx}" cy="${Math.sin(i/n*Math.PI)*-18}" rx="${r}" ry="${r*.86}" fill="#1b5e28" stroke="#39ff6a" stroke-width="2.4"/><ellipse cx="${cx-r*.3}" cy="${Math.sin(i/n*Math.PI)*-18-r*.3}" rx="${r*.35}" ry="${r*.25}" fill="#5fdc6e" fill-opacity=".5"/>`}
@@ -374,7 +375,7 @@ gameBurst=function(b,x,y,L,add,flash,user,bc){
     go(t,[{transform:T(ax,ay-40,`rotate(${ang-side*40}deg) scaleX(.2)`)},{transform:T(ax,ay-40,`rotate(${ang}deg) scaleX(1)`),offset:.3},
           {transform:T(ax,ay-40,`rotate(${ang}deg) scaleX(1)`),offset:.55},{transform:T(ax,ay-40,`rotate(${ang-side*40}deg) scaleX(.2)`),opacity:0}],
        {duration:1800,easing:'ease-in-out'},1850);
-    setTimeout(()=>{flash('rgba(57,255,106,.22)',250);for(let j=0;j<3;j++)ring('#39ff6a',j*100,24,3,650)},560);return}
+    setTimeout(()=>flash('rgba(57,255,106,.22)',250),560);return}
 };
 // hamid_scorpion's animated character: one shared frame for every copy on the page
 const HSP={cols:12,n:103,ms:80};let hsi=0;
@@ -389,3 +390,31 @@ function spScorpion(c,x,tn,d,box,bubbles){
 """
 STREAMER_JS = STREAMER_JS.replace("__HDIMG__", repr(HOTDOG_IMG)).replace("__SCIMG__", repr(SCORPION_IMG)).replace(
     "__RUNEIMG__", repr(RUNE_IMG))
+
+
+# ── spinning gaming chair (special message of SandaligamingR3sTive & co.) ─────
+# a 3D model (chair3d.py) pre-rendered from 48 angles into logo/chair_sprite.png; one shared ticker turns it
+CHAIR_SVG = '<div class="chsp"></div>'
+CHAIR_CSS = r"""
+/* special message: the Sandali gaming chair – carbon fibre, red racing stripes + stitching, a 3D chair spinning round */
+.sp-chair .sptint{overflow:hidden;border:1.6px solid #e8252f;box-shadow:0 0 6px rgba(216,30,42,.35);
+  background:linear-gradient(115deg,transparent 58%,rgba(216,30,42,.38) 58% 61%,transparent 61% 64%,rgba(216,30,42,.22) 64% 67%,transparent 67%),
+  repeating-linear-gradient(45deg,rgba(255,255,255,.05) 0 2px,transparent 2px 4px),repeating-linear-gradient(-45deg,rgba(255,255,255,.03) 0 2px,transparent 2px 4px),
+  linear-gradient(#1a1a1d,#0a0a0c);background-color:rgba(10,10,12,.6)}
+.sp-chair .sptint::before{content:"";position:absolute;inset:3.5px;border:1px dashed rgba(255,106,112,.55);border-radius:inherit}
+.sp-chair .sptint::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-60px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);animation:chsweep 4s linear infinite}
+@keyframes chsweep{to{left:100%}}
+.sp-chair .spc{aspect-ratio:auto;width:100%;display:flex;justify-content:center}
+.chsp{position:relative;height:100%;aspect-ratio:120/156;flex:none;
+  background:url(/logo/chair_sprite.png) var(--cfx,0%) var(--cfy,0%)/1200% 400% no-repeat}
+.chsp::before{content:"";position:absolute;inset:-6% -14%;z-index:-1;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(255,255,255,.2),rgba(255,58,70,.13) 55%,transparent)}
+"""
+CHAIR_JS = r"""
+// the 3D chair: same spin as the app (keeps turning, every 6 s someone gives it a 2.6-turn push)
+setInterval(()=>{if(!document.querySelector('.chsp'))return;const t=performance.now()/1000,k=Math.min(1,(t%6)/1.4),e=k*k*(3-2*k);
+  const turns=0.42*t+2.6*Math.floor(t/6)+2.6*e,i=Math.round((turns%1)*48)%48;
+  document.documentElement.style.setProperty('--cfx',((i%12)/11*100)+'%');
+  document.documentElement.style.setProperty('--cfy',(Math.floor(i/12)/3*100)+'%')},45);
+"""

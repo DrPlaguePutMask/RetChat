@@ -1,0 +1,77 @@
+# Builds RetChat.exe on GitHub's own Windows machine from the tagged code and publishes the release.
+# Push a tag like "v4.6" (it must match VERSION in app.py). The release gets:
+#   RetChat_<version>.exe, RetChat_<version>.exe.sha256, and a signed build-provenance attestation
+#   (check a download with:  gh attestation verify RetChat_4.6.exe --repo DrPlaguePutMask/RetChat)
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write        # create the release
+  id-token: write        # sign the provenance attestation
+  attestations: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.7"
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+
+      - name: Install the exact build packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+
+      - name: Check the tag matches app.py
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path app.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "app.py says $v but the tag is ${{ github.ref_name }}" }
+          if (-not (Test-Path "docs/release-notes/${{ github.ref_name }}.md")) { throw "docs/release-notes/${{ github.ref_name }}.md is missing" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Check the theme packs
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $packs = Get-ChildItem packs -Directory | ForEach-Object { $_.FullName }
+          python pack_tool.py validate @packs
+          if ($LASTEXITCODE -ne 0) { throw "a pack does not pass pack_tool.py validate" }
+
+      - name: Build the exe
+        run: python -m PyInstaller RetChat2.spec --noconfirm --distpath dist --workpath build
+
+      - name: Checksum
+        id: sum
+        shell: pwsh
+        run: |
+          $exe = "dist/RetChat_${{ steps.ver.outputs.version }}.exe"
+          if (-not (Test-Path $exe)) { throw "$exe was not built" }
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$h  RetChat_${{ steps.ver.outputs.version }}.exe" | Out-File -Encoding ascii -NoNewline "$exe.sha256"
+          "SHA-256: $h"
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+
+      - name: Sign where the exe came from (build provenance)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ steps.sum.outputs.exe }}
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" "${{ steps.sum.outputs.exe }}" "${{ steps.sum.outputs.exe }}.sha256" `
+            --title "RetChat ${{ steps.ver.outputs.version }}" `
+            --notes-file "docs/release-notes/${{ github.ref_name }}.md" --latest --verify-tag

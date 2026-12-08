@@ -38,7 +38,13 @@ from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effe
 from special_users import special_for
 from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
 import packs
+import motion
+from pack_render import motion as pr_motion, shape as pr_shape
+import msg_shape
 import game_themes
+import theme_look
+import theme_tex
+import bar_look
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
@@ -46,9 +52,10 @@ from obs_server import ObsServer
 from progress import GlowBar, ProgressStrip
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
+from games_ui import GamesController
 
 APP_NAME = "RetChat"
-VERSION = "4.5"
+VERSION = "4.6"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -113,6 +120,57 @@ for _n, _t in GAME_THEMES:
     _t["bg_alpha"] = 0.8
 # streamer themes (R3sTivE, hamid_scorpion): built like the game themes, icons are the streamers' avatars
 STREAMER_THEMES = list(getattr(game_themes.sth, "STREAMER_THEMES", []))
+# the simple colour themes stay exactly as they were (plain look, top row); their styled versions – own motion,
+# shape, event card and icon from theme_look.py – get a row of their own
+STYLED_THEMES = [(_n, dict(_t, theme_key=_n)) for _n, _t in THEMES]
+for _n, _t in THEMES:
+    _t["theme_key"] = ""
+for _n, _t in FX_THEMES:                   # the theme's name → its own motion, shape and event card (theme_look.py)
+    _t["theme_key"] = _n
+for _n, _t in GAME_THEMES + STREAMER_THEMES:
+    _t.setdefault("theme_key", "")
+
+
+# which downloaded themes the user has not looked at yet ({pack id: version seen}; None = don't mark anything)
+NEW_PACKS = {"seen": None, "on_seen": None}
+EXAMPLE_PACKS = ("sausage_party", "ocean_jelly", "demo_robot")      # shipped since 4.5 – never "new"
+
+
+def pack_is_new(th: dict) -> bool:
+    seen = NEW_PACKS["seen"]
+    pk = packs.pack_of_fx(th.get("theme_fx", "")) if seen is not None else None
+    return bool(pk) and seen.get(pk["id"]) != pk["version"]
+
+
+def _pack_button(b: QPushButton, th: dict, on_pick):
+    """A downloaded theme's button: a small red dot while it is new; clicking it counts as seen."""
+    new = pack_is_new(th)
+    if new:
+        dot = QLabel(b)
+        dot.setFixedSize(10, 10)
+        dot.move(b.width() - 10, 0)
+        dot.setStyleSheet("background:#ff3b5c;border:2px solid #12131a;border-radius:5px")
+        dot.setToolTip(T("New"))
+        b.setToolTip(b.toolTip() + " · " + T("New"))
+
+    def pick(_=False, t=th):
+        if pack_is_new(t):
+            pk = packs.pack_of_fx(t["theme_fx"])
+            NEW_PACKS["seen"][pk["id"]] = pk["version"]
+            if NEW_PACKS["on_seen"]:
+                QTimer.singleShot(0, NEW_PACKS["on_seen"])
+        on_pick(t)
+    b.clicked.connect(pick)
+    return new
+
+
+def _row_label(text: str, n_new: int) -> QLabel:
+    lb = label(T(text), muted=True)
+    lb.setProperty("noTranslate", True)
+    if n_new:
+        lb.setText(f"{T(text)}  <span style='color:#ff3b5c;font-weight:700'>· "
+                   f"{T('{n} new').format(n=n_new)}</span>")
+    return lb
 
 
 def theme_grid(on_pick, cols: int = 6):
@@ -121,7 +179,7 @@ def theme_grid(on_pick, cols: int = 6):
     from PyQt6.QtWidgets import QGridLayout
     grid = QGridLayout()
     grid.setSpacing(6)
-    for n_, (name_, th) in enumerate(THEMES):
+    for n_, (name_, th) in enumerate(THEMES):                # simple colour themes: the classic two-colour buttons
         b = QPushButton()
         b.setFixedSize(28, 28)
         b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -133,7 +191,29 @@ def theme_grid(on_pick, cols: int = 6):
             % (th["border_color"], th["bubble_bg"], th["bubble_bg"], th["color_user"], th["color_user"]))
         b.clicked.connect(lambda _, t=th: on_pick(t))
         grid.addWidget(b, n_ // cols, n_ % cols)
-    rows_ = (len(THEMES) + cols - 1) // cols
+    srows_ = (len(THEMES) + cols - 1) // cols
+    grid.addWidget(label("Styled colour themes", muted=True), srows_, 0, 1, cols)
+    for n_, (name_, th) in enumerate(STYLED_THEMES):         # the same colours with their own motion, shape and card
+        b = QPushButton()
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_ + " ✦")
+        b.setProperty("noTranslate", True)
+        pm_ = game_themes.theme_icon(name_, th) if hasattr(game_themes, "theme_icon") else None
+        if pm_:                                  # a small message card in the theme's colours and shape
+            b.setIcon(QIcon(pm_))
+            b.setIconSize(QSize(24, 24))
+            b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
+                            "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
+        else:
+            b.setStyleSheet(
+                "QPushButton{border:2px solid %s;border-radius:14px;background:qlineargradient("
+                "x1:0,y1:0,x2:1,y2:1,stop:0 %s,stop:0.5 %s,stop:0.51 %s,stop:1 %s);}"
+                "QPushButton:hover{border-color:white;}"
+                % (th["border_color"], th["bubble_bg"], th["bubble_bg"], th["color_user"], th["color_user"]))
+        b.clicked.connect(lambda _, t=th: on_pick(t))
+        grid.addWidget(b, srows_ + 1 + n_ // cols, n_ % cols)
+    rows_ = srows_ + 1 + (len(STYLED_THEMES) + cols - 1) // cols
     grid.addWidget(label("Effect themes", muted=True), rows_, 0, 1, cols)
     icons_ = {"matrix": "01", "thunder": "⚡", "fire": "🔥", "neon": "✦", "aurora": "≈"}
     theme_icon = getattr(game_themes, "theme_icon", None)
@@ -154,7 +234,8 @@ def theme_grid(on_pick, cols: int = 6):
         b.clicked.connect(lambda _, t=th: on_pick(t))
         grid.addWidget(b, rows_ + 1 + n_ // cols, n_ % cols)
     grow_ = rows_ + 1 + (len(FX_THEMES) + cols - 1) // cols
-    grid.addWidget(label("Game themes", muted=True), grow_, 0, 1, cols)
+    gpacks = packs.theme_list(i18n.LANG, "game")        # packs that belong with the game themes ("category": "game")
+    grid.addWidget(_row_label("Game themes", sum(pack_is_new(t) for _n, t in gpacks)), grow_, 0, 1, cols)
     for n_, (name_, th) in enumerate(GAME_THEMES):
         b = QPushButton()
         b.setFixedSize(28, 28)
@@ -166,7 +247,20 @@ def theme_grid(on_pick, cols: int = 6):
                         "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
         b.clicked.connect(lambda _, t=th: on_pick(t))
         grid.addWidget(b, grow_ + 1 + n_ // cols, n_ % cols)
-    srow_ = grow_ + 1 + (len(GAME_THEMES) + cols - 1) // cols
+    for n_, (name_, th) in enumerate(gpacks):
+        b = QPushButton()
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_)
+        b.setProperty("noTranslate", True)
+        b.setIcon(QIcon(game_themes.button_icon(th["theme_fx"], th)))
+        b.setIconSize(QSize(24, 24))
+        b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
+                        "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
+        _pack_button(b, th, on_pick)
+        k_ = len(GAME_THEMES) + n_
+        grid.addWidget(b, grow_ + 1 + k_ // cols, k_ % cols)
+    srow_ = grow_ + 1 + (len(GAME_THEMES) + len(gpacks) + cols - 1) // cols
     if STREAMER_THEMES:
         grid.addWidget(label("Streamer themes", muted=True), srow_, 0, 1, cols)
     for n_, (name_, th) in enumerate(STREAMER_THEMES):
@@ -182,11 +276,9 @@ def theme_grid(on_pick, cols: int = 6):
         b.clicked.connect(lambda _, t=th: on_pick(t))
         grid.addWidget(b, srow_ + 1 + n_ // cols, n_ % cols)
     prow_ = srow_ + (1 + (len(STREAMER_THEMES) + cols - 1) // cols if STREAMER_THEMES else 0)
-    pthemes = packs.theme_list(i18n.LANG)               # themes from downloaded packs (packs.py)
+    pthemes = packs.theme_list(i18n.LANG, "downloaded")  # themes from downloaded packs (packs.py)
     if pthemes:
-        dl = label(T("Downloaded themes"), muted=True)
-        dl.setProperty("noTranslate", True)
-        grid.addWidget(dl, prow_, 0, 1, cols)
+        grid.addWidget(_row_label("Downloaded themes", sum(pack_is_new(t) for _n, t in pthemes)), prow_, 0, 1, cols)
     for n_, (name_, th) in enumerate(pthemes):
         b = QPushButton()
         b.setFixedSize(28, 28)
@@ -197,7 +289,7 @@ def theme_grid(on_pick, cols: int = 6):
         b.setIconSize(QSize(24, 24))
         b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
                         "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
-        b.clicked.connect(lambda _, t=th: on_pick(t))
+        _pack_button(b, th, on_pick)
         grid.addWidget(b, prow_ + 1 + n_ // cols, n_ % cols)
     return grid
 
@@ -299,7 +391,7 @@ SETTING_PARTS = (
     ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots")),
     ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
     ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
-    ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs")),
+    ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs", "games")),
 )
 BACKUP_KEEP = 7                                   # daily backup copies to keep
 
@@ -490,6 +582,117 @@ class NameList(QWidget):
         self.empty.setVisible(not self._names)
 
 
+class AutoHideLabel(QLabel):
+    """A label that hides itself while it has no text (no empty gap)."""
+
+    def setText(self, text):
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
+ACTION_COLORS = {"test": "#4ade80", "edit": "#7cc4ff", "delete": "#ff6b7a", "add": "#c4b5fd"}
+
+
+def action_icon(kind: str, size: int = 18) -> QIcon:
+    """Clear little drawn icons: ▶ test, a pencil (edit), a trash can (delete), + (add)."""
+    from PyQt6.QtCore import QPointF, QRectF
+    from PyQt6.QtGui import QPainter, QPainterPath, QPen, QPolygonF
+    dpr = 2
+    pm = QPixmap(size * dpr, size * dpr)
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    c = QColor(ACTION_COLORS.get(kind, "#c5c9d8"))
+    s_ = float(size)
+    if kind == "test":                                   # play triangle
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(c)
+        p.drawPolygon(QPolygonF([QPointF(s_ * 0.28, s_ * 0.18), QPointF(s_ * 0.82, s_ * 0.5), QPointF(s_ * 0.28, s_ * 0.82)]))
+    elif kind == "edit":                                 # pencil, tip at the bottom left
+        p.save()
+        p.translate(s_ / 2, s_ / 2)
+        p.rotate(45)
+        body = QRectF(-s_ * 0.13, -s_ * 0.42, s_ * 0.26, s_ * 0.58)
+        p.setPen(QPen(c, 1.4))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(body)
+        p.drawLine(QPointF(-s_ * 0.13, -s_ * 0.28), QPointF(s_ * 0.13, -s_ * 0.28))
+        tip = QPainterPath()
+        tip.moveTo(-s_ * 0.13, s_ * 0.16)
+        tip.lineTo(0, s_ * 0.42)
+        tip.lineTo(s_ * 0.13, s_ * 0.16)
+        p.setBrush(c)
+        p.drawPath(tip)
+        p.restore()
+    elif kind == "delete":                               # trash can: lid, handle, can with lines
+        pen = QPen(c, 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawLine(QPointF(s_ * 0.16, s_ * 0.26), QPointF(s_ * 0.84, s_ * 0.26))
+        p.drawLine(QPointF(s_ * 0.4, s_ * 0.13), QPointF(s_ * 0.6, s_ * 0.13))
+        p.drawLine(QPointF(s_ * 0.4, s_ * 0.13), QPointF(s_ * 0.4, s_ * 0.26))
+        p.drawLine(QPointF(s_ * 0.6, s_ * 0.13), QPointF(s_ * 0.6, s_ * 0.26))
+        can = QPainterPath()
+        can.moveTo(s_ * 0.24, s_ * 0.3)
+        can.lineTo(s_ * 0.3, s_ * 0.88)
+        can.lineTo(s_ * 0.7, s_ * 0.88)
+        can.lineTo(s_ * 0.76, s_ * 0.3)
+        p.drawPath(can)
+        for x_ in (0.41, 0.5, 0.59):
+            p.drawLine(QPointF(s_ * x_, s_ * 0.42), QPointF(s_ * x_, s_ * 0.76))
+    else:                                                # +
+        pen = QPen(c, 2.0)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.drawLine(QPointF(s_ * 0.5, s_ * 0.2), QPointF(s_ * 0.5, s_ * 0.8))
+        p.drawLine(QPointF(s_ * 0.2, s_ * 0.5), QPointF(s_ * 0.8, s_ * 0.5))
+    p.end()
+    return QIcon(pm)
+
+
+def action_button(kind: str, text: str, cb, tip: str = ""):
+    """An icon with a one-word caption under it (trigger rows: Test / Edit / Delete)."""
+    from PyQt6.QtWidgets import QToolButton
+    b = QToolButton()
+    b.setIcon(action_icon(kind))
+    b.setIconSize(QSize(18, 18))
+    b.setText(T(text))
+    b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+    b.setAutoRaise(True)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.setMinimumWidth(44)
+    b.setToolTip(T(tip) if tip else "")
+    b.setProperty("noTranslate", True)
+    col = ACTION_COLORS.get(kind, "#c5c9d8")
+    b.setStyleSheet("QToolButton{color:#aab0c4;font-size:10px;border:none;border-radius:6px;padding:2px 4px;"
+                    "background:transparent}QToolButton:hover{background:#232838;color:%s}" % col)
+    if cb:
+        b.clicked.connect(cb)
+    return b
+
+
+def section_card(title: str, icon: str = ""):
+    """A framed group with a title row – keeps the parts of a long settings page clearly apart.
+    → (frame, body layout, title row layout)."""
+    fr = QFrame()
+    fr.setObjectName("secCard")
+    fr.setStyleSheet("QFrame#secCard{background:#151926;border:1px solid #2a3042;border-radius:10px}"
+                     "QFrame#secCard QLabel{background:transparent;border:none}")
+    v = QVBoxLayout(fr)
+    v.setContentsMargins(8, 8, 8, 9)
+    v.setSpacing(7)
+    head = QHBoxLayout()
+    t = QLabel((icon + " " if icon else "") + T(title))
+    t.setProperty("noTranslate", True)
+    t.setStyleSheet("font-weight:700;font-size:13px;color:#e6e8ef")
+    head.addWidget(t)
+    head.addStretch()
+    v.addLayout(head)
+    return fr, v, head
+
+
 def button(text, cb=None, obj=None, tip=None) -> QPushButton:
     b = QPushButton(text)
     if obj:
@@ -612,9 +815,9 @@ class GroupHeader(QFrame):
         lay.addWidget(self.active)
         lay.addWidget(label(T("{n} trigger" if count == 1 else "{n} triggers").format(n=count), muted=True))
         lay.addStretch()
-        lay.addWidget(button("+", lambda: on_add(name), "ghost", "Add a trigger to this group"))
-        lay.addWidget(button("✎", lambda: on_rename(name), "ghost", "Rename group"))
-        lay.addWidget(button("✕", lambda: on_delete(name), "ghost", "Delete group"))
+        lay.addWidget(action_button("add", "Add", lambda: on_add(name), "Add a trigger to this group"))
+        lay.addWidget(action_button("edit", "Rename", lambda: on_rename(name), "Rename group"))
+        lay.addWidget(action_button("delete", "Delete", lambda: on_delete(name), "Delete group"))
         if name != "General":
             self.active.setProperty("noTranslate", True)    # user-made group names stay as typed
         translate_tree(self)
@@ -641,9 +844,11 @@ class BindingRow(QFrame):
         self.key = label(b.action_text(), "keyChip")
         top.addWidget(self.key)
         top.addStretch()
-        top.addWidget(button("▶", lambda: on_test(self), "ghost", "Test: run this trigger in 3 s"))
-        top.addWidget(button("✎", lambda: on_edit(self), "ghost", "Edit"))
-        top.addWidget(button("✕", lambda: on_delete(self), "ghost", "Delete"))
+        top.setSpacing(2)
+        top.addWidget(action_button("test", "Test", lambda: on_test(self), "Test: run this trigger in 3 s"))
+        top.addWidget(action_button("edit", "Edit", lambda: on_edit(self), "Edit this trigger (or double-click it)"))
+        top.addWidget(action_button("delete", "Delete", lambda: on_delete(self), "Delete this trigger"))
+        self._on_edit = on_edit
         v.addLayout(top)
         bot = QHBoxLayout()
         self.bar = GlowBar(b.color, height=8, show_text=False)
@@ -657,6 +862,9 @@ class BindingRow(QFrame):
         self.key.setProperty("noTranslate", True)
         translate_tree(self)
         self.refresh()
+
+    def mouseDoubleClickEvent(self, e):                 # double-click a trigger to edit it
+        self._on_edit(self)
 
     def refresh(self):
         b = self.b
@@ -802,6 +1010,7 @@ class MainWindow(QMainWindow):
         self._train_timer.start(5000)
         self._quitting = False
         self._rate: deque = deque(maxlen=600)
+        self.games = GamesController(self)               # chat games: poll / raffle (games_ui.py)
 
         self._build()
         self.view.on_mark_bot = self.mark_bot
@@ -830,13 +1039,14 @@ class MainWindow(QMainWindow):
         cl.addWidget(self._build_pack_bar())
         split = QSplitter()
         split.setHandleWidth(1)
+        self.split = split
         cl.addWidget(split, 1)
         self.setCentralWidget(central)
 
         side = QWidget()
         side.setObjectName("sidebar")
         side.setMinimumWidth(360)
-        side.setMaximumWidth(520)
+        side.setMaximumWidth(640)
         sv = QVBoxLayout(side)
         sv.setContentsMargins(16, 14, 16, 12)
         sv.setSpacing(10)
@@ -888,6 +1098,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._tab_channels(), "Channels")
         self.tabs.addTab(self._tab_triggers(), "Triggers")
         self.tabs.addTab(self._tab_look(), "Appearance")
+        self.tabs.addTab(self.games.tab, "Games")
         sv.addWidget(self.tabs, 1)
         split.addWidget(side)
 
@@ -914,14 +1125,16 @@ class MainWindow(QMainWindow):
         self.viewer_bar = ViewerBar()
         pv.addWidget(self.viewer_bar)
         self.progress = ProgressStrip(self.style_.bar_height, self.style_.bar_font)
+        self.progress.set_look(*self._bar_look())
         pv.addWidget(self.progress)
+        pv.addWidget(self.games.panel)
         self.view = ChatView(self.images, self.style_, main=True)
         pv.addWidget(self.view, 1)
         self.last_lbl = label("", muted=True)
         pv.addWidget(self.last_lbl)
         split.addWidget(pane)
         split.setStretchFactor(1, 1)
-        split.setSizes([400, 840])
+        split.setSizes([470, 770])
 
     def _scroll(self, inner: QWidget) -> QScrollArea:
         sa = QScrollArea()
@@ -1028,32 +1241,26 @@ class MainWindow(QMainWindow):
         r.addWidget(self.master, 1)
         v.addLayout(r)
 
+        # a clear way to add a trigger, right under the on/off switch
+        add = button("+  Add trigger", lambda: self.add_binding(), "primary",
+                     "A trigger presses a key (or blocks one, shows a picture …) when chat types a word enough times")
+        add.setMinimumHeight(38)
+        v.addWidget(add)
         r = QHBoxLayout()
-        r.addWidget(label("Send keys as", muted=True))
-        self.key_mode = QComboBox()
-        self.key_mode.addItem("Scan codes (games – recommended)", True)
-        self.key_mode.addItem("Virtual keys (desktop apps)", False)
-        self.key_mode.currentIndexChanged.connect(
-            lambda: setattr(self.sender, "use_scancode", self.key_mode.currentData()))
-        r.addWidget(self.key_mode, 1)
+        r.addWidget(button("+  New group", self.add_group), 1)
+        r.addWidget(button("Reset points", self.reset_points, "ghost", "Set every trigger's points back to 0"), 1)
         v.addLayout(r)
-
-        self.count_bots_cb = QCheckBox("Bot messages count toward triggers")
-        self.count_bots_cb.setToolTip("Off: messages from bots (e.g. RestreamBot relaying another chat) "
-                                      "never add points, so relayed words aren't counted twice.")
-        self.count_bots_cb.toggled.connect(lambda on: setattr(self.bm, "count_bots", on))
-        v.addWidget(self.count_bots_cb)
 
         self.elev_warn = QLabel()
         self.elev_warn.setWordWrap(True)
         self.elev_warn.setObjectName("pillWarn")
         self.elev_warn.hide()
         v.addWidget(self.elev_warn)
-
-        self.exclusive_cb = QCheckBox("Only one group active at a time (e.g. switch game)")
-        self.exclusive_cb.setToolTip("Ticking a group's Active box un-ticks all other groups")
-        self.exclusive_cb.toggled.connect(lambda on: setattr(self, "exclusive_groups", on))
-        v.addWidget(self.exclusive_cb)
+        self.bind_help = label("☑ turns a trigger on / off · Test, Edit and Delete are next to each trigger "
+                               "(or double-click a trigger to edit it)", muted=True)
+        self.bind_help.setWordWrap(True)
+        self.bind_help.setStyleSheet("background:#151926;border:1px dashed #2a3042;border-radius:8px;padding:5px 8px")
+        v.addWidget(self.bind_help)
 
         inner = QWidget()
         self.bind_lay = QVBoxLayout(inner)
@@ -1066,23 +1273,105 @@ class MainWindow(QMainWindow):
         self.bind_lay.insertWidget(0, self.empty_bind)
         v.addWidget(self._scroll(inner), 3)
 
+        # settings for all triggers, in their own frame
+        card, cv, _h = section_card("Trigger settings", "⚙")
         r = QHBoxLayout()
-        r.addWidget(button("+  Add trigger", lambda: self.add_binding(), "primary"))
-        r.addWidget(button("+  New group", self.add_group))
-        r.addWidget(button("Reset points", self.reset_points))
-        v.addLayout(r)
+        r.addWidget(label("Send keys as", muted=True))
+        self.key_mode = QComboBox()
+        self.key_mode.addItem("Scan codes (games – recommended)", True)
+        self.key_mode.addItem("Virtual keys (desktop apps)", False)
+        self.key_mode.currentIndexChanged.connect(
+            lambda: setattr(self.sender, "use_scancode", self.key_mode.currentData()))
+        r.addWidget(self.key_mode, 1)
+        cv.addLayout(r)
+        self.count_bots_cb = QCheckBox("Bot messages count toward triggers")
+        self.count_bots_cb.setToolTip("Off: messages from bots (e.g. RestreamBot relaying another chat) "
+                                      "never add points, so relayed words aren't counted twice.")
+        self.count_bots_cb.toggled.connect(lambda on: setattr(self.bm, "count_bots", on))
+        cv.addWidget(self.count_bots_cb)
+        self.exclusive_cb = QCheckBox("Only one group active at a time (e.g. switch game)")
+        self.exclusive_cb.setToolTip("Ticking a group's Active box un-ticks all other groups")
+        self.exclusive_cb.toggled.connect(lambda on: setattr(self, "exclusive_groups", on))
+        cv.addWidget(self.exclusive_cb)
+        self.trig_bars_theme_cb = QCheckBox("Bars follow the chat theme")
+        self.trig_bars_theme_cb.setToolTip("On: the trigger bars get the theme's colours, texture and shape." + chr(10) +
+                                           "Off: each bar uses the colour set in its trigger.")
+        self.trig_bars_theme_cb.toggled.connect(lambda on: (self._set("bars_follow_theme", on),
+                                                            self._sync_bars_theme_cbs()))
+        cv.addWidget(self.trig_bars_theme_cb)
+        # bar size for all bars (each trigger can still be bigger / smaller: its editor ▸ Bar size)
+        self.trig_bar = {}
+        for key_, text_, lo_, hi_ in (("bar_height", "Bar height", 6, 60), ("bar_font", "Bar text size", 8, 30)):
+            r = QHBoxLayout()
+            l_ = label(text_)
+            l_.setFixedWidth(112)
+            r.addWidget(l_)
+            sl_ = QSlider(Qt.Orientation.Horizontal)
+            sl_.setRange(lo_, hi_)
+            val_ = label("", muted=True)
+            val_.setFixedWidth(40)
+            sl_.valueChanged.connect(lambda x, k=key_, lb=val_: (lb.setText(f"{x}px"), self._set(k, x),
+                                                                  self._sync_bar_sliders()))
+            r.addWidget(sl_, 1)
+            r.addWidget(val_)
+            cv.addLayout(r)
+            self.trig_bar[key_] = (sl_, val_)
+        v.addWidget(card)
 
-        v.addWidget(label("Activity", "h2"))
+        card, cv, _h = section_card("Activity", "📜")
         self.activity = QListWidget()
-        self.activity.setStyleSheet("QListWidget{background:#151821;border:1px solid #2a3042;"
+        self.activity.setStyleSheet("QListWidget{background:#11141d;border:1px solid #2a3042;"
                                     "border-radius:8px;padding:4px;} QListWidget::item{padding:3px;}")
-        v.addWidget(self.activity, 1)
+        self.activity.setMinimumHeight(110)
+        cv.addWidget(self.activity, 1)
+        v.addWidget(card, 1)
         self._refresh_master()
         return w
 
-    LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("bots", "🤖", "Bots"),
-                     ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("obs", "📺", "OBS"),
+    LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("motion", "🎬", "Motion"),
+                     ("bots", "🤖", "Bots"), ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("obs", "📺", "OBS"),
                      ("backup", "💾", "Backup"))
+
+    CARD_ICONS = {"Emoji rain": "🌧", "Viewer count": "👁", "Counter colours": "🎨", "Shape": "🔷", "Events": "🎉",
+                  "Special effects": "✨", "Bots": "🤖", "Progress bars": "📊", "OBS browser source": "📺",
+                  "Backup": "💾", "Updates": "🔄", "Animation": "🎬"}
+
+    def _card_page(self, key: str, lay: QVBoxLayout):
+        """Group a settings page into framed cards: a new card starts at each big heading (label "h2"); the parts
+        before the first heading get a card named after the page.  Existing cards stay as they are."""
+        items = []
+        while lay.count():
+            items.append(lay.takeAt(0))
+        card_v = None
+        page_name = next((t for k, _i, t in self.LOOK_SECTIONS if k == key), key)
+
+        def new_card(title, icon):
+            nonlocal card_v
+            fr, card_v, _h = section_card(title, icon)
+            lay.addWidget(fr)
+
+        for it in items:
+            w_ = it.widget()
+            if w_ is not None and w_.objectName() == "secCard":
+                lay.addWidget(w_)
+                card_v = None
+                continue
+            if isinstance(w_, QLabel) and w_.objectName() == "h2":
+                new_card(w_.text(), self.CARD_ICONS.get(w_.text(), "•"))
+                w_.hide()
+                w_.deleteLater()
+                continue
+            if card_v is None:
+                if it.spacerItem() is not None:
+                    lay.addItem(it)
+                    continue
+                new_card(page_name, next((i for k, i, _t in self.LOOK_SECTIONS if k == key), "•"))
+            if w_ is not None:
+                card_v.addWidget(w_)
+            elif it.layout() is not None:
+                card_v.addLayout(it.layout())
+            elif it.spacerItem() is not None:
+                card_v.addItem(it)
 
     def show_look_section(self, key: str):
         if key not in self._look_index:
@@ -1136,13 +1425,16 @@ class MainWindow(QMainWindow):
         def row(text, widget, stretch=True):
             r = QHBoxLayout()
             l = label(text)
-            l.setFixedWidth(130)
+            l.setFixedWidth(112)
             r.addWidget(l)
             r.addWidget(widget, 1 if stretch else 0)
             if not stretch:
                 r.addStretch()
             v.addLayout(r)
 
+        _style_page = v
+        _text_card, v, _h = section_card("🔤 Text and layout")
+        _style_page.addWidget(_text_card)
         self.font_box = QFontComboBox()
         self.font_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.font_box.setMinimumContentsLength(8)
@@ -1168,44 +1460,70 @@ class MainWindow(QMainWindow):
         self.layout_box.currentIndexChanged.connect(lambda: self._set("layout", self.layout_box.currentData()))
         row("Layout", self.layout_box)
 
-        # theme presets: one click sets all chat colours
+        # theme presets: one click sets all chat colours – each group in its own frame
+        page_v = v = _style_page
+        card, v, _h = section_card("🎨 Theme")
         r = QHBoxLayout()
-        l = label("Theme")
-        l.setFixedWidth(130)
-        r.addWidget(l, 0, Qt.AlignmentFlag.AlignTop)
         grid = theme_grid(self.apply_theme)
         r.addLayout(grid)
         r.addStretch()
         v.addLayout(r)
         self._theme_row, self._theme_grid = r, grid
+        page_v.addWidget(card)
         # downloaded themes and special looks (packs from GitHub or a file – no app update needed)
-        v.addWidget(label("Downloaded themes and looks", "h3"))
-        ph = label("New themes and special looks for streamers come as small packs – RetChat downloads them from "
-                   "GitHub, no app update needed.", muted=True)
-        ph.setWordWrap(True)
-        v.addWidget(ph)
+        card, v, head = section_card("📦 Downloaded themes and looks")
+        self.pack_count_lbl = label("", muted=True)
+        self.pack_count_lbl.setProperty("noTranslate", True)
+        v.addWidget(self.pack_count_lbl)
+        self.pack_details_btn = QPushButton(T("Details ▾"))
+        self.pack_details_btn.setObjectName("ghost")
+        self.pack_details_btn.setCheckable(True)
+        self.pack_details_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pack_details_btn.setProperty("noTranslate", True)
+        self.pack_details_btn.setToolTip(T("Show the installed packs (remove one with ✕) and how packs work"))
+        head.addWidget(self.pack_details_btn)
         pr_ = QHBoxLayout()
         self.pack_get_btn = button("🔄  Get new themes", lambda: self.check_packs(True), "primary",
                                    "Look on GitHub for new or updated themes and looks and download them")
-        pr_.addWidget(self.pack_get_btn)
-        pr_.addWidget(button("📥  Install from file…", self.install_pack_file, None,
+        pr_.addWidget(self.pack_get_btn, 1)
+        pr_.addWidget(button("📥  From file…", self.install_pack_file, None,
                              "Install a pack folder or .zip – e.g. one an AI made – after checking it"))
-        pr_.addStretch()
+        fb = button("📁", self.open_packs_folder, "ghost", "Open packs folder")
+        fb.setFixedWidth(38)
+        pr_.addWidget(fb)
         v.addLayout(pr_)
-        pr2 = QHBoxLayout()
-        pr2.addWidget(button("📁  Open packs folder", self.open_packs_folder, "ghost"))
-        pr2.addStretch()
-        v.addLayout(pr2)
-        self.pack_status = label("", muted=True)
+        self.pack_status = AutoHideLabel("")
+        self.pack_status.setProperty("muted", True)
         self.pack_status.setWordWrap(True)
         self.pack_status.setProperty("noTranslate", True)
+        self.pack_status.setVisible(False)
         v.addWidget(self.pack_status)
+        self.pack_details = QWidget()                        # hidden until "Details" is pressed
+        dv = QVBoxLayout(self.pack_details)
+        dv.setContentsMargins(0, 2, 0, 0)
+        dv.setSpacing(6)
+        ph = label("New themes and special looks for streamers come as small packs – RetChat downloads them from "
+                   "GitHub, no app update needed.", muted=True)
+        ph.setWordWrap(True)
+        dv.addWidget(ph)
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("color:#2a3042;background:#2a3042;max-height:1px;border:none")
+        dv.addWidget(sep)
         self.pack_list_box = QWidget()
         self.pack_list = QVBoxLayout(self.pack_list_box)
         self.pack_list.setContentsMargins(0, 0, 0, 0)
-        self.pack_list.setSpacing(3)
-        v.addWidget(self.pack_list_box)
+        self.pack_list.setSpacing(4)
+        dv.addWidget(self.pack_list_box)
+        self.pack_details.setVisible(False)
+        v.addWidget(self.pack_details)
+        self.pack_details_btn.toggled.connect(
+            lambda on: (self.pack_details.setVisible(on),
+                        self.pack_details_btn.setText(T("Details ▴") if on else T("Details ▾"))))
+        page_v.addWidget(card)
         self.refresh_packs_ui()
+        card, v, _h = section_card("✨ Big theme effects")
+        self._burst_card = card
         btip = ("Effect and game themes: some messages get a big theme effect – Thunder strikes lightning, "
                 "Matrix a code storm, Football scores a goal, PUBG drops a supply crate…")
         self.burst_cb = QCheckBox("Big effects on messages")
@@ -1214,7 +1532,7 @@ class MainWindow(QMainWindow):
                                                   self._burst_chance_info()))
         v.addWidget(self.burst_cb)
         rb = QHBoxLayout()
-        rb.addSpacing(22)
+        rb.addSpacing(12)
         rb.addWidget(label("For:"))
         self.burst_box = QComboBox()
         for k_, t_ in (("both", "VIP / mod / sub + random"), ("special", "VIP / mod / sub"),
@@ -1223,6 +1541,8 @@ class MainWindow(QMainWindow):
         self.burst_box.setToolTip(btip)
         self.burst_box.currentIndexChanged.connect(
             lambda i: (self._set("theme_bursts", self.burst_box.itemData(i) or "both"), self._burst_chance_info()))
+        self.burst_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.burst_box.setMinimumContentsLength(8)
         rb.addWidget(self.burst_box, 1)
         rb.addWidget(button("Test", self._test_burst, tip="Play the big effect of the theme now"))
         v.addLayout(rb)
@@ -1239,6 +1559,9 @@ class MainWindow(QMainWindow):
                                  "whole-screen and OBS choices of Emoji rain.")
         self.train_cb.toggled.connect(lambda on: self._set("theme_rain", on))
         v.addWidget(self.train_cb)
+        page_v.addWidget(self._burst_card)
+        _col_card, v, _h = section_card("🖌 Colours and sizes")
+        page_v.addWidget(_col_card)
 
         self.color_btns = {}
         for key, text in (("color_text", "Message colour"), ("color_user", "Name colour"),
@@ -1259,7 +1582,7 @@ class MainWindow(QMainWindow):
             sl.valueChanged.connect(lambda x: (val.setText(f"{x}{unit}"), self._set(key, x / scale if scale != 1 else x)))
             r = QHBoxLayout()
             l = label(text)
-            l.setFixedWidth(130)
+            l.setFixedWidth(112)
             r.addWidget(l)
             r.addWidget(sl, 1)
             r.addWidget(val)
@@ -1267,19 +1590,25 @@ class MainWindow(QMainWindow):
             return sl, val
         self.bub_sl, self.bub_lbl = pct_slider("Message opacity", "bubble_alpha")
         self.alpha_sl, self.alpha_lbl = pct_slider("Background opacity", "bg_alpha")
+        self.fxa_sl, self.fxa_lbl = pct_slider("Animation opacity", "fx_alpha")
+        self.fxa_sl.setToolTip("Effect, game and pack themes: how strong their animations are (falling code, lightning, "
+                               "embers, characters …). Separate from the background – they stay at background 0.")
         self.ns_sl, self.ns_lbl = pct_slider("Name size", "name_scale", 50, 130)
         self.ns_sl.setToolTip("Size of the user name compared with the message text")
         self.rad_sl, self.rad_lbl = pct_slider("Corner roundness", "radius", 0, 30, 1, "px")
         self.bw_sl, self.bw_lbl = pct_slider("Border thickness", "border_width", 0, 6, 1, "px")
+        v = page_v
 
         v = page("messages")
+        import motion_page as _mp
         self.anim_box = QComboBox()
-        for k, t in (("side", "Slide in from its side"), ("right", "Slide in from the right"),
-                     ("left", "Slide in from the left"), ("fade", "Fade in"), ("none", "No animation")):
-            self.anim_box.addItem(t, k)
-        self.anim_box.setToolTip("How new messages appear. Older messages glide up to make room.")
-        self.anim_box.currentIndexChanged.connect(lambda: self._set("anim_in", self.anim_box.currentData()))
-        row("New message", self.anim_box)
+        self.anim_box.addItem("The theme's own (or slide in)", "auto")
+        for k in motion.PRESET_ORDER:
+            self.anim_box.addItem(_mp.PRESET_NAMES.get(k, k), "preset:" + k)
+        self.anim_box.addItem("🎬 My animation (Motion section)", "custom")
+        self.anim_box.setToolTip("How messages appear, move and leave. Make your own in the 🎬 Motion section.")
+        self.anim_box.currentIndexChanged.connect(self._on_motion_box)
+        row("Animation", self.anim_box)
 
         self.fade_spin = QSpinBox()
         self.fade_spin.setRange(0, 3600)
@@ -1325,7 +1654,7 @@ class MainWindow(QMainWindow):
 
         v = page("rain")
         v.addWidget(label("Emoji rain", "h2"))
-        self.rain_cb = QCheckBox("Rain the emoji / GIF emote of a message over the chat")
+        self.rain_cb = QCheckBox("Rain a message's emoji / GIF over the chat")
         self.rain_cb.toggled.connect(lambda on: self._set("rain_enabled", on))
         v.addWidget(self.rain_cb)
         self.rain_trig_cb = QCheckBox("Only for messages that count toward a trigger")
@@ -1363,7 +1692,7 @@ class MainWindow(QMainWindow):
         v = page("viewers")
         v.addWidget(label("Viewer count", "h2"))
         vh = label("Live viewers of your connected channels. The total always counts every site; the site "
-                   "ticks only choose which numbers are shown. Colours follow the theme. For OBS use the "
+                   "ticks only choose which numbers are shown. For OBS use the "
                    "\"Viewers\" link in the OBS section below.", muted=True)
         vh.setWordWrap(True)
         v.addWidget(vh)
@@ -1412,8 +1741,59 @@ class MainWindow(QMainWindow):
         vw2.addWidget(button("Close counters", self.close_viewer_windows, "ghost", "Close all viewer counters"))
         vw2.addStretch()
         v.addLayout(vw2)
+        v.addWidget(label("Counter colours", "h2"))
+        self.vfollow_cb = QCheckBox("Follow the chat theme")
+        self.vfollow_cb.setToolTip("On: the counters take their colours from the chat theme (a theme can bring its own). "
+                                   "Off: use the colours below, whatever the chat theme is.")
+        self.vfollow_cb.toggled.connect(lambda on: (self._set("viewers_follow_theme", on), self._sync_look_widgets()))
+        v.addWidget(self.vfollow_cb)
+        self.vcolor_btns = {}
+        for key, text in (("viewers_outline", "Outline"), ("viewers_fill", "Inside"), ("viewers_text", "Text"),
+                          ("viewers_accent", "Total: colour 1"), ("viewers_accent2", "Total: colour 2"),
+                          ("viewers_accent_text", "Total: text")):
+            b = QPushButton()
+            b.setFixedSize(46, 26)
+            b.clicked.connect(lambda _, k=key: self._pick_color(k))
+            self.vcolor_btns[key] = b
+            row(text, b, stretch=False)
+        vc = QHBoxLayout()
+        vc.addWidget(button("Copy colours from the theme", self._viewer_colors_from_theme, "ghost",
+                            "Start your own counter colours from what the current theme uses"))
+        vc.addStretch()
+        v.addLayout(vc)
+
+        v = page("motion")
+        self.motion_page = _mp.MotionPage(self)
+        v.addWidget(self.motion_page)
 
         v = page("messages")
+        v.addSpacing(8)
+        v.addWidget(label("Shape", "h2"))
+        self.shape_box = QComboBox()
+        self.shape_box.addItem("The theme's shape", "theme")
+        self.shape_box.addItem("My shape (below)", "custom")
+        self.shape_box.setToolTip("Use the shape the theme brings, or your own corners, slant, sizes and picture shape")
+        self.shape_box.currentIndexChanged.connect(lambda: (self._set("shape_source", self.shape_box.currentData()),
+                                                            self._sync_look_widgets()))
+        row("Message shape", self.shape_box)
+        self.corner_box = QComboBox()
+        for k, t in (("round", "Round"), ("cut", "Cut (angled)"), ("notch", "Notch"), ("square", "Square"),
+                     ("scoop", "Scoop (curved in)")):
+            self.corner_box.addItem(t, k)
+        self.corner_box.setToolTip("The corner size is “Corner roundness” in the Style section")
+        self.corner_box.currentIndexChanged.connect(lambda: self._set("shape_corner", self.corner_box.currentData()))
+        row("Corners", self.corner_box)
+        self.slant_sl, self.slant_lbl = pct_slider("Slant", "shape_slant", -20, 20, 1, "px")
+        self.pad_sl, self.pad_lbl = pct_slider("Padding", "shape_pad", 50, 200)
+        self.tabh_sl, self.tabh_lbl = pct_slider("Name tab height", "shape_tab", 50, 250)
+        self.avshape_box = QComboBox()
+        for k, t in (("circle", "Circle"), ("rounded", "Rounded square"), ("square", "Square"), ("hexagon", "Hexagon"),
+                     ("diamond", "Diamond"), ("octagon", "Octagon"), ("none", "No picture")):
+            self.avshape_box.addItem(t, k)
+        self.avshape_box.currentIndexChanged.connect(lambda: self._set("avatar_shape", self.avshape_box.currentData()))
+        row("Picture shape", self.avshape_box)
+        self.avsz_sl, self.avsz_lbl = pct_slider("Picture size", "avatar_scale", 50, 200)
+        self.gap_sl, self.gap_lbl = pct_slider("Space between", "line_gap", 0, 30, 1, "px")
         v.addSpacing(8)
         v.addWidget(label("Events", "h2"))
         eh = label("Channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements "
@@ -1427,8 +1807,8 @@ class MainWindow(QMainWindow):
         v.addWidget(self.events_cb)
         from PyQt6.QtWidgets import QGridLayout as _QGE
         eg = _QGE()
-        eg.setContentsMargins(22, 0, 0, 0)
-        eg.setHorizontalSpacing(10)
+        eg.setContentsMargins(12, 0, 0, 0)
+        eg.setHorizontalSpacing(6)
         self.event_cbs = {}
         for n_, (kind, ico, text, _col) in enumerate(EVENT_KINDS):
             c = QCheckBox(f"{ico} {T(text)}")
@@ -1515,22 +1895,28 @@ class MainWindow(QMainWindow):
         v = page("style")
         v.addSpacing(8)
         v.addWidget(label("Progress bars", "h2"))
-        v.addWidget(label("Each trigger's bar colour is set in the trigger editor (✎).", muted=True))
+        v.addWidget(label("Each trigger's bar colour and size are set in its editor (Edit).", muted=True))
 
         def slider_row(text, lo, hi, key):
             sl = QSlider(Qt.Orientation.Horizontal)
             sl.setRange(lo, hi)
             val = label("", muted=True)
             val.setFixedWidth(46)
-            sl.valueChanged.connect(lambda x: (val.setText(f"{x}px"), self._set(key, x)))
+            sl.valueChanged.connect(lambda x: (val.setText(f"{x}px"), self._set(key, x),
+                                               self._sync_bar_sliders() if key in ("bar_height", "bar_font") else None))
             r = QHBoxLayout()
             l = label(text)
-            l.setFixedWidth(130)
+            l.setFixedWidth(112)
             r.addWidget(l)
             r.addWidget(sl, 1)
             r.addWidget(val)
             v.addLayout(r)
             return sl, val
+        self.bars_theme_cb = QCheckBox("Bars follow the chat theme")
+        self.bars_theme_cb.setToolTip("On: the trigger bars get the theme's colours, texture and shape." + chr(10) +
+                                      "Off: each bar uses the colour set in its trigger.")
+        self.bars_theme_cb.toggled.connect(lambda on: (self._set("bars_follow_theme", on), self._sync_bars_theme_cbs()))
+        v.addWidget(self.bars_theme_cb)
         self.barh_sl, self.barh_lbl = slider_row("Bar height", 6, 60, "bar_height")
         self.barf_sl, self.barf_lbl = slider_row("Bar text size", 8, 32, "bar_font")
 
@@ -1583,7 +1969,7 @@ class MainWindow(QMainWindow):
         self.obs_links = {}
         for key, text, q in (("all", "Chat + bars", ""), ("chat", "Chat only", "?bars=0"),
                              ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only"),
-                             ("viewers", "Viewers", "?viewers=only")):
+                             ("viewers", "Viewers", "?viewers=only"), ("game", "Game", "?game=only")):
             r = QHBoxLayout()
             l = label(text)
             l.setFixedWidth(90)
@@ -1643,6 +2029,9 @@ class MainWindow(QMainWindow):
         self.upd_status.setWordWrap(True)
         ur.addWidget(self.upd_status, 1)
         v.addLayout(ur)
+        for key_, lay_ in pages.items():                     # every page in framed sections, like the Style page
+            if key_ != "motion":
+                self._card_page(key_, lay_)
         for lay_ in pages.values():
             lay_.addStretch()
         self.show_look_section("style")
@@ -1652,12 +2041,17 @@ class MainWindow(QMainWindow):
                 cb_.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                 cb_.setMinimumContentsLength(6)
         self.rain_mon_box.setMinimumContentsLength(12)          # "1: 3440×1440" stays readable
+        for cb_ in self.fx_boxes.values():                       # Special effects: three per row must fit
+            cb_.setMinimumContentsLength(3)
+            cb_.setMinimumWidth(56)
         return w
 
     # ── appearance ────────────────────────────────────────────────────────────
     def _sync_look_widgets(self):
         st = self.style_
         extra = (self.layout_box, self.bub_sl, self.ns_sl, self.rad_sl, self.bw_sl, self.anim_box, self.fade_spin,
+                 self.shape_box, self.corner_box, self.slant_sl, self.pad_sl, self.tabh_sl, self.avshape_box,
+                 self.avsz_sl, self.gap_sl, self.vfollow_cb,
                  self.rain_cb, self.rain_trig_cb,
                  self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb,
                  self.viewers_cb, self.viewers_ov_cb, self.viewers_total_cb, self.viewers_sites_cb,
@@ -1701,7 +2095,24 @@ class MainWindow(QMainWindow):
             cb.setEnabled(st.viewers_sites)
         self.bw_sl.setValue(st.border_width)
         self.bw_lbl.setText(f"{st.border_width}px")
-        self.anim_box.setCurrentIndex(max(0, self.anim_box.findData(st.anim_in)))
+        self._sync_motion_box()
+        self.shape_box.setCurrentIndex(max(0, self.shape_box.findData(st.shape_source)))
+        self.corner_box.setCurrentIndex(max(0, self.corner_box.findData(st.shape_corner)))
+        self.avshape_box.setCurrentIndex(max(0, self.avshape_box.findData(st.avatar_shape)))
+        for sl, lb, val, unit in ((self.slant_sl, self.slant_lbl, st.shape_slant, "px"),
+                                  (self.pad_sl, self.pad_lbl, int(round(st.shape_pad * 100)), "%"),
+                                  (self.tabh_sl, self.tabh_lbl, int(round(st.shape_tab * 100)), "%"),
+                                  (self.avsz_sl, self.avsz_lbl, int(round(st.avatar_scale * 100)), "%"),
+                                  (self.gap_sl, self.gap_lbl, st.line_gap, "px")):
+            sl.setValue(int(val))
+            lb.setText(f"{int(val)}{unit}")
+        own = st.shape_source == "custom"
+        for w_ in (self.corner_box, self.slant_sl, self.pad_sl, self.tabh_sl, self.avshape_box, self.avsz_sl):
+            w_.setEnabled(own)
+        self.vfollow_cb.setChecked(st.viewers_follow_theme)
+        for k_, b_ in self.vcolor_btns.items():
+            b_.setStyleSheet(f"background:{getattr(st, k_)}; border:1px solid #3a4158; border-radius:6px;")
+            b_.setEnabled(not st.viewers_follow_theme)
         self.fade_spin.setValue(int(st.fade_after))
         self.fade_only_cb.blockSignals(True)
         self.fade_only_cb.setChecked(st.fade_overlay_only)
@@ -1710,6 +2121,8 @@ class MainWindow(QMainWindow):
         self.ns_lbl.setText(f"{int(round(st.name_scale * 100))}%")
         self.barh_sl.setValue(st.bar_height)
         self.barh_lbl.setText(f"{st.bar_height}px")
+        self._sync_bar_sliders()
+        self._sync_bars_theme_cbs()
         self.barf_sl.setValue(st.bar_font)
         self.barf_lbl.setText(f"{st.bar_font}px")
         self.font_box.setCurrentFont(QFont(st.font_family))
@@ -1717,6 +2130,10 @@ class MainWindow(QMainWindow):
         self.size_lbl.setText(f"{st.font_size}px")
         self.alpha_sl.setValue(int(st.bg_alpha * 100))
         self.alpha_lbl.setText(f"{int(st.bg_alpha * 100)}%")
+        self.fxa_sl.blockSignals(True)
+        self.fxa_sl.setValue(int(round(st.fx_alpha * 100)))
+        self.fxa_sl.blockSignals(False)
+        self.fxa_lbl.setText(f"{int(round(st.fx_alpha * 100))}%")
         self.dir_box.setCurrentIndex(max(0, self.dir_box.findData(st.direction)))
         self.max_spin.setValue(st.max_messages)
         for k, cb in self.checks.items():
@@ -1739,12 +2156,19 @@ class MainWindow(QMainWindow):
             self._restyle.timeout.connect(self._apply_style)
         self._restyle.start(150)
 
+    def _bar_look(self):
+        """(spec, texture) of the trigger bars – the chat theme's look, or (None, None) when they don't follow it."""
+        look = bar_look.spec(self.style_)
+        return look, (bar_look.texture_image(look, self.style_) if look else None)
+
     def _apply_style(self):
         self.view.apply_style()
         self.progress.set_size(self.style_.bar_height, self.style_.bar_font)
+        self.progress.set_look(*self._bar_look())
         if self.overlay:
             self.overlay.view.apply_style()
             self.overlay.progress.set_size(self.style_.bar_height, self.style_.bar_font)
+            self.overlay.progress.set_look(*self._bar_look())
             self.overlay.viewer_bar.set_theme(self.style_)
         self.viewer_bar.set_theme(self.style_)
         for w in self.viewer_windows:
@@ -1849,16 +2273,26 @@ class MainWindow(QMainWindow):
         c = QColor(st.bg)
         cfg = {k: getattr(st, k) for k in ("font_family", "font_size", "color_text", "color_user",
                                            "show_platform", "show_badges", "max_messages",
-                                           "bar_height", "bar_font")}
+                                           "bar_height", "bar_font", "bars_follow_theme")}
         cfg["bg_rgba"] = f"rgba({c.red()},{c.green()},{c.blue()},{st.bg_alpha:.2f})"
         bc = QColor(st.bubble_bg)
         cfg["bubble_rgba"] = f"rgba({bc.red()},{bc.green()},{bc.blue()},{st.bubble_alpha:.2f})"
         cfg.update(layout=st.layout, radius=st.radius, show_time=st.show_time, anim_in=st.anim_in,
                    fade_after=st.fade_after, border_width=st.border_width, border_color=st.border_color,
                    name_scale=st.name_scale, show_avatars=st.show_avatars, rain_in_chat=st.rain_obs_chat,
-                   theme_fx=st.theme_fx, font_family=st.family(), bg_alpha=st.bg_alpha, lang=i18n.LANG)
+                   theme_fx=st.theme_fx, font_family=st.family(), bg_alpha=st.bg_alpha, lang=i18n.LANG,
+                   fx_alpha=st.fx_alpha)
         pk = packs.pack_of_fx(st.theme_fx)                   # a downloaded pack theme: send its description
         cfg["pack"] = {"id": pk["id"], "theme": pk["theme"]} if pk and pk.get("theme") else None
+        cfg["motion"] = motion.to_js(motion.resolve(st, pr_motion(st.theme_fx) or theme_look.motion(st)))   # checked JS
+        cfg["shape"] = msg_shape.to_js(msg_shape.from_style(st) if st.shape_source == "custom"
+                                       else pr_shape(st.theme_fx) or theme_look.shape(st))
+        evs = theme_look.event_spec(st)
+        cfg["evkind"] = {} if evs.get("texture") else theme_tex.kind_css(evs)   # a texture per event kind (like the app)
+        cfg["evcard"] = theme_look.css(evs, "none" if cfg["evkind"] else "")     # this theme's event card
+        cfg["msgtex"] = theme_tex.css_for(st)                         # this theme's own message texture
+        cfg["msgtab"] = theme_tex.css_tab_for(st)                     # …and its name-tab texture, if it has one
+        cfg["bars"] = bar_look.css(st)                                # trigger bars in the theme's look (None = off)
         nc = QColor(st.name_bg)
         cfg["name_rgba"] = f"rgba({nc.red()},{nc.green()},{nc.blue()},{st.bubble_alpha:.2f})"
         self.obs.publish("config", cfg)
@@ -1869,7 +2303,7 @@ class MainWindow(QMainWindow):
         if m.get("event"):
             lk = event_look(m)
             ev = {k: lk.get(k, "") for k in ("kind", "icon", "user", "rest", "note", "img")}
-            ev["color"] = lk["color"]
+            ev["color"] = theme_look.kind_color(theme_look.event_spec(st), lk["kind"], lk["color"])
         return {
             "id": f"{m.get('source', '')}|{m.get('id', '')}",
             "event": ev,
@@ -1892,6 +2326,11 @@ class MainWindow(QMainWindow):
             "proxy": m.get("proxy") or "",
             "avatar": m.get("avatar") or "",
             "user_key": m.get("user_key") or "",
+            # motion: kind flags for the formulas (sub, mod, trigger …), the event name and a fixed random seed
+            "mf": (mf := motion.flags_of(m, bool(m.get("_trigger")), bool(special_for(m)))),
+            "mk": motion.kind_of(mf),
+            "ev_kind": m.get("event") or "",
+            "seed": motion.seed_of(m.get("id") or m.get("_shown_at") or ""),
         }
 
     def _obs_progress(self):
@@ -1901,7 +2340,7 @@ class MainWindow(QMainWindow):
         for b in self.visible_bars():
             if True:
                 out.append({"id": str(id(b)), "color": b.color, "acc": min(b.acc, b.threshold),
-                            "threshold": b.threshold, "label": b.bar_label()})
+                            "threshold": b.threshold, "label": b.bar_label(), "scale": b.bar_scale})
         self.obs.publish("progress", out)
 
     def _set_fx(self, plat: str, role: str, code: str):
@@ -1911,9 +2350,79 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self, theme_: dict):
         for k, val in theme_.items():
-            if k == "bg_alpha":                    # a theme never changes the user's background opacity
+            if k in ("bg_alpha", "fx_alpha"):      # a theme never changes the user's background / animation opacity
                 continue
             setattr(self.style_, k, val)
+        self._sync_look_widgets()
+        self._apply_style()
+        self.save_settings()
+
+    def _first_start_size(self):
+        """First start: use most of the screen, with a sidebar wide enough that its settings need no widening."""
+        scr = self.screen() or QApplication.primaryScreen()
+        if scr is None:
+            return
+        ag = scr.availableGeometry()
+        w_, h_ = min(1600, int(ag.width() * 0.9)), min(1000, int(ag.height() * 0.9))
+        self.resize(max(1100, w_), max(700, h_))
+        self.move(ag.x() + (ag.width() - self.width()) // 2, ag.y() + (ag.height() - self.height()) // 2)
+        side = 480 if self.width() >= 1300 else 440
+        self.split.setSizes([side, max(400, self.width() - side)])
+
+    def _sync_bars_theme_cbs(self):
+        on = self.style_.bars_follow_theme
+        for cb_ in (getattr(self, "bars_theme_cb", None), getattr(self, "trig_bars_theme_cb", None)):
+            if cb_ is not None and cb_.isChecked() != on:
+                cb_.blockSignals(True)
+                cb_.setChecked(on)
+                cb_.blockSignals(False)
+
+    def _sync_bar_sliders(self):
+        """The bar size sliders live in two places (Triggers and Appearance ▸ Progress bars) – keep both in step."""
+        st = self.style_
+        for key_, sl_, lb_ in (("bar_height", getattr(self, "barh_sl", None), getattr(self, "barh_lbl", None)),
+                               ("bar_font", getattr(self, "barf_sl", None), getattr(self, "barf_lbl", None))):
+            val_ = getattr(st, key_)
+            pairs = [(sl_, lb_)] + ([self.trig_bar[key_]] if hasattr(self, "trig_bar") else [])
+            for s_, l_ in pairs:
+                if s_ is not None and s_.value() != val_:
+                    s_.blockSignals(True)
+                    s_.setValue(val_)
+                    s_.blockSignals(False)
+                if l_ is not None:
+                    l_.setText(f"{val_}px")
+
+    def _on_motion_box(self):
+        src = self.anim_box.currentData() or "auto"
+        self.style_.motion_source = src
+        if src.startswith("preset:") and src[7:] in ("side", "left", "right", "fade", "none"):
+            self.style_.anim_in = src[7:]                # older versions / the OBS fallback keep working
+        elif src == "auto":
+            self.style_.anim_in = "side"
+        self._set("motion_source", src)
+        if src == "custom":
+            self.show_look_section("motion")
+
+    def _sync_motion_box(self):
+        st = self.style_
+        src = st.motion_source or "auto"
+        if src == "auto" and st.anim_in != "side":
+            src = "preset:" + st.anim_in                 # settings from before 4.6
+        self.anim_box.blockSignals(True)
+        self.anim_box.setCurrentIndex(max(0, self.anim_box.findData(src)))
+        self.anim_box.blockSignals(False)
+
+    def _viewer_colors_from_theme(self):
+        from viewers_view import ViewerTheme
+        import copy as _copy
+        st = _copy.copy(self.style_)
+        st.viewers_follow_theme = True
+        th = ViewerTheme(st)
+        for key, c in (("viewers_outline", th.chip_border), ("viewers_fill", th.chip_bg), ("viewers_text", th.chip_text),
+                       ("viewers_accent", th.accent), ("viewers_accent2", th.accent2),
+                       ("viewers_accent_text", th.on_accent)):
+            setattr(self.style_, key, c.name())
+        self.style_.viewers_follow_theme = False
         self._sync_look_widgets()
         self._apply_style()
         self.save_settings()
@@ -2081,6 +2590,7 @@ class MainWindow(QMainWindow):
             kind = announce_kind(msg.get("text", "")) if msg["bot"] and self.style_.events_from_bots else None
             if kind:                                # "Thanks for the follow @x" from KickBot → an event card
                 events_from_bot(msg, kind)
+        self.games.on_message(msg)                      # votes / raffle entries / mod game commands
         fired = (self.bm.process(msg) if self.triggers_on and not msg.get("event") else [])
         self.messages.append(msg)
         self.view.add_message(msg)
@@ -2378,6 +2888,7 @@ class MainWindow(QMainWindow):
 
     def _on_delete(self, ev: dict):
         """Remove messages a moderator deleted from the app, the overlay and OBS."""
+        self.games.on_delete(ev)                        # a deleted / banned viewer's vote or entry goes too
         src = ev.get("source", "")
         ids = set(ev.get("ids") or [])
         uk, uid, every = ev.get("user_key") or "", ev.get("uid") or "", bool(ev.get("all"))
@@ -2997,6 +3508,10 @@ class MainWindow(QMainWindow):
         self._theme_row.insertLayout(idx, self._theme_grid)
 
     def refresh_packs_ui(self):
+        if hasattr(self, "pack_count_lbl"):
+            allp = packs.all_packs()
+            dl = sum(1 for p_ in allp if p_.get("source") != "bundled")
+            self.pack_count_lbl.setText(T("{n} installed · {d} downloaded").format(n=len(allp), d=dl))
         while self.pack_list.count():
             it_ = self.pack_list.takeAt(0)
             if it_.widget():
@@ -3093,13 +3608,30 @@ class MainWindow(QMainWindow):
         info = self._update_info
         if not info or self._updating:
             return
+        # where to save it: the usual place (next to RetChat.exe, else Downloads …) unless the user picks another
+        name = info.get("name") or f"RetChat_{info['version']}.exe"
+        start = str(updater.download_dir() / name)
+        while True:
+            path_, _f = QFileDialog.getSaveFileName(self, T("Where to save RetChat {v}").format(v=info["version"]),
+                                                    start, T("Programs (*.exe)"))
+            if not path_:
+                return                                   # cancelled: nothing downloaded
+            target = Path(path_)
+            if target.suffix.lower() != ".exe":
+                target = target.with_name(target.name + ".exe")
+            if updater.can_write(target.parent):
+                break
+            QMessageBox.warning(self, T("Update"), T("RetChat can't write to {folder} – please choose another folder "
+                                                     "(e.g. Downloads).").format(folder=str(target.parent)))
+            start = str(updater.download_dir() / target.name)
         self._updating = True
         self.upd_btn.setEnabled(False)
         self.upd_btn.setText(T("Downloading…"))
 
         def work():
             try:
-                path = updater.download(info, progress=lambda d, t: self.bridge.update_progress.emit(d, t))
+                path = updater.download(info, folder=target.parent, name=target.name,
+                                        progress=lambda d, t: self.bridge.update_progress.emit(d, t))
                 self.bridge.update_ready.emit(str(path))
             except Exception as exc:
                 self.bridge.update_failed.emit(str(exc), True)
@@ -3219,7 +3751,9 @@ class MainWindow(QMainWindow):
         self.overlay.view.set_messages(list(self.messages))
         self.overlay.viewer_bar.set_theme(self.style_)
         self._refresh_viewers()
+        self.overlay.progress.set_look(*self._bar_look())
         self.overlay.progress.rebuild(self.visible_bars())
+        self.games.attach_overlay(self.overlay)
         geo = getattr(self, "_overlay_geo", None)
         if geo:
             self.overlay.setGeometry(*geo)
@@ -3306,6 +3840,7 @@ class MainWindow(QMainWindow):
         return {
             "version": VERSION,
             "geometry": bytes(self.saveGeometry().toBase64()).decode(),
+            "split": bytes(self.split.saveState().toBase64()).decode() if hasattr(self, "split") else "",
             "targets": [r.target.to_str() for r in self.rows.values()],
             "connected": [r.target.to_str() for r in self.rows.values() if r.state != "stopped"],
             "routes": {r.target.to_str(): r.route_mode for r in self.rows.values()},
@@ -3317,6 +3852,7 @@ class MainWindow(QMainWindow):
             "exclusive_groups": self.exclusive_groups,
             "check_updates": self.check_updates,
             "check_packs": self.check_packs_on,
+            "seen_packs": dict(NEW_PACKS["seen"] or {}),
             "style": self.style_.to_dict(),
             "scancode": self.sender.use_scancode,
             "animate": self.images.animate,
@@ -3329,6 +3865,7 @@ class MainWindow(QMainWindow):
                     "lan": self.obs_lan.isChecked(), "ip": self.obs_ip.currentText().strip()},
             "overlay_geo": getattr(self, "_overlay_geo", None),
             "viewer_windows": [w.to_cfg() for w in self.viewer_windows],
+            "games": self.games.to_cfg(),
             "tab": self.tabs.currentIndex(),
             "lang": getattr(self, "_lang_next", i18n.LANG),
         }
@@ -3354,6 +3891,14 @@ class MainWindow(QMainWindow):
         if data.get("geometry"):
             from PyQt6.QtCore import QByteArray
             self.restoreGeometry(QByteArray.fromBase64(data["geometry"].encode()))
+        else:                                        # first start: a roomy window, settings fully visible
+            self._first_start_size()
+        if data.get("split"):
+            try:
+                from PyQt6.QtCore import QByteArray
+                self.split.restoreState(QByteArray.fromBase64(data["split"].encode()))
+            except Exception:
+                pass
         saved_style = data.get("style", {}) or {}
         self.style_.__dict__.update(ChatStyle.from_dict(saved_style).__dict__)
         if saved_style and "name_bg" not in saved_style:    # before the name tab existed
@@ -3398,6 +3943,15 @@ class MainWindow(QMainWindow):
         self.exclusive_groups = bool(data.get("exclusive_groups", False))
         self.check_updates = bool(data.get("check_updates", True))
         self.check_packs_on = bool(data.get("check_packs", True))
+        seen = data.get("seen_packs")
+        if not isinstance(seen, dict):               # first time with this version: nothing new yet except what 4.6 adds
+            seen = {} if data else {p_["id"]: p_["version"] for p_ in packs.all_packs()}
+            for p_ in packs.all_packs():
+                if p_["id"] in EXAMPLE_PACKS:
+                    seen[p_["id"]] = p_["version"]
+        NEW_PACKS["seen"] = {str(k): str(v) for k, v in seen.items()}
+        NEW_PACKS["on_seen"] = lambda: (self.rebuild_theme_grid(), self.save_settings())
+        self.rebuild_theme_grid()
         self.packs_cb.blockSignals(True)
         self.packs_cb.setChecked(self.check_packs_on)
         self.packs_cb.blockSignals(False)
@@ -3426,6 +3980,7 @@ class MainWindow(QMainWindow):
                             route=routes.get(pt.to_str() if pt else t, "direct"))
         self.add_err.hide()
         self.tabs.setCurrentIndex(int(data.get("tab", 0)))
+        self.games.load_cfg(data.get("games") or {})
         if migrated:
             self.view.log(T("Imported your channels and triggers from RetChat 1.x. Press Connect to start."))
         elif not self.rows:

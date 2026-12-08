@@ -54,6 +54,7 @@ class ObsServer:
         self._config: dict = {}
         self._progress: list = []
         self._viewers: dict = {}                 # last viewer counts (sent to pages that open later)
+        self._chatgame: dict = {}                # the running chat game (poll / raffle), see obs_games.py
         self._sessions: Dict[str, aiohttp.ClientSession] = {}
         self.lan = False
         # image URLs that appeared in chat → proxy route. /img only fetches these, so the
@@ -122,6 +123,8 @@ class ObsServer:
                 self._progress = data
             elif event == "viewers":
                 self._viewers = data
+            elif event == "chatgame":
+                self._chatgame = data if data.get("kind") else {}
             elif event == "msg":
                 data["_t"] = time.time()             # so replays know how old the message is
                 self._recent.append(data)
@@ -172,6 +175,8 @@ class ObsServer:
             await resp.write(ev("progress", self._progress))
             if self._viewers:
                 await resp.write(ev("viewers", self._viewers))
+            if self._chatgame:
+                await resp.write(ev("chatgame", self._chatgame))
             for m in list(self._recent):
                 await resp.write(ev("msg", {**m, "old": True, "age": time.time() - m.get("_t", time.time())}))
             while True:
@@ -302,7 +307,7 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:
           font-size:var(--size);color:var(--text)}
 #wrap{position:fixed;inset:0;display:flex;flex-direction:column;padding:8px;box-sizing:border-box}
 #bars{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
-.bar{position:relative;height:var(--barh);border-radius:calc(var(--barh)/2);background:rgba(20,22,32,.78);
+.bar{position:relative;height:calc(var(--barh) * var(--bs,1));border-radius:calc(var(--barh) * var(--bs,1) / 2);background:rgba(20,22,32,.78);
      border:1px solid color-mix(in srgb,var(--c) 45%,transparent);overflow:visible}
 .fill{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;width:0;
       background:linear-gradient(90deg,color-mix(in srgb,var(--c) 75%,#000),color-mix(in srgb,var(--c) 70%,#fff));
@@ -310,10 +315,46 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:
 .fill::after{content:"";position:absolute;left:3px;right:3px;top:1px;height:45%;border-radius:inherit;
              background:rgba(255,255,255,.14)}
 .label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;
-       font-size:var(--barfont);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);white-space:nowrap}
+       font-size:calc(var(--barfont) * min(var(--bs,1), 2));color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);white-space:nowrap}
 .bar.glow{animation:glow .7s ease-in-out 3}
 .bar.glow .fill{width:100%!important;transition:width .25s}
 @keyframes glow{0%,100%{box-shadow:0 0 4px var(--c)}50%{box-shadow:0 0 18px 6px var(--c),0 0 36px 10px var(--c)}}
+.trk{position:absolute;inset:0;border-radius:inherit}
+/* "Bars follow the chat theme" (bar_look.py): the theme's track, fill palette, texture, shape, segments and glow */
+body.bth .bar{background:none;border:none;border-radius:0;--bh:calc(var(--barh) * var(--bs,1));
+  filter:drop-shadow(0 0 calc(var(--bglow) * 7px) color-mix(in srgb,var(--bglowc) calc(var(--bglow) * 55%),transparent))}
+body.bth .bar::before{content:"";position:absolute;inset:0;background:var(--bbd);clip-path:var(--bclip,none);border-radius:var(--brad)}
+body.bth .trk{inset:var(--bbw);overflow:hidden;background:var(--bt);clip-path:var(--bclip,none);border-radius:var(--brad)}
+body.bth .trk::before{content:"";position:absolute;inset:0;background:var(--btex);opacity:calc(var(--btexo) * .45)}
+body.bth.bseg .trk{background:repeating-linear-gradient(90deg,transparent 0 calc(var(--segw) - .5px),rgba(0,0,0,.27) calc(var(--segw) - .5px) calc(var(--segw) + .5px))
+  0 100%/100% 65% no-repeat,var(--bt)}       /* faint ticks (a health bar), not separate blocks */
+body.bth .fill{border-radius:0;
+  background:linear-gradient(180deg,rgba(255,255,255,var(--bgloss)) 0 45%,transparent 45%),
+  linear-gradient(90deg,color-mix(in srgb,var(--f1) 85%,#000),var(--f2))}
+body.bth .fill::after{inset:0;left:0;right:0;top:0;height:auto;border-radius:0;background:var(--ftex,var(--btex));opacity:var(--btexo)}
+body.bth.bseg .fill{background:repeating-linear-gradient(90deg,transparent 0 calc(var(--segw) - .5px),rgba(0,0,0,.27) calc(var(--segw) - .5px) calc(var(--segw) + .5px))
+  0 100%/100% 65% no-repeat,
+  linear-gradient(180deg,rgba(255,255,255,var(--bgloss)) 0 45%,transparent 45%),linear-gradient(90deg,color-mix(in srgb,var(--f1) 85%,#000),var(--f2))}
+.flab{display:none}
+body.bth .fill{overflow:hidden}
+body.bth .label,body.bth .flab{font-family:var(--bfont);text-shadow:0 1px 2px rgba(0,0,0,.55)}
+body.bth .label{color:var(--btlab);clip-path:inset(0 0 0 var(--fp,0%))}     /* light text only over the empty track */
+body.bth .bar.glow .label{clip-path:inset(0 0 0 100%)}
+body.bth .flab{display:flex;position:absolute;z-index:1;top:calc(-1 * var(--bbw));bottom:calc(-1 * var(--bbw));left:calc(-1 * var(--bbw));
+  width:var(--barw);align-items:center;justify-content:center;font-weight:700;white-space:nowrap;color:var(--flabc,var(--blab));text-shadow:none;
+  font-size:calc(var(--barfont) * min(var(--bs,1), 2))}
+body.bth.bcaps .label,body.bth.bcaps .flab{text-transform:uppercase}
+body.bth .bar.glow{animation:bglow .7s ease-in-out 3}
+@keyframes bglow{50%{filter:drop-shadow(0 0 10px var(--bglowc)) drop-shadow(0 0 22px var(--bglowc))}}
+body.bsh-round .bar{--brad:calc(var(--bh) / 2)}body.bsh-soft .bar{--brad:min(6px,calc(var(--bh) / 3))}
+body.bsh-square .bar{--brad:1.5px}body.bsh-cut .bar,body.bsh-slant .bar,body.bsh-pixel .bar{--brad:0}
+body.bsh-cut .bar{--bk:min(calc(var(--bh) * .45),10px);
+  --bclip:polygon(var(--bk) 0,100% 0,100% calc(100% - var(--bk)),calc(100% - var(--bk)) 100%,0 100%,0 var(--bk))}
+body.bsh-slant .bar{--bk:min(calc(var(--bh) * .5),12px);--bclip:polygon(var(--bk) 0,100% 0,calc(100% - var(--bk)) 100%,0 100%)}
+body.bsh-pixel .bar{--bk:max(2px,calc(var(--bh) / 6));
+  --bclip:polygon(var(--bk) 0,calc(100% - var(--bk)) 0,calc(100% - var(--bk)) var(--bk),100% var(--bk),100% calc(100% - var(--bk)),
+    calc(100% - var(--bk)) calc(100% - var(--bk)),calc(100% - var(--bk)) 100%,var(--bk) 100%,var(--bk) calc(100% - var(--bk)),
+    0 calc(100% - var(--bk)),0 var(--bk),var(--bk) var(--bk))}
 #chat{flex:1;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;
       background:var(--bg);border-radius:10px;padding:6px 12px}
 .row{display:flex;align-items:flex-start;gap:8px;margin-top:calc(var(--gap) + 6px);max-width:100%;
@@ -347,19 +388,37 @@ body.noav .avatar{display:none}
 .row.evrow{align-self:flex-start}
 .row.evrow[dir=rtl]{align-self:flex-end}
 .evt{position:relative;display:block;max-width:100%;box-sizing:border-box;padding:.5em .9em .5em 1em;line-height:1.45;
-  border-radius:12px;border:1.2px solid color-mix(in srgb,var(--ec) 75%,transparent);overflow-wrap:anywhere;
-  background:linear-gradient(90deg,color-mix(in srgb,var(--ec) 34%,transparent),color-mix(in srgb,var(--ec) 6%,transparent)),var(--bubble,rgba(29,33,48,.9));
-  box-shadow:0 0 10px color-mix(in srgb,var(--ec) 55%,transparent);animation:evflare 1.6s ease-out}
-.evt[dir=rtl]{background:linear-gradient(270deg,color-mix(in srgb,var(--ec) 34%,transparent),color-mix(in srgb,var(--ec) 6%,transparent)),var(--bubble,rgba(29,33,48,.9));padding:.5em 1em .5em .9em}
-.evt::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:4px;border-radius:12px 0 0 12px;background:var(--ec)}
-.evt[dir=rtl]::before{border-radius:0 12px 12px 0}
+  border-radius:var(--evrad,12px);border:var(--evbw,1.2px) solid var(--evbd,color-mix(in srgb,var(--ec) 75%,transparent));
+  overflow:hidden;overflow-wrap:anywhere;isolation:isolate;color:var(--evtx,inherit);font-family:var(--evfont,var(--font));
+  background:linear-gradient(90deg,color-mix(in srgb,var(--ec) 16%,transparent),transparent 60%),var(--evbg,var(--bubble,rgba(29,33,48,.9)));
+  animation:evflare 1.6s ease-out}
+/* the theme's event card (theme_look.py): colours, pattern, texture, shape – the glow sits on the row so cut corners keep it */
+.row.evrow{filter:drop-shadow(0 0 calc(var(--evglow,10px)/2) var(--evglowc,var(--ec)))}
+.evt[dir=rtl]{background:linear-gradient(270deg,color-mix(in srgb,var(--ec) 16%,transparent),transparent 60%),var(--evbg,var(--bubble,rgba(29,33,48,.9)));padding:.5em 1em .5em .9em}
+.evt::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--evtex,none);opacity:var(--evtexo,.5)}
+.evt::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:var(--evbarw,4px);background:var(--ec)}
+body.evbar-top .evt::before{inset:0 0 auto 0;width:auto;height:var(--evbarw,4px)}
+body.evbar-bottom .evt::before{inset:auto 0 0 0;width:auto;height:var(--evbarw,4px)}
+body.evbar-none .evt::before{display:none}
+body.evc-square .evt{border-radius:0}
+body.evc-cut .evt{border-radius:0;--evk:min(var(--evrad,10px),1.1em);clip-path:polygon(var(--evk) 0,calc(100% - var(--evk)) 0,100% var(--evk),
+  100% calc(100% - var(--evk)),calc(100% - var(--evk)) 100%,var(--evk) 100%,0 calc(100% - var(--evk)),0 var(--evk))}
+body.evc-ticket .evt{-webkit-mask:radial-gradient(circle at 0 50%,transparent 7px,#000 7.5px) left/51% 100% no-repeat,
+  radial-gradient(circle at 100% 50%,transparent 7px,#000 7.5px) right/51% 100% no-repeat;
+  mask:radial-gradient(circle at 0 50%,transparent 7px,#000 7.5px) left/51% 100% no-repeat,
+  radial-gradient(circle at 100% 50%,transparent 7px,#000 7.5px) right/51% 100% no-repeat}
+body.evcaps .evt .eu{text-transform:uppercase;letter-spacing:.04em}
 .evt img.plat{height:1.3em;vertical-align:middle;margin-inline-end:.35em}
 .evt .ei{margin-inline-end:.3em}
 .evt img.eimg{height:2.2em;vertical-align:middle;margin-inline-end:.35em}
-.evt .eu{font-weight:800;color:color-mix(in srgb,var(--ec) 70%,white)}
+.evt .eu{font-weight:800;color:var(--evname,color-mix(in srgb,var(--ec) 70%,white))}
 .evt .en{display:block;margin-top:.2em;font-style:italic;font-size:.92em;opacity:.85}
 body.tfx-minecraft .evt{border-radius:0}
-@keyframes evflare{0%{box-shadow:0 0 26px var(--ec);filter:brightness(1.35)}100%{box-shadow:0 0 10px color-mix(in srgb,var(--ec) 55%,transparent)}}
+/* the built-in theme's own texture in the message box + name tab (theme_tex.py, same tile as the app) */
+body.ttex.bubbles .msg .box{background-image:var(--ttbox)!important;background-repeat:repeat!important;background-size:auto!important;background-position:0 0!important}
+body.ttex.bubbles .msg .head{background-image:var(--tttab,var(--ttbox))!important;background-repeat:repeat!important;background-size:auto!important;background-position:0 0!important}
+body.ttex:not(.bubbles) .msg{background-image:var(--ttbox)}
+@keyframes evflare{0%{filter:brightness(1.4)}100%{filter:none}}
 .reply{display:flex;align-items:center;gap:.45em;width:max-content;max-width:100%;box-sizing:border-box;
   font-size:.8em;line-height:1.4;white-space:nowrap;overflow:hidden;margin:0 0 .35em;padding:.2em .75em .2em .6em;
   border-radius:7px;border-inline-start:3px solid var(--user);text-shadow:none;
@@ -444,7 +503,8 @@ body.tfx-aurora .msg:not(.trig):not([class*=" fx-"]){animation:taur 12s linear i
 @keyframes taur{0%,100%{filter:drop-shadow(0 0 3px #4dffb0) drop-shadow(0 0 9px #4dffb0)}
   33%{filter:drop-shadow(0 0 3px #4dd8ff) drop-shadow(0 0 9px #4dd8ff)}
   66%{filter:drop-shadow(0 0 3px #a77bff) drop-shadow(0 0 9px #a77bff)}}
-/* big theme effects ("burst"): lightning, code storm, flames, colour wave, neon rings */
+#fxbg{position:fixed;left:0;top:0;pointer-events:none;z-index:0;border-radius:10px;opacity:var(--fxa,.8);display:none}
+/* big theme effects ("burst"): lightning, code storm, flames, colour wave, neon tear */
 #fxl{position:fixed;inset:0;pointer-events:none;z-index:15;overflow:hidden}
 .fxflash{position:absolute;inset:0;opacity:0;animation:fxflash .95s ease-out forwards}
 @keyframes fxflash{0%{opacity:.42}10%{opacity:.06}18%{opacity:.34}34%{opacity:.04}46%{opacity:.2}100%{opacity:0}}
@@ -474,11 +534,11 @@ body.viewersonly #viewers{display:flex}
 #viewers.col{flex-direction:column;align-items:flex-start}
 #viewers.right{left:auto;right:14px} #viewers.right.col{align-items:flex-end}
 .vchip{display:flex;align-items:center;gap:calc(var(--vs)*8px);padding:calc(var(--vs)*8px) calc(var(--vs)*16px);
-  border-radius:999px;background:var(--vbg,rgba(14,16,26,.80));border:1px solid var(--vbd,rgba(255,255,255,.14));
+  border-radius:var(--vrad,999px);background:var(--vbg,rgba(14,16,26,.80));border:1px solid var(--vbd,rgba(255,255,255,.14));
   box-shadow:0 8px 22px rgba(0,0,0,.35);color:var(--vtx,#fff);font-weight:800;font-size:calc(var(--vs)*22px);line-height:1;
   font-variant-numeric:tabular-nums;transition:transform .25s ease,opacity .3s ease}
 .vchip img{width:1.15em;height:1.15em;object-fit:contain}
-.vchip.total{background:linear-gradient(135deg,var(--vacc,#7cc4ff),var(--vacc2,#3a4158));border-color:transparent;
+.vchip.total{background:linear-gradient(135deg,var(--vacc,#7cc4ff),var(--vacc2,#3a4158));border-color:var(--vtb,transparent);
   color:var(--von,#fff);box-shadow:0 8px 26px color-mix(in srgb,var(--vacc,#7cc4ff) 40%,transparent)}
 .vchip .lbl{font-weight:600;font-size:.62em;opacity:.9;letter-spacing:.04em}
 .vchip svg{width:1.15em;height:1.15em}
@@ -495,7 +555,11 @@ body.viewersonly #viewers{display:flex}
   100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot));opacity:0}}
 /*GAMECSS*/
 /*PACKCSS*/
+/*MOTIONCSS*/
+/*SHAPECSS*/
+/*CHARCSS*/
 /*STREAMERCSS*/
+/*CHATGAMECSS*/
 /* ── special users (drplague / drxplague, ttvgirl, r3stive): own animated look, see special_users.py ── */
 .msg.sp{position:relative;--spw:3.9em;--sph:5em;min-height:var(--sph)}
 body:not(.bubbles) .msg.sp{--spw:2.8em;--sph:3.4em;padding-inline-end:calc(4px + var(--spw))!important}
@@ -618,10 +682,23 @@ function img(src,cls,title,fallback){const i=document.createElement('img');i.src
   if(title)i.title=title;if(fallback)i.onerror=()=>{i.onerror=null;i.src=fallback};return i}
 function via(u,p){return '/img?u='+encodeURIComponent(u)+'&p='+encodeURIComponent(p||'')}
 function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
+  for(const k of [...document.body.classList])if(/^ev(c|bar)-|^evcaps$/.test(k))document.body.classList.remove(k);
+  document.body.classList.toggle('ttex',!!c.msgtex);if(c.msgtex)r.setProperty('--ttbox',c.msgtex);else r.removeProperty('--ttbox');
+  if(c.msgtab)r.setProperty('--tttab',c.msgtab);else r.removeProperty('--tttab');
+  if(c.evcard){for(const [k,v] of Object.entries(c.evcard.vars||{})){if(v)r.setProperty(k,v);else r.removeProperty(k)}   // theme event card
+    document.body.classList.add('evc-'+(c.evcard.corners||'round'),'evbar-'+(c.evcard.bar||'start'));if(c.evcard.caps)document.body.classList.add('evcaps')}
   for(const k of [...document.body.classList])if(k.startsWith('tfx-'))document.body.classList.remove(k);
   if(c.theme_fx&&c.theme_fx!=='none')document.body.classList.add('tfx-'+c.theme_fx);
   document.body.classList.toggle('gbg',GAMEFX.includes(c.theme_fx));
   r.setProperty('--bga',Math.max(0,Math.min(1,+(c.bg_alpha??0))));
+  r.setProperty('--fxa',Math.max(0,Math.min(1,+(c.fx_alpha??0.8))));     // theme animations: their own opacity
+  fxbgApply(c);
+  for(const k of [...document.body.classList])if(/^(bth|bseg|bcaps|bsh-.*)$/.test(k))document.body.classList.remove(k);
+  if(c.bars_follow_theme!==false&&c.bars){const B=c.bars;               // trigger bars in the theme's look
+    for(const [k,v] of Object.entries(B.vars||{}))r.setProperty(k,v);
+    document.body.classList.add('bth','bsh-'+(B.shape||'round'));if(B.segments)document.body.classList.add('bseg');
+    if(B.caps)document.body.classList.add('bcaps')}
+  if(LASTBARS)renderBars(LASTBARS);                                     // re-colour the bars right away
   if(c.font_files&&c.font_files.length){            // RetChat sends the font file itself
     let fs=document.getElementById('rcfont');
     if(!fs){fs=document.createElement('style');fs.id='rcfont';document.head.append(fs)}
@@ -642,7 +719,9 @@ function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
   r.setProperty('--ns',c.name_scale??.8); r.setProperty('--namebg',c.name_rgba||'rgba(42,48,70,.88)');
   document.body.classList.toggle('noav',c.show_avatars===false);
   document.documentElement.lang=c.lang||'en';
-  packApply(c.pack||null)}
+  moSet(c.motion||null);
+  packApply(c.pack||null);
+  shSet(c.shape||null,c.pack&&c.pack.id,c.border_width)}
 function fadeSecs(){return fade>0?fade:(+cfg.fade_after||0)}
 function inAnim(m){const a=cfg.anim_in||'side';
   if(m.old||a==='none')return 'noanim'; if(a==='fade')return 'fadein';
@@ -662,6 +741,9 @@ function addMsg(m){
     const e=m.event, row=document.createElement('div');row.className='row evrow';row.dir=m.rtl?'rtl':'ltr';
     if(m.id)row.dataset.mid=m.id;
     const c=document.createElement('div');c.className='evt';c.dir=m.rtl?'rtl':'ltr';c.style.setProperty('--ec',e.color||'#7c5cff');
+    row.style.setProperty('--ec',e.color||'#7c5cff');                 // the row's glow follows the kind
+    const kt=cfg.evkind&&(cfg.evkind[e.kind]||cfg.evkind.notice);    // every kind has its own card texture
+    if(kt){c.style.setProperty('--evtex',kt);c.style.setProperty('--evtexo','.95')}
     if(cfg.show_platform!==false&&m.platform)c.append(img('/logo/'+m.platform+'.png','plat',m.platform));
     const ic=document.createElement('span');ic.className='ei';ic.textContent=e.icon||'🔔';c.append(ic);
     if(e.img)c.append(img(via(e.img,m.proxy),'eimg',''));
@@ -684,12 +766,18 @@ function addMsg(m){
     return r};
   const hasReply=m.reply&&(m.reply.user||m.reply.text);
   const head=document.createElement('span');head.className='head';
-  if(cfg.show_platform!==false&&m.platform)head.append(img('/logo/'+m.platform+'.png','plat',m.platform));
-  if(cfg.show_badges!==false)for(const b of m.badges||[]){
+  const BS=PK&&PK.theme&&PK.theme.badges,icons=[];          // a pack theme may restyle the badges (obs_packs bdEl)
+  if(cfg.show_platform!==false&&m.platform&&(!BS||BS.platform)){const p=img('/logo/'+m.platform+'.png','plat',m.platform);
+    icons.push(BS?bdEl(BS,m.platform,p):p)}
+  if(cfg.show_badges!==false&&(!BS||BS.show))for(const b of m.badges||[]){
     const fb=b.icon?'/icon/'+b.icon+'.png':null;
-    if(b.url)head.append(img(via(b.url,m.proxy),'badge',b.title,fb)); else if(fb)head.append(img(fb,'badge',b.title))}
+    let el=b.url?img(via(b.url,m.proxy),'badge',b.title,fb):(fb?img(fb,'badge',b.title):null);
+    if(BS)el=bdEl(BS,bdKind(b),el);if(el)icons.push(el)}
+  const after=!!(BS&&BS.position==='after');
+  if(!after)head.append(...icons);
   const n=document.createElement('bdi');n.className='name';n.textContent=m.username||'?';
   if(m.color)n.style.color=m.color; head.append(n);
+  if(after)head.append(...icons);
   if(bubbles&&cfg.show_time){const tm=document.createElement('span');tm.className='time';
     tm.textContent=new Date().toTimeString().slice(0,5);head.append(tm)}
   const t=document.createElement('bdi');t.className='body';
@@ -708,36 +796,47 @@ function addMsg(m){
   if(m.special)addSpecial(m,d,d.querySelector('.box'),bubbles);
   row.append(avatarEl(m),d);
   placeRow(row,m);
+  shWatch(d);
 }
 function placeRow(row,m){
-  row.style.setProperty('--inanim',inAnim(m));
-  // FLIP: remember where the others are, add the row, then glide them to their new place
-  const others=[...chat.children], before=new Map(others.map(k=>[k,k.getBoundingClientRect().top]));
+  // remember where the others are, add the row, then let the motion formulas glide them (obs_motion.js)
+  const others=[...chat.children].filter(k=>k._mo&&!k._mo.leave),
+        before=new Map(others.map(k=>[k,k.getBoundingClientRect().top]));
   chat.append(row);
-  while(chat.children.length>maxMsgs)chat.firstChild.remove();
-  if(!m.old&&(cfg.anim_in||'side')!=='none')for(const k of others){if(!k.isConnected)continue;
-    const dy=before.get(k)-k.getBoundingClientRect().top;
-    if(Math.abs(dy)>0.5)k.animate([{transform:`translateY(${dy}px)`},{transform:'none'}],{duration:260,easing:'ease-out'})}
+  let live=[...chat.children].filter(k=>!(k._mo&&k._mo.leave));
+  while(live.length>maxMsgs){const old=live.shift();if(m.old)old.remove();else moLeave(old,1)}
+  moPlace(row,m,before);
   const fs=fadeSecs();
-  if(fs>0){const left=m.old?Math.max(0,fs-(m.age||0)):fs;
-    setTimeout(()=>{row.classList.add('out');setTimeout(()=>row.remove(),900)},left*1000)}
+  if(fs>0){const left=m.old?Math.max(0,fs-(m.age||0)):fs;row._mo.fadeAt=row._mo.born+left;
+    setTimeout(()=>{if(row.isConnected&&!row._mo.leave){row._mo.leave={t0:row._mo.fadeAt,d:moExitD()};
+      setTimeout(()=>{moUnslice(row);row.remove()},moExitD()*1000+60)}},left*1000)}
+  row._kinds=moKinds(m);
+  if(!m.old){moReact(row,row._kinds);chTrigger(row._kinds,row)}
 }
 function setAvatar(a){
   for(const row of chat.querySelectorAll('.row')){
     if(row.dataset.uk!==a.user_key)continue;
     const old=row.querySelector('.avatar');
     if(old&&old.tagName!=='IMG')old.replaceWith(img(via(a.avatar,a.proxy),'avatar',''))}}
-function renderBars(list){
+var LASTBARS=null;
+function renderBars(list){LASTBARS=list;
   const ids=new Set(list.map(b=>b.id));
   for(const el of [...bars.children]) if(!ids.has(el.dataset.id)) el.remove();
   list.forEach((b,i)=>{let el=bars.querySelector(`[data-id="${b.id}"]`);
     if(!el){el=document.createElement('div');el.className='bar';el.dataset.id=b.id;
-      el.innerHTML='<div class="fill"></div><div class="label"></div>';bars.append(el)}
-    el.style.setProperty('--c',b.color||'#7c5cff');
-    el.querySelector('.fill').style.width=Math.min(100,100*b.acc/Math.max(1,b.threshold))+'%';
-    el.querySelector('.label').textContent=b.label;
+      el.innerHTML='<div class="trk"><div class="fill"><div class="flab"></div></div></div><div class="label"></div>';bars.append(el)}
+    el.style.setProperty('--c',b.color||'#7c5cff');el.style.setProperty('--bs',b.scale||1);
+    const T=cfg.bars_follow_theme!==false&&cfg.bars;                    // the chat theme's bar look: palette per bar
+    if(T){const pal=T.palette&&T.palette.length?T.palette[i%T.palette.length]:[b.color,b.color];
+      el.style.setProperty('--f1',pal[0]);el.style.setProperty('--f2',pal[1]);
+      if(pal[2])el.style.setProperty('--flabc',pal[2]);el.style.setProperty('--ftex',pal[3]||'none');   // contrast label + tinted texture
+      if(T.segments)el.style.setProperty('--segw',(Math.max(1,el.clientWidth)/T.segments).toFixed(2)+'px')}
+    const pct=Math.min(100,100*b.acc/Math.max(1,b.threshold));el.querySelector('.fill').style.width=pct+'%';el.style.setProperty('--fp',pct+'%');
+    if(el.dataset.pct!==undefined&&pct>+el.dataset.pct)barFx(el,'progress');el.dataset.pct=pct;   // the theme's step-forward animation
+    el.querySelector('.label').textContent=b.label;el.querySelector('.flab').textContent=b.label;
+    el.style.setProperty('--barw',el.clientWidth+'px');
     if(bars.children[i]!==el)bars.insertBefore(el,bars.children[i])})}
-function celebrate(id){const el=bars.querySelector(`[data-id="${id}"]`);if(!el)return;
+function celebrate(id){const el=bars.querySelector(`[data-id="${id}"]`);if(!el)return;barFx(el,'complete');
   el.classList.remove('glow');void el.offsetWidth;el.classList.add('glow');
   setTimeout(()=>el.classList.remove('glow'),2200)}
 function rain(r){
@@ -769,7 +868,7 @@ const Q_TOTAL=Q.has('total')?Q.get('total')!=='0':null;
 const Q_SITES=Q.has('sites')?(Q.get('sites')==='none'?[]:Q.get('sites').toLowerCase().split(',')):null;
 function renderViewers(v){if(!VIEWERS)return;const box=document.getElementById('viewers');
   const th=v.theme||{};const st=box.style;
-  for(const [k,c] of [['--vacc','accent'],['--vacc2','accent2'],['--von','on_accent'],['--vbg','chip_bg'],['--vbd','chip_border'],['--vtx','chip_text']])
+  for(const [k,c] of [['--vacc','accent'],['--vacc2','accent2'],['--von','on_accent'],['--vbg','chip_bg'],['--vbd','chip_border'],['--vtx','chip_text'],['--vtb','total_border'],['--vrad','radius']])
     if(th[c])st.setProperty(k,th[c]);
   const items=v.items||[];const sites=Q_SITES??(v.sites||items.map(i=>i.platform));
   const showTotal=Q_TOTAL??(v.show_total!==false);
@@ -813,7 +912,7 @@ function playMedia(m){mediaBusy=true;const box=document.getElementById('media');
 const MCH='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎ0123456789';
 function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('fxl');
   const row=[...chat.children].find(r=>r.dataset.mid===b.id);let x=innerWidth/2,y=innerHeight-60;
-  if(row){const m=row.querySelector('.msg');const r=(m||row).getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2;
+  if(row){moReact(row,new Set(['burst']));const m=row.querySelector('.msg');const r=(m||row).getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2;
     if(m){m.classList.remove('burst');void m.offsetWidth;m.classList.add('burst');setTimeout(()=>m.classList.remove('burst'),1700)}}
   const css=getComputedStyle(document.documentElement),user=css.getPropertyValue('--user').trim()||'#7cc4ff',bc=css.getPropertyValue('--bc').trim()||user;
   const add=(el,ms)=>{L.append(el);setTimeout(()=>el.remove(),ms)};
@@ -821,9 +920,53 @@ function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('f
   if(b.pack_effect){packBurst(b,x,y);return}                          // a big effect from a downloaded pack
   if(GAMEFX.includes(b.fx)){gameBurst(b,x,y,L,add,flash,user,bc)}
   else fxBurst(b,x,y,L,add,flash,user,bc)}
+// effect themes: falling code / lightning / embers behind the chat, like the app (chat_view._paint_bgfx).
+// They are animations, not background: they follow "Animation opacity" (--fxa), not "Background opacity".
+var FXBG={fx:'',cv:null,cols:null,emb:null,bolt:null,last:0,raf:0,tick:0};
+function fxbgApply(c){const fx=(c&&c.theme_fx)||'',on=['matrix','thunder','fire'].includes(fx)&&!RAINONLY&&!VIEWERS&&showChat;
+  if(!on){if(FXBG.cv)FXBG.cv.style.display='none';FXBG.fx='';return}
+  if(!FXBG.cv){const cv=document.createElement('canvas');cv.id='fxbg';document.body.prepend(cv);FXBG.cv=cv}
+  if(FXBG.fx!==fx){FXBG.cols=null;FXBG.emb=null;FXBG.bolt=null}
+  FXBG.fx=fx;FXBG.cv.style.display='block';if(!FXBG.raf)FXBG.raf=requestAnimationFrame(fxbgTick)}
+function fxbgTick(ms){FXBG.raf=0;if(!FXBG.fx)return;FXBG.raf=requestAnimationFrame(fxbgTick);
+  if(ms-FXBG.tick<60)return;FXBG.tick=ms;                                   // ~15 fps, like the app
+  const cv=FXBG.cv,ch=document.getElementById('chat'),r=ch.getBoundingClientRect();
+  if(cv.width!==Math.round(r.width)||cv.height!==Math.round(r.height)){cv.width=Math.round(r.width);cv.height=Math.round(r.height)}
+  cv.style.left=r.left+'px';cv.style.top=r.top+'px';
+  const now=ms/1000,dt=Math.min(.2,Math.max(0,now-(FXBG.last||now)));FXBG.last=now;
+  const g=cv.getContext('2d'),w=cv.width,h=cv.height,U=cfg.color_user||'#00ff41',B=cfg.border_color||U,R=(a,b)=>a+Math.random()*(b-a);
+  g.clearRect(0,0,w,h);g.globalAlpha=1;
+  if(FXBG.fx==='matrix'){const step=16,n=Math.max(1,Math.floor(w/step));
+    if(!FXBG.cols||FXBG.cols.length!==n)FXBG.cols=Array.from({length:n},()=>[R(-h,h),R(60,160),Math.floor(R(6,17))]);
+    g.font='14px Consolas,monospace';
+    FXBG.cols.forEach((c,i)=>{c[0]+=c[1]*dt;if(c[0]-c[2]*step>h){c[0]=R(-200,0);c[1]=R(60,160);c[2]=Math.floor(R(6,17))}
+      const head=Math.floor(c[0]/step);
+      for(let k=0;k<c[2];k++){const row=head-k,y=row*step;if(y<-step||y>h+step)continue;
+        g.globalAlpha=k===0?.75:.42*(1-k/c[2]);g.fillStyle=k===0?'#d8ffd8':U;
+        g.fillText(MCH[((i*31+row*17+(k===0?Math.floor(now*6):0))%MCH.length+MCH.length)%MCH.length],i*step+2,y)}})}
+  else if(FXBG.fx==='thunder'){let ev=FXBG.bolt;
+    if(!ev||now>ev.t+ev.len+ev.gap){const x0=R(w*.1,w*.9),pts=[[x0,0]];let y=0,x=x0;const end=R(h*.45,h*.95);
+      while(y<end){y+=R(14,34);x+=R(-26,26);pts.push([x,y])}
+      let br=[];if(pts.length>4){let [bx,by]=pts[1+Math.floor(Math.random()*(pts.length/2-1))];br=[[bx,by]];
+        for(let i=0,m=3+Math.floor(Math.random()*4);i<m;i++){by+=R(12,26);bx+=R(8,30)*(Math.random()<.5?-1:1);br.push([bx,by])}}
+      ev=FXBG.bolt={t:now,len:.42,gap:R(3.5,8),pts,br}}
+    const t=now-ev.t;
+    if(t>=0&&t<ev.len){const f=(t<.08||(t>.16&&t<.3)?1:.35)*(1-t/ev.len);
+      g.globalAlpha=.16*f;g.fillStyle=U;g.fillRect(0,0,w,h);g.lineCap=g.lineJoin='round';
+      for(const [wd,a] of [[10,.1],[5,.25],[2.2,.9]]){g.globalAlpha=a*f;g.strokeStyle=wd<3?`color-mix(in srgb,${U} 40%,#fff)`:U;g.lineWidth=wd;
+        for(const ln of [ev.pts,ev.br])if(ln.length>1){g.beginPath();ln.forEach(([px,py],j)=>j?g.lineTo(px,py):g.moveTo(px,py));g.stroke()}}}}
+  else if(FXBG.fx==='fire'){const want=Math.max(12,Math.floor(w/14));FXBG.emb=FXBG.emb||[];const E=FXBG.emb;
+    while(E.length<want)E.push([R(0,w),h+R(0,60),R(-12,12),R(30,90),R(1.6,3.6),R(0,6.28)]);
+    for(const e of E){e[0]+=(e[2]+14*Math.sin(now*2+e[5]))*dt;e[1]-=e[3]*dt;
+      const life=1-Math.max(0,Math.min(1,(h-e[1])/Math.max(1,h*.9)));
+      if(e[1]<-10||life<=0){e[0]=R(0,w);e[1]=h+R(0,40);continue}
+      g.globalAlpha=.85*life*(.6+.4*Math.sin(now*12+e[5]));g.fillStyle=`color-mix(in srgb,${U} ${Math.round(life*100)}%,${B})`;
+      g.beginPath();g.arc(e[0],e[1],e[4],0,6.283);g.fill()}
+    const gr=g.createLinearGradient(0,h,0,h*.6);gr.addColorStop(0,B);gr.addColorStop(1,'transparent');
+    g.globalAlpha=.22*(.8+.2*Math.sin(now*7));g.fillStyle=gr;g.fillRect(0,h*.6,w,h*.4)}}
 // big effects of the effect themes: several variants, one picked at random each time
 const FXVAR={thunder:['strike','storm','arc'],matrix:['storm','glitch','wall'],fire:['burst','fireball','rise'],
-  aurora:['wave','curtain','ripple'],neon:['rings','sweep','spokes']};
+  aurora:['wave','curtain','edges'],neon:['tear','sweep','spokes']};
 function fxBurst(b,x,y,L,add,flash,user,bc){
   const pick=a=>a[Math.floor(Math.random()*a.length)], R=(a,b)=>a+Math.random()*(b-a), W=innerWidth, H=innerHeight;
   const v=pick(FXVAR[b.fx]||['']);
@@ -879,8 +1022,11 @@ function fxBurst(b,x,y,L,add,flash,user,bc){
         const d=box(`top:0;bottom:0;left:${R(0,W)}px;width:${w}px;filter:blur(6px);opacity:0;`+
           `background:linear-gradient(transparent,hsla(${hue},90%,65%,.45) 45%,hsla(${hue},90%,65%,.06))`,2200);
         d.animate([{opacity:0,transform:'translateX(0)'},{opacity:1,transform:`translateX(${R(-40,40)}px)`,offset:.5},{opacity:0,transform:`translateX(${R(-40,40)}px)`}],{duration:2100,fill:'forwards'})}}
-    else if(v==='ripple'){[0,150,300,450].forEach((dl,i)=>setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
-        r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',`hsl(${130+i*45},90%,65%)`);add(r,1200)},dl))}
+    else if(v==='edges'){for(const side of [0,1])for(let j=0;j<6;j++){      // aurora ribbons flow down both sides
+        const d=box(`top:0;bottom:0;${side?'right':'left'}:${4+j*5}px;width:${5-j*.6}px;border-radius:3px;opacity:0;`+
+          `background:linear-gradient(hsla(${120+j*29},90%,65%,.1),hsla(${150+j*29},90%,65%,${.34*(1-j/7)}),hsla(${190+j*29},90%,65%,.1));background-size:100% 200%`,1850);
+        d.animate([{opacity:0,transform:'translateX(0)',backgroundPosition:'0 0'},{opacity:1,transform:`translateX(${side?-6:6}px)`,offset:.5},
+          {opacity:0,transform:'translateX(0)',backgroundPosition:'0 100%'}],{duration:1800,fill:'forwards'})}}
     else{const w=document.createElement('div');w.className='fxwave';add(w,1900)}}
   else{                                                     // neon themes
     if(v==='sweep'){flash(bc,350);const d=box(`left:0;right:0;top:0;height:4px;background:${user};box-shadow:0 0 12px ${bc},0 0 26px ${bc}`,1200);
@@ -888,11 +1034,19 @@ function fxBurst(b,x,y,L,add,flash,user,bc){
     else if(v==='spokes'){for(let i=0;i<14;i++){const a=R(0,360),c=i%2?user:bc;
         const d=box(`left:${x}px;top:${y}px;width:${Math.max(W,H)*.9}px;height:3px;transform-origin:0 50%;background:linear-gradient(90deg,transparent 30%,${c});box-shadow:0 0 10px ${c};opacity:0`,1300);
         d.animate([{transform:`rotate(${a}deg) scaleX(.05)`,opacity:1},{transform:`rotate(${a}deg) scaleX(1)`,opacity:0}],{duration:1200,fill:'forwards'})}}
-    else{flash(bc,500);for(const [d,c] of [[0,bc],[180,user]])setTimeout(()=>{const r=document.createElement('div');r.className='fxring';
-        r.style.left=x+'px';r.style.top=y+'px';r.style.setProperty('--c',c);add(r,1200)},d)}}}
+    else{flash(bc,200);for(let i=0;i<11;i++){const c=i%2?user:bc;                // the chat tears into glitchy colour bars
+        const d=box(`left:${R(-20,W*.6)}px;top:${y+R(-70,70)}px;width:${R(40,W*.7)}px;height:${R(2,9)}px;background:${c};opacity:0`,950);
+        d.animate([{opacity:.5,transform:`translateX(${R(-30,30)}px)`},{opacity:.5,transform:`translateX(${R(-30,30)}px)`,offset:.3},{opacity:0}],{duration:900,easing:'steps(6)',fill:'forwards'})}
+      for(const [o,c] of [[-3,'#00ffff'],[3,'#ff00aa']]){const d=box(`left:0;right:0;top:${y+o}px;height:1.5px;background:${c};opacity:0`,950);
+        d.animate([{opacity:.6},{opacity:.6,transform:'translateY(3px)',offset:.5},{opacity:0,transform:'translateY(-3px)'}],{duration:900,easing:'steps(5)',fill:'forwards'})}}}}
 /*GAMEJS*/
+/*MOTIONJS*/
+/*SHAPEJS*/
+/*CHARJS*/
 /*PACKJS*/
 /*STREAMERJS*/
+/*CHATGAMEJS*/
+/*BARFXJS*/
 // ── special users: their own animated look (drawn here; Dr Plague's figure is logo/drplague.gif) ──
 const SP_CROW='<svg class="crow" viewBox="0 0 30 20"><path class="w2" fill="#1c1a22" d="M12 10Q15 2 20 2Q17 8 15 11Z"/>'+
   '<path fill="#0a090d" d="M8 10 0 13 1 8Z"/><ellipse fill="#0a090d" cx="13" cy="11" rx="7" ry="4"/><circle fill="#0a090d" cx="20" cy="8" r="3.4"/>'+
@@ -921,7 +1075,8 @@ const SP_TV_FACE='<svg viewBox="0 0 100 130"><g stroke="#e9fbff" stroke-width="2
   '<path fill="#e9fbff" fill-opacity=".9" stroke="#e9fbff" stroke-width="1.2" d="M30 68Q45 82 60 68Q45 76 30 68Z"/>'+
   '<path stroke="#0b0e14" stroke-width=".9" d="M33.8 69V71.5M37.5 69V73.5M41.3 69V75M45 69V75.5M48.8 69V75M52.5 69V73.5M56.3 69V71.5"/>'+
   '<rect x="26" y="46" width="38" height="38" rx="7" fill="none" stroke="#fff" stroke-opacity=".25"/></svg>';
-const SP_SAUSAGE=__HOTDOG__;   // R3sTivE's hot dog (obs_streamer.py)
+const SP_SAUSAGE=__HOTDOG__;
+const SP_CHAIR=__CHAIR__;   // the Sandali gaming chair (obs_streamer.py)   // R3sTivE's hot dog (obs_streamer.py)
 const SP_NOISE=(()=>{const c=document.createElement('canvas');c.width=96;c.height=64;const x=c.getContext('2d'),d=x.createImageData(96,64);
   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
   x.putImageData(d,0,0);return 'url('+c.toDataURL()+')'})();
@@ -987,6 +1142,8 @@ function addSpecial(m,d,box,bubbles){
     x.append(say);
   }else if(k==='scorpion'){
     spScorpion(c,x,tn,d,box,bubbles);
+  }else if(k==='chair'){
+    c.innerHTML=SP_CHAIR;
   }else if(k==='sausage'){
     c.innerHTML=SP_SAUSAGE;c.classList.add('ss');c.style.setProperty('--ssd',-(Math.random()*18.9).toFixed(2)+'s');
     // the run goes along the top edge of the box (bubbles) / the line (compact), toward the text and back
@@ -1009,9 +1166,10 @@ function connect(){const es=new EventSource('/events');
   if(!RAINONLY)es.addEventListener('msg',e=>addMsg(JSON.parse(e.data)));
   es.addEventListener('progress',e=>renderBars(JSON.parse(e.data)));
   es.addEventListener('celebrate',e=>celebrate(JSON.parse(e.data).id));
-  es.addEventListener('clear',()=>{chat.innerHTML='';seen.clear()});
+  es.addEventListener('chatgame',e=>chatGame(JSON.parse(e.data)));
+  es.addEventListener('clear',()=>{for(const r of chat.children)moUnslice(r);chat.innerHTML='';seen.clear()});
   es.addEventListener('delete',e=>{const ids=new Set(JSON.parse(e.data).ids||[]);
-    for(const row of [...chat.children])if(ids.has(row.dataset.mid))row.remove()});
+    for(const row of [...chat.children])if(ids.has(row.dataset.mid))moLeave(row,0.6)});
   es.onerror=()=>{es.close();setTimeout(connect,2000)}}   // keep messages; replays are de-duplicated
 connect();
 </script></body></html>
@@ -1019,8 +1177,19 @@ connect();
 
 from obs_game import GAME_CSS, GAME_JS                  # game themes (textures, backgrounds, big effects)  # noqa: E402
 PAGE = PAGE.replace("/*GAMECSS*/", GAME_CSS).replace("/*GAMEJS*/", GAME_JS)
+from obs_motion import MATH_JS, MOTION_CSS, MOTION_JS   # message motion from formulas (motion.py)  # noqa: E402
+PAGE = PAGE.replace("/*MOTIONCSS*/", MOTION_CSS).replace("/*MOTIONJS*/", MATH_JS + MOTION_JS)
+from obs_shape import SHAPE_CSS, SHAPE_JS              # message shapes (msg_shape.py)  # noqa: E402
+PAGE = PAGE.replace("/*SHAPECSS*/", SHAPE_CSS).replace("/*SHAPEJS*/", SHAPE_JS)
+from obs_chars import CHAR_CSS, CHAR_JS                # characters that act on messages (characters.py)  # noqa: E402
+PAGE = PAGE.replace("/*CHARCSS*/", CHAR_CSS).replace("/*CHARJS*/", CHAR_JS)
 from obs_packs import PACK_CSS, PACK_JS                 # downloaded packs (themes + user looks from files)  # noqa: E402
 PAGE = PAGE.replace("/*PACKCSS*/", PACK_CSS).replace("/*PACKJS*/", PACK_JS)
-from obs_streamer import HOTDOG_SVG, SAUSAGE_CSS, STREAMER_CSS, STREAMER_JS   # streamer themes + specials  # noqa: E402
-PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS)
-        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG)))
+from obs_bars import BARFX_CSS, BARFX_JS              # trigger bar animations (bar_fx.py)  # noqa: E402
+from obs_games import CHATGAME_CSS, CHATGAME_JS        # chat games: poll / raffle box (games.py)  # noqa: E402
+PAGE = PAGE.replace("/*CHATGAMECSS*/", CHATGAME_CSS + BARFX_CSS).replace("/*CHATGAMEJS*/", CHATGAME_JS)
+PAGE = PAGE.replace("/*BARFXJS*/", BARFX_JS)
+from obs_streamer import CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, SAUSAGE_CSS, STREAMER_CSS, STREAMER_JS   # streamer themes + specials  # noqa: E402
+PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS)
+        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG))
+        .replace("__CHAIR__", repr(CHAIR_SVG)))

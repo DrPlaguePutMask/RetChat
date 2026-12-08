@@ -8,9 +8,9 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.5.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.6.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 4.5** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 4.6** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -86,6 +86,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Reply cards**: when someone replies, the message they answer shows in a neat card above the reply (name and one line of text), in the app, the overlay and OBS.
 - **Streamer themes**: **R3sTivE** (a sausage world – red, black and fire with comic halftone dots, hot dogs strolling behind the chat) and **hamid_scorpion** (green energy on black with a magic circle and a scorpion on patrol).
 - **New themes without updating**: themes and special looks for streamers come as small **packs** that RetChat downloads from GitHub (**Get new themes**). Anyone – or an AI model – can make one: a `pack.json` and some pictures, with moving characters, backgrounds and big effects. See [packs/README.md](packs/README.md).
+- **Animations you design**: choose how messages appear, behave, make room, disappear and react (to donations, triggers …) – ready-made ones like Pop, Cut in, Strips, Glitch or Jelly, or your own written as simple maths in the **🎬 Motion** section, with a live preview. The same animation plays in the app, the overlay and OBS.
+- **Chat games**: run a **poll** or a **raffle** that viewers join by typing in chat – fair even with stream delay, one vote per person across all sites, and moderators can run them from chat (`!poll`, `!raffle`, `!end` …).
+- **Themes that go all the way**: every theme now has its own message texture, animations, event cards (donations, subs, gifts …), trigger bar look and icon – plus new game themes **Disco Elysium style** and **Harbor of Inner Weather**, and the **Ninja Dojo** pack. The simple colour themes are still there too.
 - **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139 and hamid_scorpion – look out for the crows, the TV girl, the dancing hot dog, the detective and hamid_scorpion's own character.
 - **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
 - **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**), and manage the list in *Appearance ▸ Bots*.
@@ -144,7 +147,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.5.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_4.6.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.6.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -160,7 +165,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 |---|---|
 | **🌐 English / فارسی** | Two buttons side by side; the highlighted one is the current language. Click the other one and RetChat restarts in that language. |
 | **❔** | Opens the welcome tutorial again (language, look, first trigger, channels, and a guide to the overlay and OBS links). |
-| **Update bar** | When a newer RetChat is out, a bar at the top says so. **Update now** downloads it (next to your RetChat.exe, or to Downloads) and starts the new version. ✕ hides the bar. |
+| **Update bar** | When a newer RetChat is out, a bar at the top says so. **Update now** asks where to save it (it starts next to your RetChat.exe, or in Downloads – just press Save), downloads it and starts the new version. ✕ hides the bar. |
 | **🛡 Run as admin** | Games that run as administrator ignore keys from normal apps. Click this to restart RetChat with admin rights. When RetChat already has them, it shows **Admin ✓**. |
 
 ### Channels tab
@@ -190,11 +195,12 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Send keys as** | **Scan codes** (recommended for games) or **Virtual keys** (for normal desktop apps). |
 | **Bot messages count toward triggers** | Off by default, so a word relayed by a bot (e.g. RestreamBot) isn't counted twice. |
 | **Only one group active at a time** | Turning one group on turns the others off (handy for switching games). |
-| **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **+** add a trigger to this group · **✎** rename · **✕** delete. |
-| **Trigger row** | **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **▶** test (runs the action in 3 seconds, so you can switch to your game) · **✎** edit · **✕** delete · bar shows the points. |
+| **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **Add** a trigger to this group · **Rename** · **Delete**. |
+| **Trigger row** | **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
 | **+ Add trigger** | Opens the trigger editor. |
 | **+ New group** | Creates a group, e.g. *CS GO* or *Valorant*. |
 | **Reset points** | Sets every trigger's points back to 0. |
+| **Bars follow the chat theme** / **Bar height** / **Bar text size** | *(Trigger settings)* On (default): the bars take the chat theme's look – every theme has its own bar texture and animation when a bar fills. Off: each bar uses its trigger's colour. Height and text size apply to all bars (also in *Appearance ▸ Style*). |
 | **Activity** | A log of fired triggers, key presses and errors. |
 
 ### Trigger editor
@@ -213,7 +219,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Fire when points reach** | The threshold. |
 | **Cooldown after firing** | Seconds during which nothing counts after the key was pressed. |
 | **Each viewer counts only once per round** | Stops one person from filling the bar by spamming. |
-| **Show progress bar** / **Bar colour** / **Show the key on the bar** | Whether the trigger has a bar above the chat, its colour (also used for the glow), and whether the bar shows `shot → MouseLeft` or just `shot`. |
+| **Show progress bar** / **Bar colour** / **Bar size** / **Show the key on the bar** | Whether the trigger has a bar above the chat, its colour (also used for the glow), and whether the bar shows `shot → MouseLeft` or just `shot`. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. |
 
 **Actions (…then)**
 
@@ -230,38 +236,54 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 ### Appearance tab
 
-The Appearance tab has seven sections – pick one with the buttons at the top:
-**🎨 Style** (font, layout, theme, big effects, colours, opacity, corners, progress bars) ·
-**💬 Messages** (new-message animation, fade, text direction, what to show, events, special effects) ·
-**🤖 Bots** · **🌧 Rain** · **👁 Viewers** · **📺 OBS** · **💾 Backup** (backup and updates).
+The Appearance tab has eight sections – pick one with the buttons at the top:
+**🎨 Style** (font, layout, theme, downloaded themes, big effects, colours, opacity, progress bars) ·
+**💬 Messages** (animation, fade, text direction, what to show, shape, events, special effects) ·
+**🎬 Motion** (make your own animation) · **🤖 Bots** · **🌧 Rain** · **👁 Viewers** · **📺 OBS** ·
+**💾 Backup** (backup and updates). Each page is split into framed sections.
 
 | Option | What it does |
 |---|---|
 | **Font / Size** | Chat font and text size. |
 | **Layout** | **Bubbles** (rounded, name on top) or **Compact** (one line per message). |
-| **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Picking a theme never changes your *Background opacity*: raise it to see the live backgrounds of effect and game themes (falling code, lightning, embers, game scenes), or keep it at 0 % for only the messages. You can still fine-tune each colour afterwards. |
+| **Theme** | One-click presets. **Colour themes**: Midnight, Neon, Ocean, Forest, Sunset, Rose, Gold, Light, Glass (see-through), Pink, Bubblegum, Lavender, Crimson, Teal, Aqua, Lime, Mono and Coral. **Effect themes** also add a live effect: **Matrix** (green code font, glow, falling code behind the chat), **Thunder** (electric blue glow with lightning flashes and bolts), **Fire** and **Lava** (flickering fire glow with rising embers), **Aurora** (glow shifting green → cyan → purple), **Cyberpunk**, **Synthwave** and **Toxic** (neon glow). Picking a theme never changes your *Background opacity*: raise it to see the live backgrounds of effect and game themes (falling code, lightning, embers, game scenes), or keep it at 0 % for only the messages. You can still fine-tune each colour afterwards. Under the simple colour themes, **Styled colour themes** are the same colours with their own texture, animation, shape and event card. |
 | **Big effects on messages** | Effect and game themes: now and then a message gets a big theme effect and flares up – each theme has **three different effects, picked at random** (e.g. Thunder: lightning strike, storm or arc lightning; Football: goal, red card or volley; Minecraft: TNT, block break or XP orbs). They are rare surprises: **For:** some VIP / mod / sub messages, about 1 in 60 random messages, or both, and at most one every 45 seconds. Also on the OBS chat page. Untick to turn them off. |
 | **Game themes** | Their own row under *Theme*: **Football** (grass name tab with mowing stripes and chalk lines, a pitch behind the chat, big effect: a ball curls into the net with confetti and **GOAL!**; tick **Footballs rain now and then** for footballs falling every few minutes), **Valorant style** (cut corners, sharp shards, slash effect), **Counter-Strike style** (brushed steel, hazard stripes, flashbang or smoke effect), **Fortnite style** (glossy blue, building grid, closing storm), **PUBG style** (camo, crate-wood tab, a plane drops a supply crate), **Dota 2 style** (cracked stone, crimson and gold, rune circle) and **GTA 6 style** (neon sunset, palms, police lights and wanted stars) and **Minecraft style** (dirt and grass name tab, stone message box, a blocky landscape). Every theme button shows a picture of its game. All drawn by RetChat itself – no game logos or artwork. They work in the app, the chat overlay and on OBS. |
 | **Streamer themes** | Their own row under *Theme*, with the streamer's picture on the button: **R3sTivE** (sausage world: black, red and orange-yellow fire with comic halftone dots, a thick ink outline and mustard zigzags; hot dogs stroll across the background; big effects: hot-dog parade, ketchup + mustard squirt "SOSIS!" or a fire burst; theme rain: hot dogs) and **hamid_scorpion** (green energy on black: neon green outline, lightning texture, a rotating magic circle and a scorpion on patrol; big effects: magic circle, green lightning strike or a giant scorpion sting). In the app, the chat overlay and OBS. |
-| **Downloaded themes and looks** | Themes from packs get their own **Downloaded themes** row. **🔄 Get new themes** looks on GitHub for new or updated packs and installs them (a bar also appears at start when new ones are out – switch it off in *Backup ▸ Updates*). **📥 Install from file…** installs a pack folder or .zip after checking it, **📁 Open packs folder** shows them, and the list below has a **✕** to remove a downloaded pack. Packs are pictures and settings only – nothing in them can run. Examples: *Sausage Party*, *Ocean Jelly* and a demo robot look for the name `retchat_demo`. Make your own with [packs/README.md](packs/README.md). |
+| **Downloaded themes and looks** | Themes from packs get their own **Downloaded themes** row. **🔄 Get new themes** looks on GitHub for new or updated packs and installs them (a bar also appears at start when new ones are out – switch it off in *Backup ▸ Updates*). **📥 Install from file…** installs a pack folder or .zip after checking it, **📁 Open packs folder** shows them, and the list below has a **✕** to remove a downloaded pack. Packs are pictures and settings only – nothing in them can run. Examples: *Sausage Party*, *Ocean Jelly* and a demo robot look for the name `retchat_demo`. Make your own with [packs/README.md](packs/README.md). A pack can also sit in **Game themes** (e.g. *Disco Elysium style*, *Harbor of Inner Weather*). New or updated themes get a **red dot** and a “· N new” note in their row until you try them. |
 | **Colours** | Message text, name, message background, name background, message border and background. |
 | **Message / background opacity** | How see-through the message boxes and the background behind them are. **Background opacity 0%** = fully transparent: only the messages show over your game or stream – what most streamers use. |
 | **Name size** | Name size compared with the message text. |
 | **Corner roundness / Border thickness** | Shape of the message boxes. |
-| **New message** | How new messages appear (slide in from their side / right / left, fade in, none). Older messages glide up. |
+| **Animation** *(Messages)* | How messages appear and leave: **The theme's own** (every theme has one), a ready-made one (Slide in, Pop, Cut in, Strips, Drop and bounce, Glitch, Typewriter, Jelly, Float, Fade, none) or **🎬 My animation**. |
+| **🎬 Motion** | Make your own animation with simple choices for *Appear*, *While shown*, *Make room*, *Disappear*, *On a donation* and *On a trigger*, and try it in the preview (**New message**, **Remove one**, **Donation**, **Trigger**). **⚙ Advanced** shows the maths formulas behind it (see [packs/README.md](packs/README.md)). **📦 Save as a pack…** shares it. |
+| **Shape** *(Messages)* | **The theme's shape**, or **My shape**: corners (round, cut, notch, square, scoop – size = corner roundness), slant, padding, name tab height, picture shape (circle, hexagon, diamond …) and size, space between messages. |
+| **Animation opacity** | Effect, game and pack themes: how strong their animations are (falling code, lightning, embers, characters …). Separate from the background, so they also show at background 0. |
 | **Fade out after** | Each message disappears after this many seconds (*never* = keep). Tick **Only fade in the overlay and OBS** to keep every message in the app window. |
 | **Text direction** | Automatic per message, always right-to-left, or always left-to-right. |
 | **Messages shown** | Only the newest N messages are shown (e.g. 5). |
 | **Show …** | Viewer name colours, platform icons, badges, time, older messages, profile pictures. |
 | **Events** *(Messages)* | Show events as coloured cards in the chat, the overlay and OBS, and tick which ones: ✨ redeems, ⭐ follows, 🎉 subscriptions, 🎁 gifted subs, 💰 donations, tips and gifts (Kicks, bits, Super Chats, Aparat rubies 💎 and donations), 🚀 raids and 📢 announcements. **Show bot announcements as events** turns KickBot / BotRix messages like "Thanks for the follow @name" into follow cards, even while bot messages are hidden. Events never count toward triggers. |
 | **Glow on messages that count toward a trigger** | Those messages glow in the trigger's colour. |
-| **Viewer count** | **Where to show it:** above the chat in the app and/or in the chat overlay (each on its own), and/or in floating counters; show the **total**, and **show each site's number** (tick which sites). The total always counts every site; unticking a site only hides its number. Colours follow the theme. **+ New viewer counter** opens a floating counter (drag to move, right-click for layout / size / lock). Counters show the same total and sites as set here; change total or sites from a counter's right-click menu to give it its own, and **Same as the app** switches it back. **Unlock counters** and **Close counters** act on all of them. |
+| **Viewer count** | **Where to show it:** above the chat in the app and/or in the chat overlay (each on its own), and/or in floating counters; show the **total**, and **show each site's number** (tick which sites). The total always counts every site; unticking a site only hides its number. Colours follow the theme. **+ New viewer counter** opens a floating counter (drag to move, right-click for layout / size / lock). Counters show the same total and sites as set here; change total or sites from a counter's right-click menu to give it its own, and **Same as the app** switches it back. **Unlock counters** and **Close counters** act on all of them. **Counter colours**: **Follow the chat theme** (a theme may bring its own), or switch it off and pick the outline, inside, text and total colours. |
 | **Special effects** | Per site, give **Subscribers**, **VIPs** and **OG** users an effect on their messages: Glow, Pulse, Rainbow glow, Rainbow border or Shine (or none). |
 | **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain + media* page always rains). |
 | **Bots** | Bot messages are hidden by default (**Show bot messages** turns them back on); they never count toward triggers. The list shows every bot name with a **✕** to remove it; type a name and press **+ Add** (several names at once work too), or **Reset to the default list**. Names of 7+ letters ending in "bot" count as bots too. **Not bots** lists names that are always shown. Quickest: right-click a message in the chat ▸ **Mark … as a bot** / **… is not a bot**. |
 | **Backup** | **📤 Export settings…** saves your settings – all of them or only the parts you tick (appearance, triggers, channels, bot names, OBS / language) – to a file. **📥 Import settings…** loads an export or a backup (pick which parts; RetChat restarts). **📁 Open backup folder** / **Change folder…** for the daily copies. If the settings file is ever missing, RetChat offers to restore the newest backup when it starts; the welcome tutorial can also import a settings file. |
-| **Progress bars** | Bar height and text size. |
+| **Progress bars** | **Bars follow the chat theme**, bar height and text size (also in the Triggers tab). |
 | **OBS browser source** | See [OBS](#obs). |
+
+### Games tab
+
+Viewers play by typing in chat. A round stays open for a while and everyone who answers in time counts, so stream delay doesn't matter; RetChat even waits a few extra seconds per site for late chat.
+
+| Item | What it does |
+|---|---|
+| **📊 Poll** | A question with 2–6 options (each can press a key if it wins) and a time. Viewers type the number or the option name; the last vote counts. |
+| **🎁 Raffle** | A join word (default `!join`) and a time; subscribers / VIPs can get 2 tickets. A name wheel picks the winner, who then has a while to answer in chat. **Draw again** picks someone else. |
+| **Settings** | Moderators can run games from chat · same name on different sites = one person · chat delay per site · how long the result stays · show in the app / overlay / OBS. |
+| **🛡 Moderator commands** | Typed in chat by moderators (or you), on any site: `!poll 60 Question? \| A \| B` · `!raffle !join 2m` · `!end` (end now / draw) · `!reroll` (another winner) · `!cancel` (stop) – also in Persian (`!نظرسنجی`, `!قرعه‌کشی`, `!پایان`, `!دوباره`, `!لغو`). The tab lists them all. |
+| **OBS** | The game box is on the *Chat + bars* page, or add the **Game** link (Appearance ▸ OBS) as its own source. |
 
 ### Chat panel and overlay
 
@@ -279,7 +301,7 @@ The Appearance tab has seven sections – pick one with the buttons at the top:
 ### OBS
 
 1. **Appearance → OBS**: tick **Serve chat as a web page**.
-2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media** or **Viewers**.
+2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media**, **Viewers** or **Game** (the poll / raffle box).
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
 **Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer).

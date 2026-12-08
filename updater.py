@@ -8,6 +8,7 @@ background thread.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -54,11 +55,39 @@ def check(current: str, timeout: float = 15.0) -> Optional[dict]:
     tag = data.get("tag_name") or data.get("name") or ""
     if data.get("draft") or data.get("prerelease") or not is_newer(tag, current):
         return None
-    exe = next((a for a in data.get("assets") or [] if str(a.get("name", "")).lower().endswith(".exe")), None)
+    assets = data.get("assets") or []
+    exe = next((a for a in assets if str(a.get("name", "")).lower().endswith(".exe")), None)
+    # the file's SHA-256: GitHub's own digest of the uploaded file, else the release's "<name>.sha256" file
+    digest = str((exe or {}).get("digest") or "")
+    sha_file = next((a for a in assets if exe and str(a.get("name", "")).lower() == str(exe.get("name", "")).lower() + ".sha256"), None)
     return {"version": ".".join(map(str, parse_version(tag))), "tag": tag,
             "page": data.get("html_url") or f"https://github.com/{REPO}/releases/latest",
             "url": exe.get("browser_download_url") if exe else None,
-            "name": exe.get("name") if exe else None, "size": int(exe.get("size") or 0) if exe else 0}
+            "name": exe.get("name") if exe else None, "size": int(exe.get("size") or 0) if exe else 0,
+            "sha256": digest.split(":", 1)[1].lower() if digest.lower().startswith("sha256:") else "",
+            "sha256_url": sha_file.get("browser_download_url") if sha_file else ""}
+
+
+def expected_sha256(info: dict, timeout: float = 15.0) -> str:
+    """The SHA-256 the release says its exe has ("" when the release doesn't say)."""
+    if info.get("sha256"):
+        return str(info["sha256"]).lower()
+    if info.get("sha256_url"):
+        req = urllib.request.Request(info["sha256_url"], headers={"User-Agent": UA})
+        with _opener().open(req, timeout=timeout) as r:
+            text = r.read(4096).decode("utf-8", "replace").strip()
+        word = text.split()[0] if text.split() else ""
+        if len(word) == 64 and all(ch in "0123456789abcdefABCDEF" for ch in word):
+            return word.lower()
+    return ""
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def can_write(folder: Path) -> bool:
@@ -94,15 +123,16 @@ def download_dir() -> Path:
 
 def download(info: dict, folder: Optional[Path] = None,
              progress: Optional[Callable[[int, int], None]] = None,
-             cancelled: Optional[Callable[[], bool]] = None) -> Path:
+             cancelled: Optional[Callable[[], bool]] = None, name: Optional[str] = None) -> Path:
     """Download the release's exe (resumes nothing; writes <name>.part then renames). Returns its path."""
     if not info.get("url"):
         raise RuntimeError("this release has no Windows exe")
     folder = Path(folder or download_dir())
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / (info.get("name") or f"RetChat_{info['version']}.exe")
+    target = folder / (name or info.get("name") or f"RetChat_{info['version']}.exe")
     total = int(info.get("size") or 0)
-    if target.exists() and total and target.stat().st_size == total:
+    want = expected_sha256(info)                         # checked before the new version may start
+    if target.exists() and total and target.stat().st_size == total and (not want or file_sha256(target) == want):
         if progress:
             progress(total, total)
         return target                                    # already downloaded earlier
@@ -124,6 +154,9 @@ def download(info: dict, folder: Optional[Path] = None,
     if total and done != total:
         part.unlink(missing_ok=True)
         raise RuntimeError(f"download incomplete ({done} of {total} bytes)")
+    if want and file_sha256(part) != want:              # not the file GitHub built – never start it
+        part.unlink(missing_ok=True)
+        raise RuntimeError("the downloaded file's checksum does not match the release – it was not started")
     if target.exists():
         target.unlink()
     part.rename(target)
