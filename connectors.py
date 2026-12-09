@@ -37,7 +37,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import aiohttp
 
@@ -1369,6 +1369,7 @@ class AparatConnector(BaseConnector):
             "server": ((d.get("oneping") or {}).get("socket_server") or "https://lws.aparat.com"),
             "live": ((d.get("live_status") or {}).get("type") == "connected"),
             "streamer_id": d.get("streamerUserId") or "",
+            "room": d.get("username") or self.target.channel,         # the status socket's room (exact case)
         }
 
     async def fetch_viewers(self) -> Optional[int]:
@@ -1380,6 +1381,48 @@ class AparatConnector(BaseConnector):
         await self._load()
         host = urlparse(self.info["server"]).netloc.split(":")[0] or "lws.aparat.com"
         url = f"wss://{host}/socket.io/?EIO=3&transport=websocket"
+        status = asyncio.create_task(self._status_socket())
+        try:
+            await self._chat_socket(url)
+        finally:
+            status.cancel()
+
+    async def _status_socket(self):
+        """aparat.com's second socket, ``wss://lws.aparat.com/v1``: since late 2026 bans / timeouts (and other
+        "update_status" news) come here – the socket.io "live_status" event is only kept as a fallback."""
+        while not self._stop:
+            try:
+                url = (f"wss://lws.aparat.com/v1?JWT={quote(self.info['jwt'])}&source=web"
+                       f"&room={quote(self.info['room'])}")
+                async with self.session.ws_connect(url, headers={"Origin": "https://www.aparat.com"},
+                                                   heartbeat=30) as ws:
+                    async for m in ws:
+                        if self._stop:
+                            return
+                        if m.type != aiohttp.WSMsgType.TEXT:
+                            break
+                        try:
+                            d = json.loads(m.data)
+                        except ValueError:
+                            continue
+                        if not isinstance(d, dict):
+                            continue
+                        if d.get("response_type") == "welcome":     # say which room – like aparat.com does
+                            tz = time.strftime("%z") or "+0000"
+                            await ws.send_str(json.dumps({"request_type": "join", "request_data": {
+                                "liveCode": self.info["room"], "user": self.info["room"],
+                                "timezone": f"{tz[:3]}:{tz[3:]}", "timestamp": int(time.time() * 1000),
+                                "time": time.strftime("%H:%M:%S")}}))
+                        elif d.get("response_type") == "update_status":
+                            await self._on_live_status(d)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+            if not self._stop:
+                await asyncio.sleep(20)                      # aparat.com waits 20 s too
+
+    async def _chat_socket(self, url: str):
         async with self.session.ws_connect(url, headers={"Origin": "https://www.aparat.com"}) as ws:
             sio = _SocketIO(ws, eio=3)
             udid = uuid.uuid4().hex[:9]
@@ -1432,6 +1475,16 @@ class AparatConnector(BaseConnector):
         ty, d = p.get("type") or "", p.get("data") or {}
         if not isinstance(d, dict):
             return
+        # the same news can come on both sockets: handle each once
+        key = json.dumps(p, sort_keys=True, ensure_ascii=False, default=str)[:2000]
+        seen = self.__dict__.setdefault("_status_seen", {})
+        now = time.time()
+        if now - seen.get(key, 0) < 120:
+            return
+        seen[key] = now
+        if len(seen) > 300:
+            for k in sorted(seen, key=seen.get)[:150]:
+                seen.pop(k, None)
         if ty in ("ban_user", "timeout_user"):         # a moderator banned / timed out someone: aparat.com hides
             who = str(d.get("username") or "").strip().lstrip("@").lower()      # all their messages – so do we
             if who:

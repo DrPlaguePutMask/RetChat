@@ -111,19 +111,25 @@ class MediaWindow(QWidget):
 
     # ── public ────────────────────────────────────────────────────────────────
     def show_media(self, path: str, seconds: float = 5.0, size_pct: int = 60, pos: str = "center",
-                   volume: int = 80, screen: int = 0) -> bool:
+                   volume: int = 80, screen: int = 0, tag: str = "") -> bool:
         kind = media_kind(path)
         if not kind or not os.path.isfile(path):
             self._error(f"Media file not found or not supported: {path}")
             return False
         req = {"path": path, "kind": kind, "secs": float(seconds or 0), "size": int(size_pct),
                "pos": pos if pos in POSITIONS else "center", "vol": max(0, min(100, int(volume))),
-               "screen": int(screen)}
+               "screen": int(screen), "tag": tag}
         if self._cur is None:
             self._start(req)
         elif len(self._queue) < MAX_QUEUE:
             self._queue.append(req)
         return True
+
+    def drop(self, tags=None) -> int:
+        """Forget media still waiting in the queue (all, or only those of the triggers in *tags*)."""
+        n = len(self._queue)
+        self._queue = deque(r for r in self._queue if tags is not None and r.get("tag") not in tags)
+        return n - len(self._queue)
 
     def stop_all(self):
         self._queue.clear()

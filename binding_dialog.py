@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QKeyEvent
-from PyQt6.QtWidgets import (QWidget, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout,
-                             QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout)
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QGuiApplication, QKeyEvent
+from PyQt6.QtWidgets import (QAbstractSpinBox, QApplication, QWidget, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
+                             QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+                             QSpinBox, QVBoxLayout)
 
 from i18n import T, translate_tree
 from bindings import ACTIONS, BAR_FIELDS, DEFAULT_WEIGHTS, MATCH_MODES, ROLE_LABELS, ROLES, Binding
@@ -285,17 +286,86 @@ class BarSettings(QWidget):
         return out
 
 
-class GroupDialog(QDialog):
+class _ScrollDialog(QDialog):
+    """A dialog whose contents scroll when they are taller than the screen (4.7.1).
+
+    ``body`` gets the contents, ``buttons`` (Cancel / Save) stays fixed under the scroll area,
+    so it can always be reached – even on small or scaled screens."""
+
+    def _make_body(self, min_w: int) -> QVBoxLayout:
+        self._min_w = min_w
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 14)
+        outer.setSpacing(8)
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._body = QWidget()
+        self._body.setObjectName("scrollInner")
+        root = QVBoxLayout(self._body)
+        root.setSpacing(10)
+        root.setContentsMargins(18, 18, 18, 6)
+        self._scroll.setWidget(self._body)
+        self._scroll.viewport().setAutoFillBackground(False)
+        outer.addWidget(self._scroll, 1)
+        self.buttons = QHBoxLayout()
+        self.buttons.setContentsMargins(18, 0, 18, 0)
+        outer.addLayout(self.buttons)
+        return root
+
+    def _screen_rect(self):
+        scr = self.screen() if self.isVisible() else None
+        if scr is None and self.parentWidget() is not None:
+            scr = self.parentWidget().screen()
+        scr = scr or QGuiApplication.primaryScreen()
+        return scr.availableGeometry()
+
+    def _fit_screen(self):
+        """As big as the contents need, but never taller / wider than the screen's free area."""
+        av = self._screen_rect()
+        bar = self._scroll.verticalScrollBar().sizeHint().width()
+        lay = self.layout()
+        m = lay.contentsMargins()
+        extra_h = m.top() + m.bottom() + lay.spacing() + self.buttons.sizeHint().height()
+        want_w = max(self._min_w, self._body.minimumSizeHint().width() + bar + m.left() + m.right() + 4)
+        want_h = self._body.sizeHint().height() + extra_h + 2
+        max_w = max(320, av.width() - 40)
+        max_h = max(240, av.height() - 60)          # leave room for the title bar
+        w, h = min(want_w, max_w), min(want_h, max_h)
+        self.setMinimumWidth(min(want_w, max_w))
+        self.setMinimumHeight(min(h, 260))
+        self.resize(max(w, min(self.width(), max_w)), h)
+        if self.isVisible():                        # keep the whole window on the screen
+            g = self.frameGeometry()
+            x = min(max(g.x(), av.left()), av.right() - g.width() + 1)
+            y = min(max(g.y(), av.top()), av.bottom() - g.height() + 1)
+            if (x, y) != (g.x(), g.y()):
+                self.move(x, max(y, av.top()))
+
+    def _guard_wheel(self):
+        """The mouse wheel scrolls the dialog – it no longer changes a number box or list it passes over."""
+        for w in self._body.findChildren(QWidget):
+            if isinstance(w, (QAbstractSpinBox, QComboBox)):
+                w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                w.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.Wheel and isinstance(obj, (QAbstractSpinBox, QComboBox)) \
+                and not obj.hasFocus():
+            QApplication.sendEvent(self._scroll.verticalScrollBar(), ev)
+            return True
+        return super().eventFilter(obj, ev)
+
+
+class GroupDialog(_ScrollDialog):
     """Edit a group: its name, and progress bar settings for all its triggers at once."""
 
     def __init__(self, name: str, members, defaults: dict | None = None, taken=(), parent=None):
         super().__init__(parent)
         self._taken = set(taken)
         self.setWindowTitle("Edit group")
-        self.setMinimumWidth(480)
-        root = QVBoxLayout(self)
-        root.setSpacing(10)
-        root.setContentsMargins(18, 18, 18, 18)
+        root = self._make_body(480)
 
         def card(icon, title):
             fr = QFrame()
@@ -339,7 +409,7 @@ class GroupDialog(QDialog):
         lay.addWidget(self.bar)
         self.bar.load(list(members) or ([defaults] if defaults else []))
 
-        btns = QHBoxLayout()
+        btns = self.buttons
         btns.addStretch()
         cancel = QPushButton("Cancel")
         cancel.clicked.connect(self.reject)
@@ -349,10 +419,13 @@ class GroupDialog(QDialog):
         ok.clicked.connect(self._accept)
         btns.addWidget(cancel)
         btns.addWidget(ok)
-        root.addSpacing(4)
-        root.addLayout(btns)
         translate_tree(self)
-        self.adjustSize()
+        self._guard_wheel()
+        self._fit_screen()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._fit_screen()
 
     def _accept(self):
         n = self.name.text().strip()
@@ -372,7 +445,7 @@ class GroupDialog(QDialog):
         return self.bar.values()
 
 
-class BindingDialog(QDialog):
+class BindingDialog(_ScrollDialog):
     """Create / edit a :class:`Binding`.  ``test_press(key, hold, repeat)`` fires a test."""
 
     def __init__(self, binding: Binding | None, sender, parent=None, groups=None, group: str = "",
@@ -382,7 +455,6 @@ class BindingDialog(QDialog):
         self.run_action = run_action          # runs any trigger action (for the Test button)
         self._groups = list(groups or ["General"])
         self.setWindowTitle("New trigger" if binding is None else "Edit trigger")
-        self.setMinimumWidth(520)
         self._build()
         if binding is None:                       # a new trigger starts with its group's bar settings
             binding = Binding(word="", key="", match="word", group=group or self._groups[0])
@@ -394,6 +466,7 @@ class BindingDialog(QDialog):
         self.word.setProperty("noTranslate", True)
         self.key.setProperty("noTranslate", True)
         translate_tree(self)
+        self._guard_wheel()
         self._fit()
 
     def _fit(self):
@@ -404,8 +477,7 @@ class BindingDialog(QDialog):
         for w in self.findChildren(QWidget):
             w.ensurePolished()
         theme.fit_number_boxes(self)
-        self.setMinimumWidth(max(520, self.minimumSizeHint().width()))
-        self.resize(max(self.width(), self.sizeHint().width()), self.sizeHint().height())
+        self._fit_screen()
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -460,9 +532,7 @@ class BindingDialog(QDialog):
                 target.addItem(it)
 
     def _build(self):
-        root = QVBoxLayout(self)
-        root.setSpacing(10)
-        root.setContentsMargins(18, 18, 18, 18)
+        root = self._make_body(520)
 
         self._section(root, "Group")
         gr = QHBoxLayout()
@@ -584,7 +654,7 @@ class BindingDialog(QDialog):
         root.addWidget(self.bar)
 
         self._cardify(root)
-        btns = QHBoxLayout()
+        btns = self.buttons
         btns.addStretch()
         cancel = QPushButton("Cancel")
         cancel.clicked.connect(self.reject)
@@ -594,8 +664,6 @@ class BindingDialog(QDialog):
         ok.clicked.connect(self._accept)
         btns.addWidget(cancel)
         btns.addWidget(ok)
-        root.addSpacing(6)
-        root.addLayout(btns)
 
     def _build_media(self, root):
         """Settings for the "Show a picture / GIF / video" action."""
@@ -760,7 +828,8 @@ class BindingDialog(QDialog):
         self.test_btn.setToolTip(T("Not available for shut down") if a == "shutdown" else
                                  T("Switch to your game – the action happens after 3 seconds"))
         self._validate_key()
-        self.adjustSize()
+        if hasattr(self, "_min_w"):
+            self._fit_screen()
 
     def _record(self):
         d = KeyCaptureDialog(self)

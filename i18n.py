@@ -557,6 +557,8 @@ FA = {
     "Check now": "الان بررسی کن",
     "You have version {v}.": "نسخه‌ی شما {v} است.",
     "Checking GitHub…": "در حال بررسی GitHub…",
+    "Looking for the newest version…": "در حال یافتن جدیدترین نسخه…",
+    "⏹ {n} waiting trigger action(s) dropped": "⏹ {n} کار در انتظارِ تریگر لغو شد",
     "You have the latest version ({v}).": "آخرین نسخه را دارید ({v}).",
     "RetChat {v} is available.": "RetChat {v} آمده است.",
     "A new version is available: <b>RetChat {v}</b> (you have {cur}).": "نسخه‌ی جدید آمده: <b>RetChat {v}</b> (نسخه‌ی شما {cur}).",

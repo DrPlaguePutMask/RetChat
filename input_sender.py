@@ -296,17 +296,34 @@ class InputSender:
         self.hold_ms = 80
         self.use_scancode = True
         self._q: "queue.Queue[tuple]" = queue.Queue()
+        self._cur_tag: Optional[str] = None         # the trigger whose press is being done right now
+        self._cancel_cur = False
         threading.Thread(target=self._worker, daemon=True, name="InputSender").start()
 
-    def press(self, key: str, hold_ms: Optional[int] = None, repeat: int = 1):
-        self._q.put((key, self.hold_ms if hold_ms is None else hold_ms, max(1, repeat)))
+    def press(self, key: str, hold_ms: Optional[int] = None, repeat: int = 1, tag: str = ""):
+        self._q.put((key, self.hold_ms if hold_ms is None else hold_ms, max(1, repeat), tag))
+
+    def drop(self, tags=None) -> int:
+        """Forget presses still waiting (all of them, or only those of the triggers in *tags*); a press with
+        repeats that is going on now stops after the current one. Returns how many were dropped."""
+        with self._q.mutex:
+            items = list(self._q.queue)
+            keep = [it for it in items if tags is not None and it[3] not in tags]
+            self._q.queue.clear()
+            self._q.queue.extend(keep)
+        if self._cur_tag is not None and (tags is None or self._cur_tag in tags):
+            self._cancel_cur = True
+        return len(items) - len(keep)
 
     def _worker(self):
         while True:
-            key, hold, repeat = self._q.get()
+            key, hold, repeat, tag = self._q.get()
+            self._cur_tag, self._cancel_cur = tag, False
             try:
                 ok, msg = True, ""
                 for i in range(repeat):
+                    if i and self._cancel_cur:              # triggers were stopped meanwhile
+                        break
                     ok, msg = self._do(key, hold)
                     if not ok:
                         break
@@ -314,6 +331,7 @@ class InputSender:
                         time.sleep(0.05)
             except Exception as exc:
                 ok, msg = False, str(exc)
+            self._cur_tag = None
             if self.on_result:
                 try:
                     self.on_result(key, ok, msg)

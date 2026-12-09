@@ -1,7 +1,7 @@
 # Builds RetChat.exe on GitHub's own Windows machine from the tagged code and publishes the release.
-# Push a tag like "v4.7" (it must match VERSION in app.py). The release gets:
+# Push a tag like "v4.7.1" (it must match VERSION in app.py). The release gets:
 #   RetChat_<version>.exe, RetChat_<version>.exe.sha256, and a signed build-provenance attestation
-#   (check a download with:  gh attestation verify RetChat_4.7.exe --repo DrPlaguePutMask/RetChat)
+#   (check a download with:  gh attestation verify RetChat_4.7.1.exe --repo DrPlaguePutMask/RetChat)
 name: Release
 
 on:
@@ -17,9 +17,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12.7"
           cache: pip
@@ -63,7 +63,7 @@ jobs:
           "exe=$exe" >> $env:GITHUB_OUTPUT
 
       - name: Sign where the exe came from (build provenance)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v3
         with:
           subject-path: ${{ steps.sum.outputs.exe }}
 

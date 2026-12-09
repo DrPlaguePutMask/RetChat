@@ -483,6 +483,8 @@ body:not(.bubbles) .name{display:inline-block;max-width:60%;overflow:hidden;text
       font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;line-height:1}
 .drop img{height:100%;display:block}
 body.rainonly{background:transparent!important} body.rainonly #wrap{display:none!important}
+body.barsonly .drop,body.chatonly .drop,body.barsonly #cgame,body.chatonly #cgame,body.barsonly #pkbg,
+body.barsonly #pkfront,body.barsonly #fxl,body.barsonly #fxbg,body.barsonly #media,body.chatonly #media{display:none!important}
 /* effect themes (same idea as in the app): glow on every message that has no own effect */
 body[class*="tfx-"] .msg:not(.trig):not([class*=" fx-"]){--tg:var(--bc)}
 body.tfx-neon .msg:not(.trig):not([class*=" fx-"]){filter:drop-shadow(0 0 3px var(--bc)) drop-shadow(0 0 9px var(--bc))}
@@ -676,6 +678,9 @@ const RAINONLY=Q.get('rain')==='only', NORAIN=Q.get('rain')==='0';   // separate
 if(RAINONLY)document.body.classList.add('rainonly');
 const chat=document.getElementById('chat'), bars=document.getElementById('bars');
 if(!showChat) chat.style.display='none'; if(!showBars) bars.style.display='none';
+// 4.7.1: "Bars only" shows only the bars, "Chat only" only the chat – no rain, game box or theme scenery
+const BARSONLY=!showChat&&showBars&&!RAINONLY, CHATONLY=showChat&&!showBars&&!RAINONLY;
+if(BARSONLY)document.body.classList.add('barsonly'); if(CHATONLY)document.body.classList.add('chatonly');
 let cfg={};
 const GAMEFX=['football','valorant','cs','fortnite','pubg','dota','gta','minecraft'];
 function img(src,cls,title,fallback){const i=document.createElement('img');i.src=src;if(cls)i.className=cls;
@@ -845,7 +850,7 @@ function celebrate(id){const el=bars.querySelector(`[data-id="${id}"]`);if(!el)r
   el.classList.remove('glow');void el.offsetWidth;el.classList.add('glow');
   setTimeout(()=>el.classList.remove('glow'),2200)}
 function rain(r){
-  if(NORAIN||(!RAINONLY&&cfg.rain_in_chat===false))return;
+  if(NORAIN||BARSONLY||CHATONLY||(!RAINONLY&&cfg.rain_in_chat===false))return;
   const big=RAINONLY?Math.max(1,Math.min(3,innerHeight/600)):1;      // bigger drops on a 1080p canvas
   const n=Math.min(220,Math.round((r.amount||28)*(RAINONLY?1.5:1)));
   for(let i=0;i<n;i++){const el=document.createElement('div');el.className='drop';
@@ -891,6 +896,7 @@ function renderViewers(v){if(!VIEWERS)return;const box=document.getElementById('
 const mediaQ=[];let mediaBusy=false;
 function showMedia(m){if(!RAINONLY)return; if(mediaBusy){if(mediaQ.length<5)mediaQ.push(m);return} playMedia(m)}
 function nextMedia(){mediaBusy=false;const n=mediaQ.shift();if(n)playMedia(n)}
+function dropMedia(d){const t=d&&d.tags;for(let i=mediaQ.length-1;i>=0;i--)if(!t||t.includes(mediaQ[i].tag))mediaQ.splice(i,1)}
 function placeMedia(el,w,h,m){const W=innerWidth,H=innerHeight,mg=H*.04,pos=m.pos||'center';let s;
   if(pos==='fill')s=Math.min(W/w,H/h);else{const b=Math.max(.05,Math.min(1,(m.size||60)/100));s=Math.min(W*b/w,H*b/h)}
   const dw=w*s,dh=h*s;let x=(W-dw)/2,y=(H-dh)/2;
@@ -915,7 +921,7 @@ function playMedia(m){mediaBusy=true;const box=document.getElementById('media');
     el.onerror=close;el.src=m.url+(m.url.includes('?')?'&':'?')+'t='+Date.now();box.append(el)}}
 // ── big theme effects ──
 const MCH='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎ0123456789';
-function burst(b){if(RAINONLY||VIEWERS)return;const L=document.getElementById('fxl');
+function burst(b){if(RAINONLY||VIEWERS||BARSONLY)return;const L=document.getElementById('fxl');
   const row=[...chat.children].find(r=>r.dataset.mid===b.id);let x=innerWidth/2,y=innerHeight-60;
   if(row){moReact(row,new Set(['burst']));const m=row.querySelector('.msg');const r=(m||row).getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2;
     if(m){m.classList.remove('burst');void m.offsetWidth;m.classList.add('burst');setTimeout(()=>m.classList.remove('burst'),1700)}}
@@ -1164,6 +1170,7 @@ function addSpecial(m,d,box,bubbles){
 function connect(){const es=new EventSource('/events');
   es.addEventListener('burst',e=>burst(JSON.parse(e.data)));
   es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));
+  es.addEventListener('media_drop',e=>dropMedia(JSON.parse(e.data)));
   es.addEventListener('viewers',e=>renderViewers(JSON.parse(e.data)));
   es.addEventListener('rain',e=>rain(JSON.parse(e.data)));
   es.addEventListener('avatar',e=>setAvatar(JSON.parse(e.data)));

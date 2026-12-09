@@ -8,9 +8,9 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.1.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 4.7** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 4.7.1** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -148,9 +148,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_4.7.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_4.7.1.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.1.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -166,7 +166,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 |---|---|
 | **🌐 English / فارسی** | Two buttons side by side; the highlighted one is the current language. Click the other one and RetChat restarts in that language. |
 | **❔** | Opens the welcome tutorial again (language, look, first trigger, channels, and a guide to the overlay and OBS links). |
-| **Update bar** | When a newer RetChat is out, a bar at the top says so. **Update now** asks where to save it (it starts next to your RetChat.exe, or in Downloads – just press Save), downloads it and starts the new version. ✕ hides the bar. |
+| **Update bar** | When a newer RetChat is out, a bar at the top says so. **Update now** asks where to save it (it starts next to your RetChat.exe, or in Downloads – just press Save), downloads it and starts the new version. It always fetches the **newest** version at that moment – never one step at a time – and RetChat looks for updates again every 6 hours while it runs. ✕ hides the bar. |
 | **🛡 Run as admin** | Games that run as administrator ignore keys from normal apps. Click this to restart RetChat with admin rights. When RetChat already has them, it shows **Admin ✓**. |
 
 ### Channels tab
@@ -192,7 +192,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 | Item | What it does |
 |---|---|
-| **Triggers ON / PAUSED** | Master switch. While paused, no actions happen, no points are counted and no bars are shown. |
+| **Triggers ON / PAUSED** | Master switch. While paused, no actions happen, no points are counted and no bars are shown. Pausing (or switching off / deleting a trigger or group) also drops actions that were still waiting – queued key presses, media waiting for its turn, a shut down counting down. |
 | **Send keys as** | **Scan codes** (recommended for games) or **Virtual keys** (for normal desktop apps). |
 | **Bot messages count toward triggers** | Off by default, so a word relayed by a bot (e.g. RestreamBot) isn't counted twice. |
 | **Only one group active at a time** | Turning one group on turns the others off (handy for switching games). |
@@ -303,7 +303,7 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 ### OBS
 
 1. **Appearance → OBS**: tick **Serve chat as a web page**.
-2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media**, **Viewers** or **Game** (the poll / raffle box).
+2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media**, **Viewers** or **Game** (the poll / raffle box). **Chat only** and **Bars only** show only that – no emoji rain, game box or theme scenery.
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
 **Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer).

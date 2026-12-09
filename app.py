@@ -56,7 +56,7 @@ from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_i
 from games_ui import GamesController
 
 APP_NAME = "RetChat"
-VERSION = "4.7"
+VERSION = "4.7.1"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -366,6 +366,7 @@ class Bridge(QObject):
     update_failed = pyqtSignal(str, bool)       # error text, during download?
     update_progress = pyqtSignal(int, int)
     update_ready = pyqtSignal(str)              # path of the downloaded exe
+    update_latest = pyqtSignal(object)          # the newest release, fetched again right before downloading
     packs_found = pyqtSignal(object, bool, str)  # new / updated packs on GitHub, manual check?, error
     packs_done = pyqtSignal(object, str)         # names of installed packs, error
     packs_progress = pyqtSignal(str)
@@ -976,6 +977,7 @@ class MainWindow(QMainWindow):
         self.bridge.update_failed.connect(self._on_update_failed)
         self.bridge.update_progress.connect(self._on_update_progress)
         self.bridge.update_ready.connect(self._on_update_ready)
+        self.bridge.update_latest.connect(self._on_update_latest)
         self.bridge.packs_found.connect(self._on_packs_found)
         self.bridge.packs_done.connect(self._on_packs_done)
         self.bridge.packs_progress.connect(lambda t: self.pack_status.setText(t))
@@ -986,6 +988,7 @@ class MainWindow(QMainWindow):
         self._update_info = None
         self._updating = False
         self._shutdown_box = None
+        self._shutdown_tag = ""
         self.images = ImageCache(self)
         self.style_ = ChatStyle()
         self.bm = BindingManager()
@@ -1019,6 +1022,9 @@ class MainWindow(QMainWindow):
         self.load_settings()
         if self.check_updates:
             QTimer.singleShot(4000, self.start_update_check)    # quietly look for a newer RetChat
+        self._upd_timer = QTimer(self)                  # RetChat often runs for days: look again every 6 hours
+        self._upd_timer.timeout.connect(lambda: self.check_updates and not self._updating and self.start_update_check())
+        self._upd_timer.start(6 * 3600 * 1000)
         if self.check_packs_on:
             QTimer.singleShot(6000, lambda: self.check_packs(False))   # …and for new themes / looks
         theme.fit_number_boxes(self)
@@ -3087,6 +3093,8 @@ class MainWindow(QMainWindow):
 
     def toggle_triggers(self):
         self.triggers_on = not self.triggers_on
+        if not self.triggers_on:
+            self.drop_pending()                   # stopped: what was still waiting never happens
         self._refresh_master()
         self.refresh_bars()                       # paused → no bars anywhere
 
@@ -3156,6 +3164,9 @@ class MainWindow(QMainWindow):
             for g in self.bm.groups:
                 self.bm.groups[g]["active"] = False
         self.bm.groups.setdefault(name, {"collapsed": False})["active"] = on
+        off = [b for b in self.bm.bindings if not self.bm.is_active(b)]
+        if off:
+            self.drop_pending(off)                    # triggers of a group switched off: forget their waiting actions
         state = "activated" if on else "deactivated"
         self.log_activity(T("Group '{name}' activated" if on else "Group '{name}' deactivated").format(name=name))
         QTimer.singleShot(0, self.rebuild_bindings)   # don't delete the checkbox inside its own signal
@@ -3223,6 +3234,7 @@ class MainWindow(QMainWindow):
                else T("Delete the empty group '{name}'?").format(name=name))
         if QMessageBox.question(self, T("Delete group"), msg) != QMessageBox.StandardButton.Yes:
             return
+        self.drop_pending(members)
         self.bm.bindings = [b for b in self.bm.bindings if b.group != name]
         self.bm.groups.pop(name, None)
         self.rebuild_bindings()
@@ -3264,12 +3276,15 @@ class MainWindow(QMainWindow):
         if QMessageBox.question(self, T("Delete trigger"),
                                 T("Delete the trigger '{word}' → {key}?").format(word=row.b.word, key=row.b.action_text())) \
                 == QMessageBox.StandardButton.Yes:
+            self.drop_pending([row.b])
             self.bm.bindings.remove(row.b)
             self.rebuild_bindings()
             self.save_settings()
 
     def enable_binding(self, row: BindingRow, on: bool):
         row.b.enabled = on
+        if not on:
+            self.drop_pending([row.b])
         row.refresh()
         self.refresh_bars()
 
@@ -3293,11 +3308,11 @@ class MainWindow(QMainWindow):
             elif a == "block_mouse":
                 self.blocker.block_mouse(b.duration)
             elif a == "shutdown":
-                self._schedule_shutdown(int(max(10, b.duration)), b.word)
+                self._schedule_shutdown(int(max(10, b.duration)), b.word, str(id(b)))
             elif a == "media":
                 self._show_media(b)
             else:
-                self.sender.press(b.key, b.hold_ms, b.repeat)
+                self.sender.press(b.key, b.hold_ms, b.repeat, tag=str(id(b)))
         except Exception as exc:
             self.log_activity(f"✗ {b.action_text()}: {exc}", error=True)
 
@@ -3311,11 +3326,27 @@ class MainWindow(QMainWindow):
             if self.media_win is None:
                 self.media_win = MediaWindow(on_error=lambda t: self.log_activity("✗ " + t, error=True))
             self.media_win.show_media(b.media_path, b.duration, b.media_size, b.media_pos, b.media_volume,
-                                      self.style_.rain_screen_monitor)
+                                      self.style_.rain_screen_monitor, tag=str(id(b)))
         if b.media_obs and self.obs_cb.isChecked():
             self.obs.publish("media", {"url": self.obs.media_url(b.media_path), "kind": kind,
                                        "secs": b.duration, "size": b.media_size, "pos": b.media_pos,
-                                       "vol": b.media_volume, "gif_ms": gif_length_ms(b.media_path)})
+                                       "vol": b.media_volume, "gif_ms": gif_length_ms(b.media_path),
+                                       "tag": str(id(b))})
+
+    def drop_pending(self, bindings=None):
+        """Triggers were stopped (all of them, or *bindings*): actions that fired but still wait – key presses in
+        the queue, media waiting for its turn, a shut down counting down – are forgotten, not done later."""
+        tags = None if bindings is None else {str(id(b)) for b in bindings}
+        n = self.sender.drop(tags)
+        if self.media_win is not None:
+            n += self.media_win.drop(tags)
+        if hasattr(self, "obs_cb") and self.obs_cb.isChecked():
+            self.obs.publish("media_drop", {"tags": sorted(tags) if tags is not None else None})
+        if self._shutdown_box is not None and (tags is None or self._shutdown_tag in tags):
+            self._cancel_shutdown()
+            n += 1
+        if n:
+            self.log_activity(T("⏹ {n} waiting trigger action(s) dropped").format(n=n))
 
     def _on_block_state(self, state: str):
         if state == "blocking":
@@ -3331,10 +3362,22 @@ class MainWindow(QMainWindow):
         elif state == "error":
             self.log_activity(T("✗ Could not block input (Windows refused the input hook)"), error=True)
 
-    def _schedule_shutdown(self, secs: int, word: str):
+    def _cancel_shutdown(self):
+        import subprocess
+        box = self._shutdown_box
+        self._shutdown_box = None
+        subprocess.run(["shutdown", "/a"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.log_activity(T("✓ Shut down cancelled"))
+        if box is not None:
+            box.finished.disconnect()
+            box.close()
+            box.deleteLater()
+
+    def _schedule_shutdown(self, secs: int, word: str, tag: str = ""):
         import subprocess
         if self._shutdown_box is not None:
             return                                        # one is already counting down
+        self._shutdown_tag = tag
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         r = subprocess.run(["shutdown", "/s", "/t", str(secs), "/c",
                             f"RetChat: chat trigger '{word}' – shutting down in {secs} s"],
@@ -3620,7 +3663,7 @@ class MainWindow(QMainWindow):
         h.addWidget(self.upd_text, 1)
         self.upd_btn = QPushButton(T("Update now"))
         self.upd_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.upd_btn.clicked.connect(self.download_update)
+        self.upd_btn.clicked.connect(lambda: self.download_update())
         h.addWidget(self.upd_btn)
         x = QPushButton("✕")
         x.setObjectName("updClose")
@@ -3658,11 +3701,26 @@ class MainWindow(QMainWindow):
         self.upd_btn.setText(T("Update now"))
         self.update_bar.show()
 
-    def download_update(self):
+    def download_update(self, fresh: bool = False):
         import threading
         import updater
         info = self._update_info
         if not info or self._updating:
+            return
+        if not fresh:
+            # The bar may have been found days ago (e.g. 4.4) while newer versions came out since: always ask
+            # GitHub again for the newest release, so the update goes straight to it – never step by step.
+            self._updating = True
+            self.upd_btn.setEnabled(False)
+            self.upd_btn.setText(T("Looking for the newest version…"))
+
+            def recheck():
+                try:
+                    new = updater.check(VERSION)
+                except Exception:
+                    new = None                           # offline for a moment: use what we found before
+                self.bridge.update_latest.emit(new)
+            threading.Thread(target=recheck, daemon=True, name="UpdateRecheck").start()
             return
         # where to save it: the usual place (next to RetChat.exe, else Downloads …) unless the user picks another
         name = info.get("name") or f"RetChat_{info['version']}.exe"
@@ -3692,6 +3750,14 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 self.bridge.update_failed.emit(str(exc), True)
         threading.Thread(target=work, daemon=True, name="UpdateDownload").start()
+
+    def _on_update_latest(self, new):
+        import updater
+        self._updating = False
+        if new and updater.is_newer(new.get("version", ""), (self._update_info or {}).get("version", "")):
+            self._on_update_found(new, False)
+        self.upd_btn.setEnabled(True)
+        self.download_update(fresh=True)
 
     def _on_update_progress(self, done: int, total: int):
         pct = int(done * 100 / total) if total else 0
