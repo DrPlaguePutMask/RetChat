@@ -33,7 +33,7 @@ import input_sender as isend
 import theme
 from i18n import T, translate_tree
 from binding_dialog import BindingDialog
-from bindings import BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, shows_on
+from bindings import BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, name_keys, shows_on
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 from special_users import special_for
 from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
@@ -56,7 +56,7 @@ from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_i
 from games_ui import GamesController
 
 APP_NAME = "RetChat"
-VERSION = "4.7.1"
+VERSION = "4.7.2"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -492,7 +492,7 @@ def split_names(text) -> List[str]:
     items = text if isinstance(text, (list, tuple)) else re.split(r"[,\s]+", text or "")
     out, seen = [], set()
     for n in items:
-        n = str(n).strip().lstrip("@")
+        n = str(n).strip()                  # keep a leading "@": on Kick it is part of names like "@Restream"
         if n and n.lower() not in seen:
             seen.add(n.lower())
             out.append(n)
@@ -1870,7 +1870,8 @@ class MainWindow(QMainWindow):
         v.addWidget(label("Bots", "h2"))
         bh = label("Messages from bots (Nightbot, StreamElements, RestreamBot…) are hidden from the chat, the overlay "
                    "and OBS, and never count toward triggers. Every stream has its own bots: right-click a message "
-                   "in the chat ▸ \"Mark as a bot\" to add its name here.", muted=True)
+                   "in the chat ▸ \"Mark as a bot\" to add its name here – saved with its site (e.g. kick:@Restream), "
+                   "so it is a bot only there. A name without a site is a bot on every site.", muted=True)
         bh.setWordWrap(True)
         v.addWidget(bh)
         cb = QCheckBox("Show bot messages")
@@ -2623,7 +2624,7 @@ class MainWindow(QMainWindow):
             msg["bot"] = False
         else:
             msg["bot"] = (is_bot(msg, self._bots)
-                          and (msg.get("username") or "").strip().lower() not in self._not_bots)
+                          and not (name_keys(msg) & self._not_bots))
             kind = announce_kind(msg.get("text", "")) if msg["bot"] and self.style_.events_from_bots else None
             if kind:                                # "Thanks for the follow @x" from KickBot → an event card
                 events_from_bot(msg, kind)
@@ -2744,15 +2745,17 @@ class MainWindow(QMainWindow):
 
     def mark_bot(self, msg: dict, on: bool):
         """Right-click ▸ Mark as a bot / is not a bot."""
-        name = (msg.get("username") or "").strip()
+        name = (msg.get("username") or "").strip()      # exactly as the site sends it, e.g. "@Restream" on Kick
         if not name:
             return
         low = name.lower()
+        plat = (msg.get("platform") or "").strip().lower()
+        key = f"{plat}:{name}" if plat else name       # only on this site: @Restream on Kick, not on Twitch
         same = lambda m: (not m.get("system") and m.get("platform") == msg.get("platform")
                           and (m.get("username") or "").strip().lower() == low)
         if on:
-            self.not_bot_list.remove(name)
-            self.bot_list.add(name)
+            self.not_bot_list.remove(key)
+            self.bot_list.add(key)
             for m in self.messages:
                 if same(m):
                     m["bot"] = True
@@ -2760,9 +2763,9 @@ class MainWindow(QMainWindow):
                 self._remove_messages(same)
             self.log_activity(T("🤖 {name} is now treated as a bot").format(name=name))
         else:
-            self.bot_list.remove(name)
-            if is_bot({"username": name, "bot": msg.get("_site_bot")}, self._bots):
-                self.not_bot_list.add(name)       # still looks like a bot (name ends in "bot" / site says so)
+            self.bot_list.remove(key)
+            if is_bot({"username": name, "platform": plat, "bot": msg.get("_site_bot")}, self._bots):
+                self.not_bot_list.add(key)        # still looks like a bot (on the list for every site / ends in "bot")
             for m in self.messages:
                 if same(m):
                     m["bot"] = False

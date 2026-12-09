@@ -188,14 +188,26 @@ def bot_names(text: str) -> Set[str]:
     return {n.strip().lower() for n in re.split(r"[,\s]+", text or "") if n.strip()}
 
 
+def name_keys(msg: dict) -> Set[str]:
+    """How a message's author can be written in the bot / not-bot lists: "name" (on every site) or "kick:name"
+    (only on that site – what right-click ▸ "Mark as a bot" saves). Names are kept exactly, "@" included
+    (Kick's "@Restream"); YouTube names arrive without their "@", so "@name" matches them too."""
+    u = (msg.get("username") or "").strip().lower()
+    if not u:
+        return set()
+    plat = (msg.get("platform") or "").strip().lower()
+    names = {u, "@" + u} if plat == "youtube" else {u}
+    return names | ({f"{plat}:{n}" for n in names} if plat else set())
+
+
 def is_bot(msg: dict, names: Set[str], suffix_rule: bool = True) -> bool:
-    """Bot if the platform says so, the name is in *names*, or it ends with 'bot'."""
+    """Bot if the platform says so, the name is in *names* (for every site or for this one), or it ends with 'bot'."""
     if msg.get("bot"):
         return True
     u = (msg.get("username") or "").strip().lower()
     if not u:
         return False
-    return u in names or (suffix_rule and len(u) >= 7 and u.endswith("bot"))
+    return bool(name_keys(msg) & names) or (suffix_rule and len(u) >= 7 and u.endswith("bot"))
 
 
 class BindingManager:

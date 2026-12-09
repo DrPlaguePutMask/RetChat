@@ -579,7 +579,7 @@ FA = {
     "Rain": "باران",
     "Backup": "پشتیبان",
     "Off (recommended): bot messages are hidden": "خاموش (پیشنهادی): پیام ربات‌ها پنهان می‌شوند",
-    "Messages from bots (Nightbot, StreamElements, RestreamBot…) are hidden from the chat, the overlay and OBS, and never count toward triggers. Every stream has its own bots: right-click a message in the chat ▸ \"Mark as a bot\" to add its name here.": "پیام ربات‌ها (Nightbot، StreamElements، RestreamBot و…) در چت، اورلی و OBS پنهان می‌شوند و هیچ‌وقت برای تریگرها حساب نمی‌شوند. هر استریم ربات‌های خودش را دارد: روی یک پیام در چت کلیک راست کنید ← «علامت‌گذاری به‌عنوان ربات» تا نامش به اینجا اضافه شود.",
+    "Messages from bots (Nightbot, StreamElements, RestreamBot…) are hidden from the chat, the overlay and OBS, and never count toward triggers. Every stream has its own bots: right-click a message in the chat ▸ \"Mark as a bot\" to add its name here – saved with its site (e.g. kick:@Restream), so it is a bot only there. A name without a site is a bot on every site.": "پیام ربات‌ها (Nightbot، StreamElements، RestreamBot و…) در چت، اورلی و OBS پنهان می‌شوند و هیچ‌وقت برای تریگرها حساب نمی‌شوند. هر استریم ربات‌های خودش را دارد: روی یک پیام در چت کلیک راست کنید ← «علامت‌گذاری به‌عنوان ربات» تا نامش به اینجا اضافه شود – همراه با سایتش (مثلاً kick:@Restream)، پس فقط همان‌جا ربات است. نامی بدون سایت در همه‌ی سایت‌ها ربات است.",
     "Bot names ({n})": "نام ربات‌ها ({n})",
     "Add a bot name…": "افزودن نام ربات…",
     "No bot names yet.": "هنوز نام رباتی نیست.",

@@ -8,9 +8,9 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.1.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.2.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 4.7.1** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 4.7.2** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -92,7 +92,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Themes that go all the way**: every theme now has its own message texture, animations, event cards (donations, subs, gifts …), trigger bar look and icon – plus new game themes **Disco Elysium style** and **Harbor of Inner Weather**, and the **Ninja Dojo** pack. The simple colour themes are still there too.
 - **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139 and hamid_scorpion – look out for the crows, the TV girl, the dancing hot dog, the detective and hamid_scorpion's own character.
 - **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
-- **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**), and manage the list in *Appearance ▸ Bots*.
+- **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**) – the exact name is saved with its site (e.g. `kick:@Restream`), so it is a bot only there – and manage the list in *Appearance ▸ Bots*.
 - **Settings backup**: RetChat keeps a copy of your settings every day, offers to restore it if the settings are ever lost, and can export / import them as a file.
 - **Proxy per channel** for networks where some sites are blocked.
 - **English and Persian** interface, with right-to-left support everywhere.
@@ -148,9 +148,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_4.7.1.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_4.7.2.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.1.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.2.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -270,7 +270,7 @@ The Appearance tab has eight sections – pick one with the buttons at the top:
 | **Viewer count** | **Where to show it:** above the chat in the app and/or in the chat overlay (each on its own), and/or in floating counters; show the **total**, and **show each site's number** (tick which sites). The total always counts every site; unticking a site only hides its number. Colours follow the theme. **+ New viewer counter** opens a floating counter (drag to move, right-click for layout / size / lock). Counters show the same total and sites as set here; change total or sites from a counter's right-click menu to give it its own, and **Same as the app** switches it back. **Unlock counters** and **Close counters** act on all of them. **Counter colours**: **Follow the chat theme** (a theme may bring its own), or switch it off and pick the outline, inside, text and total colours. |
 | **Special effects** | Per site, give **Subscribers**, **VIPs** and **OG** users an effect on their messages: Glow, Pulse, Rainbow glow, Rainbow border or Shine (or none). |
 | **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain + media* page always rains). |
-| **Bots** | Bot messages are hidden by default (**Show bot messages** turns them back on); they never count toward triggers. The list shows every bot name with a **✕** to remove it; type a name and press **+ Add** (several names at once work too), or **Reset to the default list**. Names of 7+ letters ending in "bot" count as bots too. **Not bots** lists names that are always shown. Quickest: right-click a message in the chat ▸ **Mark … as a bot** / **… is not a bot**. |
+| **Bots** | Bot messages are hidden by default (**Show bot messages** turns them back on); they never count toward triggers. The list shows every bot name with a **✕** to remove it; type a name and press **+ Add** (several names at once work too), or **Reset to the default list**. Names of 7+ letters ending in "bot" count as bots too. **Not bots** lists names that are always shown. Quickest: right-click a message in the chat ▸ **Mark … as a bot** / **… is not a bot** – it saves the exact name with its site (e.g. `kick:@Restream`), so it counts only on that site; a name without a site counts everywhere. |
 | **Backup** | **📤 Export settings…** saves your settings – all of them or only the parts you tick (appearance, triggers, channels, bot names, OBS / language) – to a file. **📥 Import settings…** loads an export or a backup (pick which parts; RetChat restarts). **📁 Open backup folder** / **Change folder…** for the daily copies. If the settings file is ever missing, RetChat offers to restore the newest backup when it starts; the welcome tutorial can also import a settings file. |
 | **Progress bars** | **Bars follow the chat theme**, bar height and text size (also in the Triggers tab). |
 | **OBS browser source** | See [OBS](#obs). |
