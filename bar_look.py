@@ -102,9 +102,9 @@ def _mix(a: str, b: str, k: float) -> str:
                   int(ca.blue() + (cb.blue() - ca.blue()) * k)).name()            # "#rrggbb" (Qt reads 8 digits as ARGB)
 
 
-def spec(style) -> Optional[dict]:
-    """The bar look of the current theme, or None when "Bars follow the chat theme" is off."""
-    if not getattr(style, "bars_follow_theme", True):
+def spec(style, force: bool = False) -> Optional[dict]:
+    """The bar look of the current theme, or None when "Bars follow the chat theme" is off (force: always)."""
+    if not force and not getattr(style, "bars_follow_theme", True):
         return None
     fx = getattr(style, "theme_fx", "none") or "none"
     key = tl.key_of(style)
@@ -149,6 +149,21 @@ def spec(style) -> Optional[dict]:
     s["palette"] = [c for c in s["palette"] if c] or [s["fill"]]
     s["key"] = key
     return s
+
+
+def theme_palette(style) -> list:
+    """The theme's bar colours – what a trigger set to "the theme's colour" uses, also in the plain bar look."""
+    try:
+        return list(spec(style, True)["palette"]) or ["#7c5cff"]
+    except Exception:
+        return ["#7c5cff"]
+
+
+def own(s: Optional[dict], color: str) -> Optional[dict]:
+    """The theme's bar look (shape, texture, animations) filled with one trigger's own colour."""
+    if not s:
+        return s
+    return dict(s, palette=[color], fill2="", glow_color="")
 
 
 def colors(s: dict, index: int):
@@ -398,3 +413,29 @@ def css(style) -> Optional[dict]:
             "fx": {"complete": bar_fx.steps(s, "complete"), "progress": bar_fx.steps(s, "progress")},   # its animations
             "fximg": (f"/packs/{s['pack']}/{s['complete_image']}" if s.get("pack") and s.get("complete_image") else ""),
             "font": s.get("font") or "", "border": s.get("border") or "#ffffff"}
+
+
+_OWN: Dict[tuple, list] = {}
+
+
+def own_entry(style, color: str) -> list:
+    """One OBS palette entry ([fill, fill2, label, texture, ink] like css()["palette"]) for a bar in the theme's look
+    but a trigger's own colour.  Cached – the OBS bars are sent on every counted message."""
+    s = spec(style)
+    if s is None:
+        return [color, color]
+    k = (repr(sorted((a, str(b)) for a, b in s.items())), color)
+    out = _OWN.get(k)
+    if out is None:
+        import theme_tex
+        o = own(s, color)
+        img = texture_image(s, style)
+        ink = ink_on(_mix(*colors(o, 0), 0.5))
+        t = theme_tex.data_uri(tinted(img, ink)) if img is not None else ""
+        tex = ((t + "," + t) if t and _passes(s) == 2 else (t or "none")) if img is not None else "none"
+        out = list(colors(o, 0)) + [fill_label(o, 0), tex, ink]
+        if len(_OWN) > 64:
+            _OWN.clear()
+        _OWN[k] = out
+    return out
+

@@ -8,9 +8,9 @@
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.6.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 4.6** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 4.7** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -87,7 +87,8 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Streamer themes**: **R3sTivE** (a sausage world – red, black and fire with comic halftone dots, hot dogs strolling behind the chat) and **hamid_scorpion** (green energy on black with a magic circle and a scorpion on patrol).
 - **New themes without updating**: themes and special looks for streamers come as small **packs** that RetChat downloads from GitHub (**Get new themes**). Anyone – or an AI model – can make one: a `pack.json` and some pictures, with moving characters, backgrounds and big effects. See [packs/README.md](packs/README.md).
 - **Animations you design**: choose how messages appear, behave, make room, disappear and react (to donations, triggers …) – ready-made ones like Pop, Cut in, Strips, Glitch or Jelly, or your own written as simple maths in the **🎬 Motion** section, with a live preview. The same animation plays in the app, the overlay and OBS.
-- **Chat games**: run a **poll** or a **raffle** that viewers join by typing in chat – fair even with stream delay, one vote per person across all sites, and moderators can run them from chat (`!poll`, `!raffle`, `!end` …).
+- **Chat games**: run a **poll** or a **raffle** that viewers join by typing in chat – fair even with stream delay, one vote per person across all sites, and moderators can run them from chat (`!poll`, `!raffle`, `!end` …). The game box takes your chat theme's look (or the classic one).
+- **Trigger bars your way**: show each bar in the app, the overlay and/or OBS separately; set a whole group's bars at once (pencil on the group); use the theme's colour or your own; and make the stack as compact as you like with **Bar spacing**.
 - **Themes that go all the way**: every theme now has its own message texture, animations, event cards (donations, subs, gifts …), trigger bar look and icon – plus new game themes **Disco Elysium style** and **Harbor of Inner Weather**, and the **Ninja Dojo** pack. The simple colour themes are still there too.
 - **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139 and hamid_scorpion – look out for the crows, the TV girl, the dancing hot dog, the detective and hamid_scorpion's own character.
 - **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
@@ -147,9 +148,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_4.6.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_4.7.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.6.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_4.7.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -195,12 +196,12 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Send keys as** | **Scan codes** (recommended for games) or **Virtual keys** (for normal desktop apps). |
 | **Bot messages count toward triggers** | Off by default, so a word relayed by a bot (e.g. RestreamBot) isn't counted twice. |
 | **Only one group active at a time** | Turning one group on turns the others off (handy for switching games). |
-| **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **Add** a trigger to this group · **Rename** · **Delete**. |
+| **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **Add** a trigger to this group · **Edit** (pencil: rename, and set the progress bar for all the group's triggers at once – where it shows, size, key, colour; settings the triggers don't share show as *mixed* and stay as they are unless you change them; new triggers in the group start with these settings) · **Delete**. |
 | **Trigger row** | **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
 | **+ Add trigger** | Opens the trigger editor. |
 | **+ New group** | Creates a group, e.g. *CS GO* or *Valorant*. |
 | **Reset points** | Sets every trigger's points back to 0. |
-| **Bars follow the chat theme** / **Bar height** / **Bar text size** | *(Trigger settings)* On (default): the bars take the chat theme's look – every theme has its own bar texture and animation when a bar fills. Off: each bar uses its trigger's colour. Height and text size apply to all bars (also in *Appearance ▸ Style*). |
+| **Bars follow the chat theme** / **Bar height** / **Bar text size** / **Bar spacing** | *(Trigger settings)* On (default): the bars take the chat theme's look – every theme has its own bar texture and animation when a bar fills. Off: plain bars. Height, text size and spacing (the space between bars; 0 = touching, for a compact stack) apply to all bars (also in *Appearance ▸ Style*). |
 | **Activity** | A log of fired triggers, key presses and errors. |
 
 ### Trigger editor
@@ -219,7 +220,8 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Fire when points reach** | The threshold. |
 | **Cooldown after firing** | Seconds during which nothing counts after the key was pressed. |
 | **Each viewer counts only once per round** | Stops one person from filling the bar by spamming. |
-| **Show progress bar** / **Bar colour** / **Bar size** / **Show the key on the bar** | Whether the trigger has a bar above the chat, its colour (also used for the glow), and whether the bar shows `shot → MouseLeft` or just `shot`. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. |
+| **Progress bar ▸ Show** | **Show a progress bar**, and where: **App window**, **Overlay** and/or **OBS** – each on its own. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. **Show the key on the bar** (off by default) shows `shot → MouseLeft` instead of just `shot`. |
+| **Progress bar ▸ Colour** | **Use the theme's colour** (on by default): the bar takes its colour from the chat theme and changes with it. Off: the bar uses **Own colour** (also used for the glow) – in the theme's bar look when *Bars follow the chat theme* is on. |
 
 **Actions (…then)**
 
@@ -281,7 +283,7 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 |---|---|
 | **📊 Poll** | A question with 2–6 options (each can press a key if it wins) and a time. Viewers type the number or the option name; the last vote counts. |
 | **🎁 Raffle** | A join word (default `!join`) and a time; subscribers / VIPs can get 2 tickets. A name wheel picks the winner, who then has a while to answer in chat. **Draw again** picks someone else. |
-| **Settings** | Moderators can run games from chat · same name on different sites = one person · chat delay per site · how long the result stays · show in the app / overlay / OBS. |
+| **Settings** | Moderators can run games from chat · same name on different sites = one person · chat delay per site · how long the result stays · show in the app / overlay / OBS · **Follow the chat theme** (on by default): the game box takes the theme's look – card shape, colours, texture and font – in the app, overlay and OBS; off = the classic dark box. |
 | **🛡 Moderator commands** | Typed in chat by moderators (or you), on any site: `!poll 60 Question? \| A \| B` · `!raffle !join 2m` · `!end` (end now / draw) · `!reroll` (another winner) · `!cancel` (stop) – also in Persian (`!نظرسنجی`, `!قرعه‌کشی`, `!پایان`, `!دوباره`, `!لغو`). The tab lists them all. |
 | **OBS** | The game box is on the *Chat + bars* page, or add the **Game** link (Appearance ▸ OBS) as its own source. |
 

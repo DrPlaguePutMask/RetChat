@@ -19,7 +19,7 @@ function bfxCol(tok,ctx,i){if(tok==='palette')return ctx.pal[i%ctx.pal.length];i
 function barFx(el,which){const B=cfg.bars;if(!B||cfg.bars_follow_theme===false||!B.fx)return;const steps=B.fx[which]||[];if(!steps.length)return;
   if(which==='progress'&&el._bfxBig&&performance.now()<el._bfxBig)return;           // don't cut the big one short
   if(which==='complete')el._bfxBig=performance.now()+2000;
-  const i=[...bars.children].indexOf(el),pe=B.palette[Math.max(0,i)%B.palette.length]||[];
+  const i=[...bars.children].indexOf(el),pe=el._pal||B.palette[Math.max(0,i)%B.palette.length]||[];
   const ctx={f1:pe[0],f2:pe[1],lab:pe[2],ink:pe[4]||'#fff',glow:(B.vars||{})['--bglowc']||'#fff',border:B.border||'#fff',
     pal:B.palette.map(x=>x[0])};
   const dur=which==='complete'?2000:700,W=el.clientWidth,H=el.clientHeight,frac=Math.min(1,(parseFloat(el.style.getPropertyValue('--fp'))||0)/100);

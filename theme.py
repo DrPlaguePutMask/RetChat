@@ -211,6 +211,20 @@ def checkbox_css() -> str:
         p.drawPolyline([QPointF(8, 17), QPointF(14, 23), QPointF(24, 10)])
         p.end()
         pm.save(str(path))
-        return "QCheckBox::indicator:checked { image: url(%s); }" % path.as_posix() + arrows_css()
+        # "partly" (group editor: the triggers differ) – a dash on a dimmer box
+        dash = path.with_name("dash.png")
+        pm = QPixmap(32, 32)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor("white"), 4.2)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.drawLine(QPointF(9, 16), QPointF(23, 16))
+        p.end()
+        pm.save(str(dash))
+        return ("QCheckBox::indicator:checked { image: url(%s); }" % path.as_posix() +
+                "QCheckBox::indicator:indeterminate { image: url(%s); background:#4b3d8f; border-color:%s; }"
+                % (dash.as_posix(), ACCENT) + arrows_css())
     except Exception:
         return ""

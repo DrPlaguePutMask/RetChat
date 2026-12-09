@@ -324,12 +324,14 @@ class MotionPage(QWidget):
         intro.setStyleSheet("color:#8b90a5")
         v.addWidget(intro)
         r = QHBoxLayout()
-        r.addWidget(QLabel(T("Start from")))
+        r.addWidget(QLabel(T("Animation")))
         self.start = QComboBox()
-        self.start.addItem(T("— choose —"), "")
-        self.start.addItem(T("The theme's own animation"), "theme")
+        self.start.addItem(T("The theme's own animation"), "auto")
         for k in mo.PRESET_ORDER:
-            self.start.addItem(T(PRESET_NAMES.get(k, k)), k)
+            self.start.addItem(T(PRESET_NAMES.get(k, k)), "preset:" + k)
+        self.start.addItem(T("✏ My animation (edited)"), "custom")
+        self.start.setToolTip(T("The animation the chat uses now. Pick another one, or change anything below "
+                                "to make it your own (“My animation”)."))
         self.start.activated.connect(self._start_from)
         r.addWidget(self.start, 1)
         v.addLayout(r)
@@ -443,6 +445,7 @@ class MotionPage(QWidget):
         self._timer.timeout.connect(self._push)
         self.load(app.style_.motion if app.style_.motion_source == "custom" else self._current_src())
         self._fill_preview()
+        self.sync_source()
 
     # ── data ──────────────────────────────────────────────────────────────────
     def _current_src(self) -> dict:
@@ -537,14 +540,36 @@ class MotionPage(QWidget):
         self._loading = False
 
     def _start_from(self, _i):
-        k = self.start.currentData()
-        if not k:
-            return
-        src = (copy.deepcopy(self._pack_motion().src) if (k == "theme" and self._pack_motion()) else
-               copy.deepcopy(mo.PRESETS.get(k if k != "theme" else "side", mo.PRESETS["side"])))
-        self.load(src)
-        self.edited()
-        self.start.setCurrentIndex(0)
+        """Use the picked animation now; the boxes below show it, ready to be changed."""
+        src = self.start.currentData() or "auto"
+        st = self.app.style_
+        if src == "custom" and not st.motion:
+            st.motion = self.get()                    # nothing of my own yet: start from what is shown
+        box = getattr(self.app, "anim_box", None)
+        if box is not None and box.findData(src) >= 0:
+            box.blockSignals(True)
+            box.setCurrentIndex(box.findData(src))
+            box.blockSignals(False)
+        st.motion_source = src
+        if src.startswith("preset:") and src[7:] in ("side", "left", "right", "fade", "none"):
+            st.anim_in = src[7:]                       # older versions / the OBS fallback keep working
+        elif src == "auto":
+            st.anim_in = "side"
+        self.app._set("motion_source", src)
+        self.load(copy.deepcopy(st.motion) if src == "custom" else self._current_src())
+        self.state.setText(T("✓ My animation is in use") if src == "custom" else "")
+        self._apply_preview()
+        self.replay()
+
+    def sync_source(self):
+        """Show the animation in use in the picker (theme / a ready-made one / mine)."""
+        st = self.app.style_
+        src = st.motion_source or "auto"
+        if src == "auto" and st.anim_in != "side":
+            src = "preset:" + st.anim_in              # settings from before 4.6
+        self.start.blockSignals(True)
+        self.start.setCurrentIndex(max(0, self.start.findData(src)))
+        self.start.blockSignals(False)
 
     def edited(self, *_):
         if self._loading:
@@ -563,6 +588,7 @@ class MotionPage(QWidget):
         self.app._set("motion", d)
         if hasattr(self.app, "_sync_motion_box"):
             self.app._sync_motion_box()
+        self.sync_source()
         self._apply_preview()
         self.replay()
 
@@ -615,6 +641,7 @@ class MotionPage(QWidget):
         if self.app.style_.motion_source != "custom":
             self.load(self._current_src())
         self._apply_preview()
+        self.sync_source()
 
     # ── share ─────────────────────────────────────────────────────────────────
     def export_pack(self):

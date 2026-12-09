@@ -307,6 +307,42 @@ for _k, _f in (("Matrix", "matrix"), ("Thunder", "thunder"), ("Fire", "fire"), (
 EVENTS["Synthwave"] = {**EVENTS["neon"], "corners": "round", "pattern": "grid", "pattern_color": "#ff7edb18"}
 EVENTS["Toxic"] = {**EVENTS["neon"], "corners": "round", "radius": 18, "pattern": "dots", "pattern_color": "#b6ff0018"}
 
+# the chat games' box (poll / raffle) – a theme's own touches on top of its event card (read by game_look.spec);
+# the texture comes from theme_tex.gamebox_image.  Keys: poll, raffle, win, options (6), box, box2, border,
+# border_width, text, muted, pattern, pattern_color, texture_opacity, tint.
+GAMES: Dict[str, dict] = {
+    # effect themes
+    "matrix": {"poll": "#00ff41", "raffle": "#c8ff5a", "options": ["#00ff41", "#7dff9a", "#c8ff5a", "#00b830", "#5affc8", "#b6ffb0"],
+               "texture_opacity": 0.3},
+    "thunder": {"poll": "#5fd8ff", "raffle": "#ffe066", "options": ["#5fd8ff", "#c8f4ff", "#7a8cff", "#ffe066", "#a78bfa", "#22c3ee"]},
+    "fire": {"poll": "#ff9a3c", "raffle": "#ffd23f", "options": ["#ff6a00", "#ffd23f", "#ff3d1a", "#ffb347", "#ff8a5c", "#ffe27a"]},
+    "Lava": {"poll": "#ff7a1a", "raffle": "#ffc247", "options": ["#ff3b0a", "#ff9a1a", "#ffc247", "#c41608", "#ff6a3c", "#ffd27a"]},
+    "aurora": {"poll": "#3ee6a0", "raffle": "#c38bff", "options": ["#3ee6a0", "#9b7bff", "#3ec8ff", "#c38bff", "#7affd4", "#ff9ad5"]},
+    "Cyberpunk": {"poll": "#fff36b", "raffle": "#05d9e8", "options": ["#fff36b", "#ff2a6d", "#05d9e8", "#b967ff", "#01ffc3", "#ff9a3c"]},
+    "Synthwave": {"poll": "#ff7edb", "raffle": "#36f9f6", "options": ["#ff7edb", "#36f9f6", "#fede5d", "#b967ff", "#ff8b39", "#72f1b8"]},
+    "Toxic": {"poll": "#b6ff00", "raffle": "#39ff6a", "options": ["#b6ff00", "#39ff6a", "#e8ff5a", "#00e5a0", "#d4ff8a", "#7dff3a"]},
+    # game themes
+    "football": {"box": "#0f4a24f0", "box2": "#0b3a1cf0", "border": "#ffffff", "border_width": 2, "text": "#ffffff",
+                 "muted": "#b9dcbf", "poll": "#f2c81e", "raffle": "#ffffff", "win": "#f2c81e",
+                 "options": ["#f2c81e", "#ffffff", "#e8343c", "#38bdf8", "#a3e635", "#f97316"]},
+    "valorant": {"box": "#0f1923f0", "box2": "#1b2733f0", "border": "#ff4655", "text": "#ece8e1", "muted": "#9aa3ab",
+                 "poll": "#ff4655", "raffle": "#3ee6c1", "win": "#f5b942",
+                 "options": ["#ff4655", "#3ee6c1", "#ece8e1", "#f5b942", "#8b5cf6", "#22c3ee"]},
+    "cs": {"poll": "#de9b35", "raffle": "#5d79ae", "win": "#f2c06b", "options": ["#de9b35", "#5d79ae", "#c9c2b0", "#8fbf4a", "#d8584a", "#4fb0c6"]},
+    "fortnite": {"poll": "#38c8ff", "raffle": "#ffd23f", "win": "#ffd23f",
+                 "options": ["#ffd23f", "#4fd65a", "#38c8ff", "#ff8a2b", "#ff5fa2", "#c792ff"], "texture_opacity": 0.25},  # rarity colours
+    "pubg": {"poll": "#f2a900", "raffle": "#a9b35a", "options": ["#f2a900", "#a9b35a", "#d8cfb0", "#6b8fb3", "#c96a3a", "#8fbf8f"]},
+    "dota": {"poll": "#c9a04a", "raffle": "#3a7bd5", "win": "#ffd27a",
+             "options": ["#2fa84f", "#c23c2a", "#c9a04a", "#3a7bd5", "#9b59b6", "#e67e22"]},          # radiant / dire / gold …
+    "gta": {"poll": "#ff5fa2", "raffle": "#2de2e6", "options": ["#ff5fa2", "#2de2e6", "#ffb347", "#b967ff", "#7dff9a", "#ffe066"]},
+    "minecraft": {"poll": "#80ff20", "raffle": "#5ad8ff", "win": "#ffd23f",
+                  "options": ["#80ff20", "#5ad8ff", "#ff5555", "#ffd23f", "#3f5fff", "#17dd62"]},       # xp, diamond, redstone …
+    # streamer themes
+    "r3stive": {"poll": "#ff7a1a", "raffle": "#ffd23f", "win": "#ffd23f",
+                "options": ["#ff7a1a", "#ffd23f", "#c4161c", "#ffb347", "#7a3b1a", "#ff5a3c"]},
+    "scorpion": {"poll": "#39ff6a", "raffle": "#ffd23f", "options": ["#39ff6a", "#b6ff9a", "#ffd23f", "#00c853", "#e9ffe9", "#7dff3a"]},
+}
+
 _HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 

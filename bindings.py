@@ -61,9 +61,13 @@ class Binding:
     repeat: int = 1
     enabled: bool = True
     show_progress: bool = True     # progress bar above the chat
-    color: str = "#7c5cff"         # progress bar / glow colour
+    bar_app: bool = True           # … in the app window
+    bar_overlay: bool = True       # … on the overlay
+    bar_obs: bool = True           # … on the OBS page
+    color: str = "#7c5cff"         # progress bar / glow colour (used when color_theme is off)
+    color_theme: bool = True       # the bar takes the chat theme's colour instead of `color`
     bar_scale: float = 1.0         # this trigger's bar size × (on top of Appearance ▸ bar height / text size)
-    show_key: bool = True          # show "→ key" on the progress bar
+    show_key: bool = False         # show "→ key" on the progress bar
     group: str = "General"         # e.g. "CS GO", "Valorant"
     action: str = "press"          # see ACTIONS
     duration: float = 5.0          # seconds a block lasts / delay before shutdown / media time (0 = until it ends)
@@ -129,8 +133,9 @@ class Binding:
                 "threshold": self.threshold, "weights": dict(self.weights), "match": self.match,
                 "cooldown": self.cooldown, "unique_users": self.unique_users, "hold_ms": self.hold_ms,
                 "repeat": self.repeat, "enabled": self.enabled, "show_progress": self.show_progress,
+                "bar_app": self.bar_app, "bar_overlay": self.bar_overlay, "bar_obs": self.bar_obs,
                 "show_key": self.show_key, "group": self.group,
-                "color": self.color, "bar_scale": self.bar_scale, "action": self.action, "duration": self.duration,
+                "color": self.color, "color_theme": self.color_theme, "bar_scale": self.bar_scale, "action": self.action, "duration": self.duration,
                 "media_path": self.media_path, "media_size": self.media_size, "media_pos": self.media_pos,
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
                 "media_obs": self.media_obs}
@@ -146,9 +151,12 @@ class Binding:
             unique_users=bool(d.get("unique_users", False)), hold_ms=int(d.get("hold_ms", 80)),
             repeat=int(d.get("repeat", 1)), enabled=bool(d.get("enabled", True)),
             show_progress=bool(d.get("show_progress", True)),
+            bar_app=bool(d.get("bar_app", True)), bar_overlay=bool(d.get("bar_overlay", True)),
+            bar_obs=bool(d.get("bar_obs", True)),
             color=d.get("color") or "#7c5cff",
+            color_theme=bool(d.get("color_theme", True)),
             bar_scale=max(0.5, min(3.0, float(d.get("bar_scale", 1.0) or 1.0))),
-            show_key=bool(d.get("show_key", True)),
+            show_key=bool(d.get("show_key", False)),
             group=(d.get("group") or "General").strip() or "General",
             action=d.get("action") if d.get("action") in ACTIONS else "press",
             duration=max(0.0, float(d.get("duration", 5.0))),
@@ -159,6 +167,15 @@ class Binding:
             media_screen=bool(d.get("media_screen", True)),
             media_obs=bool(d.get("media_obs", True)),
         )
+
+
+# the progress bar settings a group can set for all its triggers at once (group editor)
+BAR_FIELDS = ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "bar_scale", "color_theme", "color")
+
+
+def shows_on(b: "Binding", where: str) -> bool:
+    """Does *b*'s bar show on *where* ("app", "overlay" or "obs")?"""
+    return b.show_progress and bool(getattr(b, "bar_" + where, True))
 
 
 DEFAULT_BOTS = ("RestreamBot, Nightbot, StreamElements, Streamlabs, Moobot, Fossabot, Wizebot, "

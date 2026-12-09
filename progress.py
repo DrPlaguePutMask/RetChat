@@ -103,10 +103,14 @@ class GlowBar(QWidget):
             self._glow.setBlurRadius(0)
             self._glow.setColor(QColor(0, 0, 0, 0))
 
+    def pad(self) -> int:
+        """Room above and below the bar for the glow (and the theme animations' particles) so they aren't clipped.
+        In a ProgressStrip neighbouring bars' rooms may overlap (they are see-through), so bars can sit close."""
+        return 15 if getattr(self, "_look", None) else 7
+
     def set_bar_height(self, h: int):
         self._h = max(4, int(h))
-        # leave room around the bar for the glow (and the theme animations' particles) so they aren't clipped
-        self.setFixedHeight(self._h + (30 if getattr(self, "_look", None) else 14))
+        self.setFixedHeight(self._h + 2 * self.pad())
         self.update()
 
     def set_font_px(self, px: int):
@@ -240,58 +244,99 @@ class GlowBar(QWidget):
 
 
 class ProgressStrip(QWidget):
-    """Stack of GlowBars for triggers with ``show_progress`` (chat pane + overlay)."""
+    """Stack of GlowBars for triggers with ``show_progress`` (chat pane + overlay).
 
-    def __init__(self, height: int = 22, font_px: int = 12):
+    The bars are placed by hand (not a layout) so the space between them can be smaller than their glow room:
+    ``gap`` is the distance between one bar's edge and the next one's."""
+
+    def __init__(self, height: int = 22, font_px: int = 12, gap: int = 8):
         super().__init__()
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(0, 0, 0, 2)
-        self.lay.setSpacing(0)
         self.bars: List[tuple] = []
         self.height_px = height
         self.font_px = font_px
-        self.look = None           # bar_look spec ("Bars follow the chat theme"), None = each trigger's own colour
+        self.gap = gap
+        self.look = None           # bar_look spec ("Bars follow the chat theme"), None = the plain look
         self.tex = None
+        self.fx_img = None
+        self.palette = ["#7c5cff"]  # the theme's bar colours, for triggers set to "the theme's colour"
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(0)
 
-    def set_look(self, look, tex=None):
+    # ── per bar: its look and colour ──
+    def _style_bar(self, b, bar, i):
+        import bar_look
+        k = getattr(b, "bar_scale", 1.0) or 1.0          # each trigger may make its own bar bigger / smaller
+        theme_col = getattr(b, "color_theme", True)
+        look = self.look if theme_col else bar_look.own(self.look, b.color)
+        bar.set_look(look, i, self.tex, self.fx_img)
+        bar.set_color(self.palette[i % len(self.palette)] if theme_col else b.color)
+        bar.set_bar_height(int(round(self.height_px * k)))
+        bar.set_font_px(int(round(self.font_px * min(k, 2.0))))
+
+    def _relayout(self):
+        y, n = 0, len(self.bars)
+        tops = []
+        for i, (_b, bar) in enumerate(self.bars):
+            pad = bar.pad()
+            if i == 0:
+                y = pad
+            tops.append(y - pad)
+            y += bar._h + (self.gap if i < n - 1 else bar.pad())
+        for (_b, bar), top in zip(self.bars, tops):
+            bar.setGeometry(0, top, self.width(), bar.height())
+        self.setFixedHeight(y + 2 if n else 0)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        for _b, bar in self.bars:
+            bar.setGeometry(0, bar.y(), self.width(), bar.height())
+
+    def set_look(self, look, tex=None, palette=None):
         import bar_look
         self.look, self.tex = look, tex
+        if palette:
+            self.palette = list(palette)
         self.fx_img = bar_look.fx_image(look) if look else None
-        for i, (_b, bar) in enumerate(self.bars):
-            bar.set_look(look, i, tex, self.fx_img)
+        for i, (b, bar) in enumerate(self.bars):
+            self._style_bar(b, bar, i)
+        self._relayout()
 
-    def set_size(self, height: int, font_px: int):
+    def set_size(self, height: int, font_px: int, gap: int = None):
         self.height_px, self.font_px = height, font_px
-        for b, bar in self.bars:
-            k = getattr(b, "bar_scale", 1.0) or 1.0          # each trigger may make its own bar bigger / smaller
-            bar.set_bar_height(int(round(height * k)))
-            bar.set_font_px(int(round(font_px * min(k, 2.0))))
+        if gap is not None:
+            self.gap = max(0, int(gap))
+        for i, (b, bar) in enumerate(self.bars):
+            self._style_bar(b, bar, i)
+        self._relayout()
 
     def rebuild(self, bindings):
-        while self.lay.count():
-            w = self.lay.takeAt(0).widget()
-            if w:
-                w.deleteLater()
+        for _b, bar in self.bars:
+            bar.setParent(None)
+            bar.deleteLater()
         self.bars = []
         for b in bindings:                       # caller passes only the bars to show
             if b.show_progress:
-                k = getattr(b, "bar_scale", 1.0) or 1.0
-                bar = GlowBar(b.color, int(round(self.height_px * k)), int(round(self.font_px * min(k, 2.0))))
-                bar.set_look(self.look, len(self.bars), self.tex, getattr(self, "fx_img", None))
-                self.lay.addWidget(bar)
+                bar = GlowBar(b.color, self.height_px, self.font_px, parent=self)
+                self._style_bar(b, bar, len(self.bars))
+                bar.show()
                 self.bars.append((b, bar))
+        self._relayout()
         self.setVisible(bool(self.bars))
         self.refresh(animate=False)
 
     def refresh(self, animate: bool = True):
-        for b, bar in self.bars:
+        moved = False
+        for i, (b, bar) in enumerate(self.bars):
             k = getattr(b, "bar_scale", 1.0) or 1.0
             if bar._h != max(4, int(round(self.height_px * k))):
-                bar.set_bar_height(int(round(self.height_px * k)))
-                bar.set_font_px(int(round(self.font_px * min(k, 2.0))))
-            bar.set_color(b.color)
+                moved = True
+            if moved or bar._color.name() != (b.color if not getattr(b, "color_theme", True) else
+                                                self.palette[i % len(self.palette)]).lower():
+                self._style_bar(b, bar, i)
             bar.set_text(b.bar_label())
             bar.set_progress(b.acc, b.threshold, animate)
+        if moved:
+            self._relayout()
 
     def celebrate(self, binding):
         for b, bar in self.bars:

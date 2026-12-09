@@ -306,7 +306,7 @@ PAGE = r"""<!doctype html>
 html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:var(--font);
           font-size:var(--size);color:var(--text)}
 #wrap{position:fixed;inset:0;display:flex;flex-direction:column;padding:8px;box-sizing:border-box}
-#bars{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+#bars{display:flex;flex-direction:column;gap:var(--bargap,8px);margin-bottom:8px}
 .bar{position:relative;height:calc(var(--barh) * var(--bs,1));border-radius:calc(var(--barh) * var(--bs,1) / 2);background:rgba(20,22,32,.78);
      border:1px solid color-mix(in srgb,var(--c) 45%,transparent);overflow:visible}
 .fill{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;width:0;
@@ -693,6 +693,10 @@ function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
   r.setProperty('--bga',Math.max(0,Math.min(1,+(c.bg_alpha??0))));
   r.setProperty('--fxa',Math.max(0,Math.min(1,+(c.fx_alpha??0.8))));     // theme animations: their own opacity
   fxbgApply(c);
+  for(const k of [...document.body.classList])if(/^(gth|gcaps|gc-.*|cglight)$/.test(k))document.body.classList.remove(k);
+  if(c.game){for(const [k,v] of Object.entries(c.game.vars||{}))r.setProperty(k,v);    // the game box in the theme's look
+    document.body.classList.add('gth','gc-'+(c.game.corners||'round'));if(c.game.caps)document.body.classList.add('gcaps')}
+  if(typeof cgRestyle==='function')cgRestyle();
   for(const k of [...document.body.classList])if(/^(bth|bseg|bcaps|bsh-.*)$/.test(k))document.body.classList.remove(k);
   if(c.bars_follow_theme!==false&&c.bars){const B=c.bars;               // trigger bars in the theme's look
     for(const [k,v] of Object.entries(B.vars||{}))r.setProperty(k,v);
@@ -711,6 +715,7 @@ function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
   }
   if(c.font_size)r.setProperty('--size',(c.font_size*1.333).toFixed(1)+'px');
   if(c.color_text)r.setProperty('--text',c.color_text); if(c.color_user)r.setProperty('--user',c.color_user);
+  if(c.bar_gap!=null)r.setProperty('--bargap',c.bar_gap+'px');
   if(c.bar_height)r.setProperty('--barh',c.bar_height+'px'); if(c.bar_font)r.setProperty('--barfont',c.bar_font+'px');
   r.setProperty('--bg',c.bg_rgba||'rgba(0,0,0,0)'); if(c.max_messages&&!Q.get('max'))maxMsgs=c.max_messages;
   r.setProperty('--bubble',c.bubble_rgba||'rgba(29,33,48,.88)'); r.setProperty('--radius',(c.radius??14)+'px');
@@ -825,9 +830,9 @@ function renderBars(list){LASTBARS=list;
   list.forEach((b,i)=>{let el=bars.querySelector(`[data-id="${b.id}"]`);
     if(!el){el=document.createElement('div');el.className='bar';el.dataset.id=b.id;
       el.innerHTML='<div class="trk"><div class="fill"><div class="flab"></div></div></div><div class="label"></div>';bars.append(el)}
-    el.style.setProperty('--c',b.color||'#7c5cff');el.style.setProperty('--bs',b.scale||1);
+    el.style.setProperty('--c',b.color||'#7c5cff');el._pal=b.pal||null;el.style.setProperty('--bs',b.scale||1);
     const T=cfg.bars_follow_theme!==false&&cfg.bars;                    // the chat theme's bar look: palette per bar
-    if(T){const pal=T.palette&&T.palette.length?T.palette[i%T.palette.length]:[b.color,b.color];
+    if(T){const pal=b.pal||(T.palette&&T.palette.length?T.palette[i%T.palette.length]:[b.color,b.color]);   // b.pal: own colour
       el.style.setProperty('--f1',pal[0]);el.style.setProperty('--f2',pal[1]);
       if(pal[2])el.style.setProperty('--flabc',pal[2]);el.style.setProperty('--ftex',pal[3]||'none');   // contrast label + tinted texture
       if(T.segments)el.style.setProperty('--segw',(Math.max(1,el.clientWidth)/T.segments).toFixed(2)+'px')}

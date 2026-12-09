@@ -935,3 +935,410 @@ def kind_css(spec: dict) -> Dict[str, str]:
     from events import KINDS
     ink = spec.get("text") or "#ffffff"
     return {k: data_uri(kind_image(k, ink, theme_look.kind_color(spec, k, col))) for k, (_i, _l, col) in KINDS.items()}
+
+
+# ── chat games' box (poll / raffle): a tile per theme, drawn white – game_look tints it to the card's ink ──
+def _gw(p, a, w=1.0):
+    p.setPen(QPen(QColor(255, 255, 255, a), w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+
+
+def _gf(p, a):
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 255, 255, a))
+
+
+def _poly(*pts):
+    return QPolygonF([QPointF(x, y) for x, y in pts])
+
+
+# styled colour themes
+def gb_midnight(p, w, h):                          # crescent moons and four-point stars
+    for cx, cy, r in ((w * 0.25, h * 0.3, 6), (w * 0.75, h * 0.75, 4.5)):
+        moon = QPainterPath()
+        moon.addEllipse(QPointF(cx, cy), r, r)
+        cut = QPainterPath()
+        cut.addEllipse(QPointF(cx + r * 0.45, cy - r * 0.3), r * 0.85, r * 0.85)
+        p.fillPath(moon.subtracted(cut), QColor(255, 255, 255, 170))
+    _gf(p, 200)
+    for x, y, s in ((w * 0.7, h * 0.22, 3), (w * 0.15, h * 0.78, 2.2), (w * 0.45, h * 0.55, 1.6)):
+        p.drawPolygon(_poly((x, y - s), (x + s * 0.25, y - s * 0.25), (x + s, y), (x + s * 0.25, y + s * 0.25), (x, y + s),
+                            (x - s * 0.25, y + s * 0.25), (x - s, y), (x - s * 0.25, y - s * 0.25)))
+
+
+def gb_neon(p, w, h):                              # neon sign arrows and brackets
+    _gw(p, 190, 1.6)
+    p.drawPolyline(_poly((w * 0.1, h * 0.3), (w * 0.35, h * 0.3), (w * 0.3, h * 0.2)))
+    p.drawLine(QPointF(w * 0.35, h * 0.3), QPointF(w * 0.3, h * 0.4))
+    p.drawPolyline(_poly((w * 0.7, h * 0.55), (w * 0.6, h * 0.55), (w * 0.6, h * 0.85), (w * 0.7, h * 0.85)))
+    p.drawPolyline(_poly((w * 0.8, h * 0.55), (w * 0.9, h * 0.55), (w * 0.9, h * 0.85), (w * 0.8, h * 0.85)))
+
+
+def gb_ocean(p, w, h):                             # little fish swimming
+    _gw(p, 170, 1.1)
+    for x, y, s in ((w * 0.25, h * 0.3, 7), (w * 0.7, h * 0.7, 5)):
+        body = QPainterPath(QPointF(x - s, y))
+        body.quadTo(x, y - s * 0.7, x + s, y)
+        body.quadTo(x, y + s * 0.7, x - s, y)
+        p.drawPath(body)
+        p.drawPolygon(_poly((x - s, y), (x - s * 1.6, y - s * 0.5), (x - s * 1.6, y + s * 0.5)))
+
+
+def gb_forest(p, w, h):                            # pine tree outlines
+    _gw(p, 170, 1.1)
+    for x, y, s in ((w * 0.25, h * 0.75, 12), (w * 0.72, h * 0.45, 9)):
+        p.drawPolyline(_poly((x - s * 0.6, y), (x, y - s * 1.4), (x + s * 0.6, y), (x - s * 0.6, y)))
+        p.drawPolyline(_poly((x - s * 0.45, y - s * 0.55), (x, y - s * 1.6), (x + s * 0.45, y - s * 0.55)))
+        p.drawLine(QPointF(x, y), QPointF(x, y + s * 0.3))
+
+
+def gb_sunset(p, w, h):                            # mountain ridge lines layered
+    for k, a in ((0.55, 170), (0.8, 110)):
+        _gw(p, a, 1.2)
+        pts = [(0, h * k)]
+        for i in range(1, 7):
+            pts.append((w * i / 6, h * k - (8 if i % 2 else 2) * (1.2 - k)))
+        p.drawPolyline(_poly(*pts))
+
+
+def gb_rose(p, w, h):                              # a thorny vine across
+    _gw(p, 170, 1.1)
+    path = QPainterPath(QPointF(0, h * 0.5))
+    path.cubicTo(w * 0.3, h * 0.2, w * 0.6, h * 0.8, w, h * 0.5)
+    p.drawPath(path)
+    for x, y, d in ((w * 0.22, h * 0.36, -1), (w * 0.5, h * 0.52, 1), (w * 0.78, h * 0.6, -1)):
+        p.drawLine(QPointF(x, y), QPointF(x + 3, y + 5 * d))
+
+
+def gb_gold(p, w, h):                              # argyle diamonds
+    _gw(p, 150, 1.0)
+    p.drawPolygon(_poly((w / 2, 0), (w, h / 2), (w / 2, h), (0, h / 2)))
+    _gw(p, 80, 0.7)
+    p.drawLine(QPointF(0, 0), QPointF(w, h))
+    p.drawLine(QPointF(w, 0), QPointF(0, h))
+
+
+def gb_light(p, w, h):                             # graph paper
+    _gw(p, 70, 0.6)
+    for k in range(0, int(w), 8):
+        p.drawLine(QPointF(k + 0.5, 0), QPointF(k + 0.5, h))
+    for k in range(0, int(h), 8):
+        p.drawLine(QPointF(0, k + 0.5), QPointF(w, k + 0.5))
+    _gw(p, 150, 0.9)
+    p.drawLine(QPointF(0, 0.5), QPointF(w, 0.5))
+    p.drawLine(QPointF(0.5, 0), QPointF(0.5, h))
+
+
+def gb_glass(p, w, h):                             # bevelled panes with a shine
+    _gw(p, 60, 0.8)
+    p.drawRect(QRectF(3, 3, w - 6, h - 6))
+    _gw(p, 140, 1.4)
+    p.drawLine(QPointF(w * 0.12, h * 0.45), QPointF(w * 0.3, h * 0.2))
+    p.drawLine(QPointF(w * 0.2, h * 0.55), QPointF(w * 0.38, h * 0.3))
+
+
+def gb_pink(p, w, h):                              # ribbon bows
+    _gw(p, 170, 1.1)
+    for x, y, s in ((w * 0.3, h * 0.35, 6), (w * 0.72, h * 0.72, 4.5)):
+        p.drawPolygon(_poly((x, y), (x - s, y - s * 0.6), (x - s, y + s * 0.6)))
+        p.drawPolygon(_poly((x, y), (x + s, y - s * 0.6), (x + s, y + s * 0.6)))
+        p.drawLine(QPointF(x, y), QPointF(x - s * 0.5, y + s))
+        p.drawLine(QPointF(x, y), QPointF(x + s * 0.5, y + s))
+
+
+def gb_bubblegum(p, w, h):                         # candy sprinkles
+    rnd = random.Random(201)
+    for _ in range(7):
+        x, y, a = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(0, 180)
+        _gw(p, rnd.choice((130, 190)), 2.0)
+        dx, dy = math.cos(math.radians(a)) * 2.5, math.sin(math.radians(a)) * 2.5
+        p.drawLine(QPointF(x - dx, y - dy), QPointF(x + dx, y + dy))
+
+
+def gb_lavender(p, w, h):                          # butterflies
+    _gw(p, 170, 1.0)
+    for x, y, s in ((w * 0.3, h * 0.35, 6), (w * 0.74, h * 0.7, 4.5)):
+        for d in (-1, 1):
+            wing = QPainterPath(QPointF(x, y))
+            wing.cubicTo(x + d * s * 1.4, y - s * 1.2, x + d * s * 1.6, y + s * 0.2, x, y)
+            wing.cubicTo(x + d * s * 1.2, y + s * 0.4, x + d * s * 0.9, y + s * 1.2, x, y + s * 0.3)
+            p.drawPath(wing)
+
+
+def gb_crimson(p, w, h):                           # tribal spikes along the bottom
+    _gw(p, 150, 1.2)                               # a short band of spikes, then room
+    pts = []
+    for i in range(7):
+        x = w * i / 6
+        pts += [(x, h), (x + w / 12, h - 8)]
+    p.drawPolyline(_poly(*pts[:-1], (w, h)))
+
+
+def gb_teal(p, w, h):                              # seigaiha wave scales
+    _gw(p, 150, 1.0)
+    for cx, cy in ((0, h), (w / 2, h), (w, h)):        # one row of wave scales along the bottom of each tile
+        for r in (w / 4, w / 6, w / 12):
+            p.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), 0, 180 * 16)
+
+
+def gb_aqua(p, w, h):                              # falling droplets
+    _gf(p, 170)
+    for x, y, s in ((w * 0.25, h * 0.3, 5), (w * 0.7, h * 0.65, 4), (w * 0.5, h * 0.9, 3)):
+        d = QPainterPath(QPointF(x, y - s))
+        d.cubicTo(x + s * 0.7, y, x + s * 0.6, y + s * 0.8, x, y + s * 0.8)
+        d.cubicTo(x - s * 0.6, y + s * 0.8, x - s * 0.7, y, x, y - s)
+        p.drawPath(d)
+
+
+def gb_lime(p, w, h):                              # a grid of small plus signs
+    _gw(p, 160, 1.4)
+    for x, y in ((w * 0.25, h * 0.25), (w * 0.75, h * 0.75)):
+        p.drawLine(QPointF(x - 3, y), QPointF(x + 3, y))
+        p.drawLine(QPointF(x, y - 3), QPointF(x, y + 3))
+
+
+def gb_mono(p, w, h):                              # piano keys
+    kw, kh = 9.0, 18.0                             # a small keyboard: 8 white keys + black keys, then room
+    _gw(p, 70, 0.7)
+    for i in range(9):
+        p.drawLine(QPointF(4 + i * kw, 4), QPointF(4 + i * kw, 4 + kh))
+    p.drawLine(QPointF(4, 4 + kh), QPointF(4 + 8 * kw, 4 + kh))
+    _gf(p, 120)
+    for i in (1, 2, 4, 5, 6):
+        p.drawRect(QRectF(4 + i * kw - 2.5, 4, 5, kh * 0.6))
+
+
+def gb_coral(p, w, h):                             # sea shells
+    _gw(p, 170, 1.0)
+    for x, y, s in ((w * 0.3, h * 0.4, 8), (w * 0.72, h * 0.78, 6)):
+        p.drawPolyline(_poly((x - s, y + s * 0.5), (x, y - s * 0.6), (x + s, y + s * 0.5)))
+        p.drawArc(QRectF(x - s, y - s * 0.2, 2 * s, s * 1.4), 180 * 16, 180 * 16)
+        for k in (-0.5, 0, 0.5):
+            p.drawLine(QPointF(x, y - s * 0.6), QPointF(x + k * s * 1.4, y + s * 1.1))
+
+
+# effect themes
+def gb_matrix(p, w, h):                            # a terminal: prompt lines with a cursor
+    f = QFont("Consolas")
+    f.setPixelSize(9)
+    f.setBold(True)
+    p.setFont(f)
+    p.setPen(QColor(255, 255, 255, 170))
+    p.drawText(QPointF(3, h * 0.35), "> vote_")
+    p.setPen(QColor(255, 255, 255, 100))
+    p.drawText(QPointF(3, h * 0.8), "> 0x1F")
+
+
+def gb_thunder(p, w, h):                           # a storm cloud with rain dashes
+    _gf(p, 120)
+    for cx, cy, r in ((w * 0.3, h * 0.3, 6), (w * 0.42, h * 0.24, 7), (w * 0.55, h * 0.3, 5.5)):
+        p.drawEllipse(QPointF(cx, cy), r, r * 0.8)
+    _gw(p, 160, 1.0)
+    for x in (w * 0.3, w * 0.42, w * 0.54):
+        p.drawLine(QPointF(x, h * 0.48), QPointF(x - 2, h * 0.62))
+    _gw(p, 200, 1.3)
+    p.drawPolyline(_poly((w * 0.8, h * 0.55), (w * 0.75, h * 0.72), (w * 0.82, h * 0.72), (w * 0.77, h * 0.9)))
+
+
+def gb_fire(p, w, h):                              # heat shimmer lines and sparks
+    _gw(p, 120, 1.0)
+    for k in (0.3, 0.7):
+        path = QPainterPath(QPointF(w * k, h))
+        path.cubicTo(w * k - 6, h * 0.66, w * k + 6, h * 0.33, w * k, 0)
+        p.drawPath(path)
+    _gf(p, 200)
+    for x, y in ((w * 0.5, h * 0.3), (w * 0.15, h * 0.6), (w * 0.85, h * 0.2)):
+        p.drawEllipse(QPointF(x, y), 1.2, 1.2)
+
+
+def gb_lava(p, w, h):                              # volcanic pebbles
+    rnd = random.Random(205)
+    _gw(p, 150, 1.0)
+    for _ in range(4):
+        x, y, s = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(3, 6)
+        p.drawPolygon(_poly(*[(x + math.cos(a) * s * rnd.uniform(0.7, 1), y + math.sin(a) * s * rnd.uniform(0.6, 1))
+                              for a in (0, 1.2, 2.3, 3.4, 4.6, 5.6)]))
+
+
+def gb_aurora(p, w, h):                            # mountain silhouette under stars
+    _gw(p, 140, 1.1)
+    p.drawPolyline(_poly((0, h * 0.85), (w * 0.25, h * 0.55), (w * 0.4, h * 0.7), (w * 0.6, h * 0.45), (w * 0.8, h * 0.68),
+                         (w, h * 0.6)))
+    _gf(p, 190)
+    for x, y in ((w * 0.2, h * 0.2), (w * 0.55, h * 0.15), (w * 0.85, h * 0.3)):
+        p.drawEllipse(QPointF(x, y), 0.9, 0.9)
+
+
+def gb_cyberpunk(p, w, h):                         # HUD corners and a crosshair
+    _gw(p, 170, 1.2)
+    s = 6
+    for x, y, dx, dy in ((3, 3, 1, 1), (w - 3, 3, -1, 1), (3, h - 3, 1, -1), (w - 3, h - 3, -1, -1)):
+        p.drawPolyline(_poly((x, y + dy * s), (x, y), (x + dx * s, y)))
+    p.drawLine(QPointF(w / 2 - 4, h / 2), QPointF(w / 2 + 4, h / 2))
+    p.drawLine(QPointF(w / 2, h / 2 - 4), QPointF(w / 2, h / 2 + 4))
+
+
+def gb_synthwave(p, w, h):                         # VHS tracking lines and a triangle
+    for y, a in ((h * 0.2, 90), (h * 0.24, 50), (h * 0.8, 70)):
+        p.fillRect(QRectF(0, y, w, 1.2), QColor(255, 255, 255, a))
+    _gw(p, 170, 1.2)
+    p.drawPolygon(_poly((w * 0.5, h * 0.35), (w * 0.62, h * 0.62), (w * 0.38, h * 0.62)))
+
+
+def gb_toxic(p, w, h):                             # slime splats
+    _gf(p, 150)
+    for x, y, s in ((w * 0.3, h * 0.35, 5), (w * 0.72, h * 0.72, 4)):
+        p.drawEllipse(QPointF(x, y), s, s * 0.8)
+        for a in (0.4, 1.9, 3.3, 5.0):
+            p.drawEllipse(QPointF(x + math.cos(a) * s * 1.5, y + math.sin(a) * s * 1.3), s * 0.25, s * 0.25)
+
+
+def gb_neonfx(p, w, h):                            # a neon tube grid
+    _gw(p, 130, 1.2)
+    p.drawRoundedRect(QRectF(4, 4, w - 8, h - 8), 6, 6)
+
+
+# game themes
+def gb_football(p, w, h):                          # a tactics board: X, O and a run arrow
+    _gw(p, 170, 1.3)
+    x, y = w * 0.25, h * 0.3
+    p.drawLine(QPointF(x - 3, y - 3), QPointF(x + 3, y + 3))
+    p.drawLine(QPointF(x - 3, y + 3), QPointF(x + 3, y - 3))
+    p.drawEllipse(QPointF(w * 0.72, h * 0.68), 3.5, 3.5)
+    _gw(p, 130, 1.0)
+    path = QPainterPath(QPointF(w * 0.3, h * 0.4))
+    path.quadTo(w * 0.35, h * 0.75, w * 0.62, h * 0.7)
+    p.drawPath(path)
+    p.drawPolyline(_poly((w * 0.58, h * 0.64), (w * 0.62, h * 0.7), (w * 0.57, h * 0.75)))
+
+
+def gb_valorant(p, w, h):                          # a site outline with an angular marker
+    _gw(p, 150, 1.1)
+    p.drawPolyline(_poly((w * 0.1, h * 0.2), (w * 0.55, h * 0.2), (w * 0.55, h * 0.45), (w * 0.8, h * 0.45), (w * 0.8, h * 0.85)))
+    _gf(p, 180)
+    p.drawPolygon(_poly((w * 0.3, h * 0.55), (w * 0.38, h * 0.68), (w * 0.22, h * 0.68)))
+
+
+def gb_cs(p, w, h):                                # a radar: grid and blips
+    _gw(p, 100, 0.7)
+    for k in (0.33, 0.66):
+        p.drawLine(QPointF(w * k, 0), QPointF(w * k, h))
+        p.drawLine(QPointF(0, h * k), QPointF(w, h * k))
+    _gf(p, 200)
+    for x, y in ((w * 0.2, h * 0.55), (w * 0.75, h * 0.25)):
+        p.drawEllipse(QPointF(x, y), 1.6, 1.6)
+
+
+def gb_fortnite(p, w, h):                          # build pieces: a wall and a ramp
+    _gw(p, 160, 1.2)
+    x, y = w * 0.15, h * 0.2
+    p.drawRect(QRectF(x, y, 22, 18))
+    p.drawLine(QPointF(x, y), QPointF(x + 22, y + 18))
+    x, y = w * 0.65, h * 0.85
+    p.drawPolygon(_poly((x, y), (x + 24, y), (x + 24, y - 18)))
+
+
+def gb_pubg(p, w, h):                              # map squares with a drop marker
+    _gw(p, 100, 0.7)
+    p.drawRect(QRectF(0.5, 0.5, w - 1, h - 1))
+    _gw(p, 180, 1.2)
+    x, y = w * 0.65, h * 0.4
+    p.drawLine(QPointF(x - 4, y - 4), QPointF(x + 4, y + 4))
+    p.drawLine(QPointF(x - 4, y + 4), QPointF(x + 4, y - 4))
+
+
+def gb_dota(p, w, h):                              # the lanes: a diagonal mid lane with tower dots
+    _gw(p, 120, 1.0)
+    p.drawLine(QPointF(0, h), QPointF(w, 0))
+    p.drawPolyline(_poly((0, h * 0.7), (0, 0), (w * 0.3, 0)))
+    _gf(p, 190)
+    for k in (0.3, 0.6):
+        p.drawRect(QRectF(w * k - 1.5, h * (1 - k) - 1.5, 3, 3))
+
+
+def gb_gta(p, w, h):                               # a city map: streets and a pin
+    _gw(p, 100, 1.0)
+    for k in (0.3, 0.75):
+        p.drawLine(QPointF(w * k, 0), QPointF(w * k, h))
+    p.drawLine(QPointF(0, h * 0.55), QPointF(w, h * 0.55))
+    _gf(p, 190)
+    x, y = w * 0.55, h * 0.3
+    pin = QPainterPath(QPointF(x, y + 6))
+    pin.cubicTo(x - 5, y, x - 3, y - 5, x, y - 5)
+    pin.cubicTo(x + 3, y - 5, x + 5, y, x, y + 6)
+    p.drawPath(pin)
+
+
+def gb_minecraft(p, w, h):                         # a crafting grid, 3 × 3
+    _gw(p, 130, 1.0)
+    s = 9.0
+    x0, y0 = w * 0.6, h * 0.25
+    for i in range(4):
+        p.drawLine(QPointF(x0 + i * s, y0), QPointF(x0 + i * s, y0 + 3 * s))
+        p.drawLine(QPointF(x0, y0 + i * s), QPointF(x0 + 3 * s, y0 + i * s))
+    p.fillRect(QRectF(x0 + s + 2, y0 + s + 2, s - 4, s - 4), QColor(255, 255, 255, 170))
+
+
+def gb_r3stive(p, w, h):                           # a menu board: dotted price lines
+    _gw(p, 120, 1.0)
+    for y in (h * 0.3, h * 0.55, h * 0.8):
+        p.drawLine(QPointF(w * 0.08, y), QPointF(w * 0.6, y))
+        for x in range(int(w * 0.62), int(w * 0.85), 3):
+            p.drawPoint(QPointF(x, y))
+    _gf(p, 170)
+    for y in (h * 0.3, h * 0.55, h * 0.8):
+        p.drawEllipse(QPointF(w * 0.9, y), 1.6, 1.6)
+
+
+def gb_scorpion(p, w, h):                          # sand dunes and a curled tail
+    _gw(p, 120, 1.0)
+    for k in (0.7, 0.9):
+        path = QPainterPath(QPointF(0, h * k))
+        path.cubicTo(w * 0.3, h * (k - 0.15), w * 0.6, h * (k + 0.05), w, h * (k - 0.1))
+        p.drawPath(path)
+    _gw(p, 170, 1.3)
+    path = QPainterPath(QPointF(w * 0.6, h * 0.55))
+    path.cubicTo(w * 0.7, h * 0.2, w * 0.9, h * 0.25, w * 0.82, h * 0.4)
+    p.drawPath(path)
+    p.drawPolyline(_poly((w * 0.8, h * 0.36), (w * 0.82, h * 0.4), (w * 0.86, h * 0.38)))
+
+
+GAMEBOX_TILES: Dict[str, Tuple[int, int, Callable]] = {         # big tiles: each motif stands alone, not a wallpaper
+    "Midnight": (150, 72, gb_midnight), "Neon": (160, 72, gb_neon), "Ocean": (150, 72, gb_ocean),
+    "Forest": (150, 72, gb_forest), "Sunset": (192, 64, gb_sunset), "Rose": (160, 56, gb_rose), "Gold": (40, 40, gb_gold),
+    "Light": (48, 48, gb_light), "Glass": (110, 72, gb_glass), "Pink": (150, 72, gb_pink),
+    "Bubblegum": (120, 72, gb_bubblegum), "Lavender": (150, 72, gb_lavender), "Crimson": (150, 64, gb_crimson),
+    "Teal": (72, 72, gb_teal), "Aqua": (130, 72, gb_aqua), "Lime": (72, 56, gb_lime), "Mono": (150, 64, gb_mono),
+    "Coral": (150, 72, gb_coral),
+    "matrix": (160, 56, gb_matrix), "thunder": (180, 72, gb_thunder), "fire": (96, 64, gb_fire), "Lava": (130, 72, gb_lava),
+    "aurora": (192, 64, gb_aurora), "Cyberpunk": (130, 72, gb_cyberpunk), "Synthwave": (140, 72, gb_synthwave),
+    "Toxic": (150, 72, gb_toxic), "neon": (96, 72, gb_neonfx),
+    "football": (170, 72, gb_football), "valorant": (170, 72, gb_valorant), "cs": (96, 72, gb_cs),
+    "fortnite": (160, 72, gb_fortnite), "pubg": (140, 96, gb_pubg), "dota": (130, 72, gb_dota), "gta": (150, 80, gb_gta),
+    "minecraft": (170, 72, gb_minecraft), "r3stive": (200, 64, gb_r3stive), "scorpion": (200, 72, gb_scorpion),
+}
+
+
+def gamebox_image(style) -> Optional[QImage]:
+    """The texture of the chat games' box (poll / raffle) for the current built-in theme, or None (simple colour
+    themes stay plain, packs use their theme.games texture).  White marks – game_look tints them to the card's ink."""
+    import packs
+    import theme_look
+    if packs.is_pack_fx(getattr(style, "theme_fx", "none") or "none"):
+        return None
+    key = theme_look.key_of(style)
+    spec = GAMEBOX_TILES.get(key)
+    if spec is None:
+        return None
+    ck = ("gamebox", key)
+    img = _cache.get(ck)
+    if img is None:
+        w, h, fn = spec
+        img = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(Qt.GlobalColor.transparent)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        fn(p, w, h)
+        p.end()
+        _cache[ck] = img
+    return img

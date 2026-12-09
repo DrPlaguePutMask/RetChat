@@ -7,7 +7,7 @@ please keep it up to date.
 
 | Version | Supported |
 |---|---|
-| latest (4.6) | ✅ |
+| latest (4.7) | ✅ |
 | older | ❌ – please update |
 
 ## Reporting a vulnerability
@@ -27,7 +27,7 @@ your report, keep you updated, and credit you in the release notes if you like.
 
 - **Official downloads** come only from this repository's **Releases** page. Since 4.6 every release is built by
   GitHub Actions from the repository's code, with a `.sha256` file and a signed build-provenance attestation:
-  `gh attestation verify RetChat_4.6.exe --repo DrPlaguePutMask/RetChat`. RetChat's own *Update now* checks the
+  `gh attestation verify RetChat_4.7.exe --repo DrPlaguePutMask/RetChat`. RetChat's own *Update now* checks the
   file's SHA-256 before starting it.
 - RetChat **sends no data anywhere** of its own: it reads public chat and checks GitHub for updates and new theme
   packs (see *Privacy* in the README).

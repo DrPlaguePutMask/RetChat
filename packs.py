@@ -422,6 +422,42 @@ def _bars(c: _Check, v, where: str) -> Optional[dict]:
     return out
 
 
+def _games(c: _Check, v, where: str) -> Optional[dict]:
+    """How the chat games' box (poll / raffle) looks in this theme ("Games ▸ Follow the chat theme") – game_look.py."""
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        c.warnings.append(f"{where}: must be an object")
+        return None
+    out = {}
+    for k in ("poll", "raffle", "win", "box", "box2", "border", "text", "muted", "pattern_color"):
+        if v.get(k) is not None:
+            out[k] = c.color(v.get(k), "#ffffff", f"{where}.{k}")
+    if v.get("options") is not None:
+        if isinstance(v["options"], list):
+            out["options"] = [c.color(x, "#ffffff", f"{where}.options") for x in v["options"][:6]]
+        else:
+            c.warnings.append(f"{where}.options: must be a list of colours")
+    for k, lo, hi in (("border_width", 0, 6), ("texture_opacity", 0, 1)):
+        if v.get(k) is not None:
+            out[k] = c.num(v.get(k), lo, hi, lo, f"{where}.{k}")
+    if v.get("pattern") is not None:
+        import theme_look
+        out["pattern"] = c.choice(v.get("pattern"), theme_look.PATTERNS, "none", f"{where}.pattern")
+    if v.get("tint") is not None:
+        out["tint"] = bool(v.get("tint"))
+    if v.get("texture") is not None:
+        img = c.image(v.get("texture"), f"{where}.texture")
+        if img:
+            out["texture"] = img
+    known = {"poll", "raffle", "win", "box", "box2", "border", "text", "muted", "pattern_color", "options",
+             "border_width", "texture_opacity", "pattern", "tint", "texture"}
+    for k in v:
+        if k not in known:
+            c.warnings.append(f"{where}.{k}: unknown key – use {', '.join(sorted(known))}")
+    return out
+
+
 def _counters(c: _Check, v, where: str) -> Optional[dict]:
     """Viewer counter colours: site chips (outline / fill / text) and the total chip (accent → accent2, its text)."""
     if v is None:
@@ -654,6 +690,7 @@ def _theme(c: _Check, t: dict) -> dict:
         "counters": _counters(c, t.get("counters"), "theme.counters"),
         "events": _events(c, t.get("events"), "theme.events"),
         "bars": _bars(c, t.get("bars"), "theme.bars"),
+        "games": _games(c, t.get("games"), "theme.games"),
         "shape_spec": msg_shape.parse(shape, c.num(shape.get("radius"), 0, 30, 14, "theme.shape.radius"), c.warnings,
                                       c.color, c.image),
     }

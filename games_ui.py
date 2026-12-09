@@ -13,7 +13,7 @@ import time
 from typing import List, Optional
 
 from PyQt6.QtCore import QObject, QRect, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                              QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
@@ -122,6 +122,11 @@ FA_GAMES = {
     "🛡 {who} cancelled the game": "🛡 {who} بازی را لغو کرد",
     "🛡 {who} drew again: {x}": "🛡 {who} دوباره قرعه کشید: {x}",
     "🔑 Poll winner → {key}": "🔑 برنده‌ی نظرسنجی ← {key}",
+    "Follow the chat theme": "پیروی از تم چت",
+    "On: the game box takes the chat theme's look – its card shape, colours, texture and font – in the app, overlay "
+    "and OBS.\nOff: the classic dark game box.":
+        "روشن: کادر بازی ظاهر تم چت را می‌گیرد – شکل کارت، رنگ‌ها، بافت و فونت – در برنامه، اورلی و OBS.\n"
+        "خاموش: کادر تیره‌ی کلاسیک بازی.",
 }
 i18n.FA.update({k: v for k, v in FA_GAMES.items() if k not in i18n.FA})
 
@@ -163,6 +168,7 @@ class GamePanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.state: Optional[dict] = None
+        self.look: Optional[dict] = None         # game_look.spec – the chat theme's look ("Follow the chat theme")
         self._t0 = time.time()                  # when the state arrived (timers count down from it)
         self._done_at = 0.0
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -170,6 +176,76 @@ class GamePanel(QWidget):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self.hide()
+
+    # ── look ──────────────────────────────────────────────────────────────────
+    def set_look(self, look: Optional[dict]):
+        self.look = look
+        if self.state:
+            self.setFixedHeight(self._layout(None, max(200, self.width())))
+        self.update()
+
+    def _c(self, key: str) -> QColor:
+        """A colour of the box: the theme's when following it, else the classic one."""
+        L = self.look
+        if L:
+            import pack_render as pr
+            return pr._c(L[key])
+        return QColor({"poll": POLL_COLOR, "raffle": RAFFLE_COLOR, "win": WIN_COLOR, "text": "#ffffff",
+                       "muted": "#aab0c3"}[key])
+
+    def _opt(self, i: int) -> QColor:
+        if self.look:
+            return QColor(self.look["options"][i % len(self.look["options"])])
+        return QColor(OPTION_COLORS[i % len(OPTION_COLORS)])
+
+    def _light(self) -> bool:
+        return bool(self.look) and self._c("box").lightness() > 150
+
+    def _soft(self, a: int) -> QColor:
+        """A faint shade for tracks and pills that shows on both dark and light boxes."""
+        return QColor(0, 0, 0, a + 4) if self._light() else QColor(255, 255, 255, a)
+
+    def _card(self, p: QPainter, width: int, h: int, acc: QColor):
+        """The card: the theme's event card (shape, colours, texture / pattern, border) or the classic one."""
+        card = QRectF(1, 1, width - 2, h - 2)
+        L = self.look
+        glow = self._glowing()
+        if L:
+            import pack_render as pr
+            import theme_look
+            from chat_view import ChatView
+            path = ChatView._event_path(None, card, L["ev"])
+            g = QLinearGradient(card.topLeft(), card.bottomLeft())
+            g.setColorAt(0, pr._c(L["box"]))
+            g.setColorAt(1, pr._c(L["box2"]))
+            p.fillPath(path, QBrush(g))
+            p.save()
+            p.setClipPath(path)
+            if L.get("tex") is not None:
+                p.setOpacity(L["tex_opacity"])
+                p.fillRect(card, QBrush(L["tex"]))
+                p.setOpacity(1.0)
+            else:
+                theme_look.paint_pattern(p, card, L["pattern"], pr._c(L["pattern_color"]))
+            if L["ev"].get("bar", "start") != "none":           # the game's accent along the top
+                p.fillRect(QRectF(card.x(), card.y(), card.width(), 3), acc)
+            p.restore()
+            border = pr._c(L["border"])
+            bw = max(1.0, L["border_width"])
+        else:
+            path = QPainterPath()
+            path.addRoundedRect(card, 12, 12)
+            p.fillPath(path, QColor(18, 20, 30, 232))
+            border, bw = acc, 1.6
+        if glow:
+            k = 0.5 + 0.5 * math.sin((time.time() - self._done_at) * 9)
+            gc = QColor(self._c("win"))
+            for i in range(4, 0, -1):
+                gc.setAlpha(int(40 * k / i))
+                p.setPen(QPen(gc, 2 + i * 2))
+                p.drawPath(path)
+        p.setPen(QPen(self._c("win") if glow else border, 1.6 if glow else bw))
+        p.drawPath(path)
 
     # ── data ──────────────────────────────────────────────────────────────────
     def set_state(self, st: Optional[dict]):
@@ -221,6 +297,8 @@ class GamePanel(QWidget):
 
     def _font(self, px: int, bold: bool = False) -> QFont:
         f = QFont(self.font())
+        if self.look and self.look.get("font"):
+            f.setFamily(self.look["font"])
         f.setPixelSize(px)
         f.setBold(bold)
         return f
@@ -243,7 +321,7 @@ class GamePanel(QWidget):
         """Lay out (and with a painter, draw) the box. Returns its height."""
         st = self.state or {}
         raffle = st.get("kind") == "raffle"
-        acc = QColor(RAFFLE_COLOR if raffle else POLL_COLOR)
+        acc = self._c("raffle" if raffle else "poll")
         rtl = self._rtl()
         # AlignAbsolute: in right-to-left mode Qt would otherwise swap left and right a second time
         ab = Qt.AlignmentFlag.AlignAbsolute
@@ -254,21 +332,7 @@ class GamePanel(QWidget):
         y = P
         # pass 1 (p is None) only measures; pass 2 draws the card first, then the content on top
         if p is not None:
-            h = self._layout(None, width)
-            card = QRectF(1, 1, width - 2, h - 2)
-            path = QPainterPath()
-            path.addRoundedRect(card, 12, 12)
-            p.fillPath(path, QColor(18, 20, 30, 232))
-            glow = self._glowing()
-            if glow:
-                k = 0.5 + 0.5 * math.sin((time.time() - self._done_at) * 9)
-                gc = QColor(WIN_COLOR)
-                for i in range(4, 0, -1):
-                    gc.setAlpha(int(40 * k / i))
-                    p.setPen(QPen(gc, 2 + i * 2))
-                    p.drawPath(path)
-            p.setPen(QPen(acc if not glow else QColor(WIN_COLOR), 1.6))
-            p.drawPath(path)
+            self._card(p, width, self._layout(None, width), acc)
         # header: "📊 POLL" ··· timer pill
         f = self._font(12, True)
         fm = QFontMetrics(f)
@@ -283,8 +347,9 @@ class GamePanel(QWidget):
             pp = QPainterPath()
             pp.addRoundedRect(pill, pill.height() / 2, pill.height() / 2)
             urgent = st.get("phase") == "open" and st.get("left") is not None and st["left"] - self._elapsed() <= 10
-            p.fillPath(pp, QColor(239, 68, 68, 70) if urgent else QColor(255, 255, 255, 22))
-            p.setPen(QColor("#ffb4b4") if urgent else QColor("#e6e8ef"))
+            p.fillPath(pp, QColor(239, 68, 68, 70) if urgent else self._soft(22))
+            p.setPen(QColor("#ffb4b4") if urgent and not self._light() else
+                     QColor("#c81e1e") if urgent else self._c("text"))
             p.drawText(pill, Qt.AlignmentFlag.AlignCenter, status)
         y += fm.height() + 6 + 8
         y = self._raffle(p, st, x0, y, w, start, end_, acc) if raffle else self._poll(p, st, x0, y, w, start, end_)
@@ -302,7 +367,7 @@ class GamePanel(QWidget):
 
     def _poll(self, p, st, x0, y, w, start, end_) -> int:
         if st.get("question"):
-            y = self._wrap(p, st["question"], self._font(15, True), x0, y, w, start, "#ffffff") + 8
+            y = self._wrap(p, st["question"], self._font(15, True), x0, y, w, start, self._c("text")) + 8
         total = st.get("total", 0)
         done = st.get("phase") == "done"
         fo = self._font(13, True)
@@ -314,8 +379,8 @@ class GamePanel(QWidget):
             if p is not None:
                 bg = QPainterPath()
                 bg.addRoundedRect(r, 7, 7)
-                p.fillPath(bg, QColor(255, 255, 255, 16))
-                c = QColor(WIN_COLOR if o.get("win") else OPTION_COLORS[i % len(OPTION_COLORS)])
+                p.fillPath(bg, self._soft(16))
+                c = QColor(self._c("win") if o.get("win") else self._opt(i))
                 frac = (o["n"] / total) if total else 0
                 if frac > 0:
                     fw = max(10.0, w * frac)
@@ -325,18 +390,18 @@ class GamePanel(QWidget):
                     c.setAlpha(150 if (o.get("win") or not done) else 70)
                     p.fillPath(fp, c)
                 if o.get("win"):
-                    p.setPen(QPen(QColor(WIN_COLOR), 1.6))
+                    p.setPen(QPen(self._c("win"), 1.6))
                     p.drawPath(bg)
                 p.setFont(fo)
                 right = _fa_digits(f"{o['pct']}%  ·  {o['n']}")
                 rw = fm.horizontalAdvance(right) + 12
-                p.setPen(QColor("#ffffff"))
+                p.setPen(self._c("text"))
                 lead = ("🏆 " if o.get("win") else "") + _fa_digits(f"{i + 1}") + "   " + o["text"]
                 inner = QRect(int(x0) + 10, int(y), int(w) - 20, int(bh))
                 txt = QRect(inner.x() + (rw if rtl else 0), inner.y(), inner.width() - rw, inner.height())
                 p.drawText(txt, start | Qt.AlignmentFlag.AlignVCenter,
                            fm.elidedText(lead, Qt.TextElideMode.ElideRight, txt.width()))
-                p.setPen(QColor("#d6d9e6"))
+                p.setPen(self._c("text"))
                 p.drawText(inner, end_ | Qt.AlignmentFlag.AlignVCenter, right)
             y += bh + 6
         foot = self._font(12)
@@ -348,7 +413,7 @@ class GamePanel(QWidget):
         else:
             nums = ("، " if i18n.LANG == "fa" else ", ").join(str(k) for k in range(1, n + 1))
             line = T("Type {nums} or the option name").format(nums=nums) + "  ·  " + T("{n} votes").format(n=total)
-        return self._wrap(p, _fa_digits(line), foot, x0, y + 2, w, start, "#aab0c3")
+        return self._wrap(p, _fa_digits(line), foot, x0, y + 2, w, start, self._c("muted"))
 
     def _raffle(self, p, st, x0, y, w, start, end_, acc) -> int:
         ph = st.get("phase")
@@ -358,17 +423,17 @@ class GamePanel(QWidget):
         if ph in ("open", "closing"):
             word = "\u200e" + st.get("word", "") + "\u200e"          # keeps "!join" whole inside Persian text
             y = self._wrap(p, T("Type {word} to join").format(word=word), big, x0, y, w,
-                           Qt.AlignmentFlag.AlignHCenter, RAFFLE_COLOR) + 4
+                           Qt.AlignmentFlag.AlignHCenter, acc) + 4
             line = T("{n} entered").format(n=st.get("entries", 0))
             if st.get("luck"):
                 line += "  ·  " + T("Subs & VIPs: 2 tickets")
-            y = self._wrap(p, _fa_digits(line), mid, x0, y, w, Qt.AlignmentFlag.AlignHCenter, "#ffffff") + 6
+            y = self._wrap(p, _fa_digits(line), mid, x0, y, w, Qt.AlignmentFlag.AlignHCenter, self._c("text")) + 6
             names = "   ".join(r["user"] for r in st.get("recent") or [])
             if names:
                 fm = QFontMetrics(small)
                 if p is not None:
                     p.setFont(small)
-                    p.setPen(QColor("#aab0c3"))
+                    p.setPen(self._c("muted"))
                     p.drawText(QRect(x0, y, w, fm.height()), Qt.AlignmentFlag.AlignHCenter,
                                fm.elidedText(names, Qt.TextElideMode.ElideRight, w))
                 y += fm.height()
@@ -384,20 +449,22 @@ class GamePanel(QWidget):
             if p is not None:
                 bp = QPainterPath()
                 bp.addRoundedRect(box, 10, 10)
-                p.fillPath(bp, QColor(245, 185, 66, 40))
+                sc = QColor(acc)
+                sc.setAlpha(45)
+                p.fillPath(bp, sc)
                 p.setPen(QPen(acc, 1.4))
                 p.drawPath(bp)
                 p.setFont(big)
-                p.setPen(QColor("#ffffff"))
+                p.setPen(self._c("text"))
                 p.drawText(box, Qt.AlignmentFlag.AlignCenter, fm.elidedText(name, Qt.TextElideMode.ElideRight, int(box.width()) - 16))
             y += int(box.height()) + 6
             return self._wrap(p, _fa_digits(T("{n} entered").format(n=st.get("entries", 0))), small, x0, y, w,
-                              Qt.AlignmentFlag.AlignHCenter, "#aab0c3")
+                              Qt.AlignmentFlag.AlignHCenter, self._c("muted"))
         # done
         wn = st.get("winner")
         if not wn:
-            return self._wrap(p, T("No one joined"), big, x0, y, w, Qt.AlignmentFlag.AlignHCenter, "#aab0c3")
-        y = self._wrap(p, "🏆  " + T("Winner"), mid, x0, y, w, Qt.AlignmentFlag.AlignHCenter, WIN_COLOR) + 2
+            return self._wrap(p, T("No one joined"), big, x0, y, w, Qt.AlignmentFlag.AlignHCenter, self._c("muted"))
+        y = self._wrap(p, "🏆  " + T("Winner"), mid, x0, y, w, Qt.AlignmentFlag.AlignHCenter, self._c("win")) + 2
         fm = QFontMetrics(big)
         from images import platform_icon
         pm = platform_icon(wn.get("platform", ""), 22)
@@ -407,20 +474,20 @@ class GamePanel(QWidget):
             xs = x0 + (w - tw) / 2
             p.drawPixmap(int(xs), int(y + (fm.height() - 22) / 2), pm)
             p.setFont(big)
-            p.setPen(QColor("#ffffff"))
+            p.setPen(self._c("text"))
             p.drawText(QRect(int(xs) + 30, y, int(nw) + 2, fm.height()), Qt.AlignmentFlag.AlignVCenter,
                        fm.elidedText(wn["user"], Qt.TextElideMode.ElideRight, int(nw) + 2))
         y += fm.height() + 6
         claim = st.get("claim") or []
         if claim:
             for c in claim[-2:]:
-                y = self._wrap(p, "💬  " + c, small, x0, y, w, Qt.AlignmentFlag.AlignHCenter, "#e6e8ef") + 2
+                y = self._wrap(p, "💬  " + c, small, x0, y, w, Qt.AlignmentFlag.AlignHCenter, self._c("text")) + 2
             return y
         left = st.get("claim_left")
         if left is not None:
             left = max(0.0, left - self._elapsed())
             text = T("Say something in chat! {t}").format(t=fmt_secs(left)) if left > 0 else T("Waiting for the winner…")
-            return self._wrap(p, _fa_digits(text), small, x0, y, w, Qt.AlignmentFlag.AlignHCenter, "#aab0c3")
+            return self._wrap(p, _fa_digits(text), small, x0, y, w, Qt.AlignmentFlag.AlignHCenter, self._c("muted"))
         return y
 
 
@@ -625,6 +692,10 @@ class GamesTab(QWidget):
             r.addWidget(c)
         r.addStretch()
         sv.addLayout(r)
+        self.follow_cb = QCheckBox("Follow the chat theme")
+        self.follow_cb.setToolTip("On: the game box takes the chat theme's look – its card shape, colours, texture "
+                                  "and font – in the app, overlay and OBS.\nOff: the classic dark game box.")
+        sv.addWidget(self.follow_cb)
         ol = _label("OBS: the game box is on the \"Chat + bars\" page, or use the \"Game\" link (Appearance ▸ OBS) "
                     "for a separate source.", muted=True)
         ol.setWordWrap(True)
@@ -697,6 +768,7 @@ class GamesTab(QWidget):
         self.show_app.toggled.connect(lambda on: ctl.set_setting("show_app", on))
         self.show_overlay.toggled.connect(lambda on: ctl.set_setting("show_overlay", on))
         self.show_obs.toggled.connect(lambda on: ctl.set_setting("show_obs", on))
+        self.follow_cb.toggled.connect(ctl.set_follow)
 
     @staticmethod
     def _wrapping(text: str) -> QLabel:
@@ -801,7 +873,7 @@ class GamesTab(QWidget):
     # ── settings in / out ─────────────────────────────────────────────────────
     def load(self, s: dict):
         widgets = (self.mods_cb, self.merge_cb, self.hide_after, self.claim_secs, self.show_app,
-                   self.show_overlay, self.show_obs, *self.grace_boxes.values())
+                   self.show_overlay, self.show_obs, self.follow_cb, *self.grace_boxes.values())
         for w in widgets:
             w.blockSignals(True)
         self.mods_cb.setChecked(bool(s.get("mods_control", True)))
@@ -813,6 +885,7 @@ class GamesTab(QWidget):
         self.show_app.setChecked(bool(s.get("show_app", True)))
         self.show_overlay.setChecked(bool(s.get("show_overlay", True)))
         self.show_obs.setChecked(bool(s.get("show_obs", True)))
+        self.follow_cb.setChecked(bool(s.get("follow_theme", True)))
         for w in widgets:
             w.blockSignals(False)
         self.question.setText(str(s.get("poll_question", "")))
@@ -910,6 +983,7 @@ class GamesController(QObject):
         lay = overlay.layout()
         idx = lay.indexOf(overlay.progress)
         lay.insertWidget(idx + 1 if idx >= 0 else 1, self.overlay_panel)
+        self.overlay_panel.set_look(self.look())
         overlay.destroyed.connect(lambda *_: setattr(self, "overlay_panel", None))
         if hasattr(overlay, "closed"):
             overlay.closed.connect(lambda: setattr(self, "overlay_panel", None))
@@ -924,6 +998,7 @@ class GamesController(QObject):
         self.gm.load(cfg or {})
         self.tab.load(self.gm.settings)
         self._dirty = True
+        self.restyle()
 
     # ── tab actions ───────────────────────────────────────────────────────────
     def start_poll(self, q, opts, secs, keys):
@@ -959,6 +1034,37 @@ class GamesController(QObject):
         self.gm.settings[key] = value
         self._dirty = True
         self._last_sig = None
+
+    # ── look ──────────────────────────────────────────────────────────────────
+    def look(self) -> Optional[dict]:
+        """The chat theme's look for the game box, or None (classic box) when "Follow the chat theme" is off."""
+        if not self.gm.settings.get("follow_theme", True):
+            return None
+        try:
+            import game_look
+            return game_look.spec(self.app.style_)
+        except Exception as exc:                    # a look problem must never break the game
+            self._log(f"✗ game look: {exc}", error=True)
+            return None
+
+    def restyle(self):
+        """The chat theme changed (or the switch did): redraw the game boxes in the new look."""
+        lk = self.look()
+        self.panel.set_look(lk)
+        if self.overlay_panel is not None:
+            try:
+                self.overlay_panel.set_look(lk)
+            except RuntimeError:
+                self.overlay_panel = None
+
+    def set_follow(self, on: bool):
+        self.set_setting("follow_theme", bool(on))
+        self.restyle()
+        try:
+            self.app._obs_config()                  # the OBS page gets the look with its settings
+            self.app.save_settings()
+        except Exception:
+            pass
 
     def set_grace(self, pf, val):
         self.gm.settings["grace"][pf] = int(val)

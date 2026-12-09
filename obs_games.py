@@ -51,6 +51,32 @@ body.gameonly #cgame{position:fixed;left:10px;right:10px;top:10px;margin:0;font-
 .cgc{text-align:center;font-size:.85em;color:#e6e8ef;margin-top:3px;overflow-wrap:anywhere}
 .cgconf{position:absolute;top:30%;width:7px;height:11px;border-radius:2px;pointer-events:none;animation:cgconf 1.6s ease-out forwards}
 @keyframes cgconf{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+/* "Follow the chat theme" (game_look.py): the theme's event card shape, colours, texture and font, its bar colours */
+body.gth .cg{--ac:var(--gac);background:var(--gbg);border:var(--gbw) solid var(--gbd);border-radius:var(--grad);color:var(--gtx);
+  font-family:var(--gfont);isolation:isolate}
+body.gth .cg.raffle{--ac:var(--gac2)}
+body.gth .cg::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:var(--gtex,none);opacity:var(--gtexo,.35)}
+body.gth .cg::after{content:"";position:absolute;left:var(--grad);right:var(--grad);top:0;height:3px;background:var(--ac);pointer-events:none}
+body.gth .cgq,body.gth .cgmid,body.gth .cgspin,body.gth .cgw,body.gth .cgc{color:var(--gtx)}
+body.gth .cgo span{color:var(--gtx);text-shadow:none}
+body.gth .cgo em{color:var(--gtx)}
+body.gth .cgf,body.gth .cgrec{color:var(--gmu)}
+body.gth .cgbig{color:var(--ac)}
+body.gth .cgwl{color:var(--gwin)}
+body.gth .cgo.w{box-shadow:inset 0 0 0 1.6px var(--gwin)} body.gth .cgo.w i{background:var(--gwin)}
+body.gth .cgspin{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 18%,transparent)}
+body.gth .cg.win{animation:cggloww .8s ease-in-out 3}
+@keyframes cggloww{50%{box-shadow:0 0 22px 6px color-mix(in srgb,var(--gwin) 60%,transparent),0 8px 26px rgba(0,0,0,.4);border-color:var(--gwin)}}
+body.gth.cglight .cgo,body.gth.cglight .cgp{background:rgba(0,0,0,.08)}
+body.gth.gcaps .cgt{text-transform:uppercase}
+body.gc-square .cg{border-radius:0}
+body.gc-cut .cg{border-radius:0;border:none;--gk:min(var(--grad,10px),1.1em);clip-path:polygon(var(--gk) 0,calc(100% - var(--gk)) 0,100% var(--gk),
+  100% calc(100% - var(--gk)),calc(100% - var(--gk)) 100%,var(--gk) 100%,0 calc(100% - var(--gk)),0 var(--gk));
+  box-shadow:inset 0 0 0 var(--gbw) var(--gbd)}
+body.gc-ticket .cg{-webkit-mask:radial-gradient(circle at 0 50%,transparent 7px,#000 7.5px) left/51% 100% no-repeat,
+  radial-gradient(circle at 100% 50%,transparent 7px,#000 7.5px) right/51% 100% no-repeat;
+  mask:radial-gradient(circle at 0 50%,transparent 7px,#000 7.5px) left/51% 100% no-repeat,
+  radial-gradient(circle at 100% 50%,transparent 7px,#000 7.5px) right/51% 100% no-repeat}
 """
 
 CHATGAME_JS = r"""
@@ -59,7 +85,11 @@ const CG=document.createElement('div');CG.id='cgame';
 if(GAMEQ==='only'){document.body.classList.add('gameonly');document.body.append(CG)}
 else{const w=document.getElementById('wrap');w.insertBefore(CG,w.firstChild)}
 let CGS=null,CGT0=0,CGSPIN0=0,CGLAST='';
-const CGCOL=['#7c5cff','#22c3ee','#22c55e','#f97316','#ec4899','#eab308'];
+const CGCOL0=['#7c5cff','#22c3ee','#22c55e','#f97316','#ec4899','#eab308'];
+let CGCOL=CGCOL0;
+function cgRestyle(){CGCOL=(cfg.game&&cfg.game.options&&cfg.game.options.length)?cfg.game.options:CGCOL0;   // the theme's colours
+  document.body.classList.toggle('cglight',!!(cfg.game&&cfg.game.light));
+  if(CGS){const d=CGS;CGS=null;CGLAST='';chatGame(d)}}
 function cgEsc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cgNum(s){s=String(s);return CGS&&CGS.lab&&CGS.lab.fa?s.replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]):s}
 function cgFmt(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
@@ -123,4 +153,5 @@ setInterval(cgTick,250);
 (function cgSpin(){if(CGS&&CGS.phase==='spin'){const s=CG.querySelector('.cgspin');const names=CGS.spin&&CGS.spin.length?CGS.spin:['…'];
     const t=Math.min(1,(performance.now()-CGSPIN0)/4000);if(s)s.textContent=names[Math.floor(34*(1-Math.pow(1-t,3)))%names.length]}   // 34 = games.SPIN_STEPS: stops on the winner
   requestAnimationFrame(cgSpin)})();
+if(typeof cfg!=='undefined'&&cfg)cgRestyle();
 """

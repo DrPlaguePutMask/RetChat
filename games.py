@@ -35,6 +35,7 @@ DEFAULT_SETTINGS = {
     "hide_after": 60,              # seconds the result stays on screen (0 = until hidden by hand)
     "claim_secs": 120,             # raffle: how long the winner has to say something in chat
     "show_app": True, "show_overlay": True, "show_obs": True,
+    "follow_theme": True,          # the game box takes the chat theme's look (game_look.py)
     # last used setup, so the form comes back filled in
     "poll_question": "", "poll_options": ["", ""], "poll_keys": ["", ""], "poll_secs": 60,
     "raffle_word": "!join", "raffle_secs": 120, "raffle_luck": False,

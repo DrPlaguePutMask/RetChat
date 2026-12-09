@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QWidget, QCheckBox, QComboBox, QDialog, QDoubleSpin
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout)
 
 from i18n import T, translate_tree
-from bindings import ACTIONS, DEFAULT_WEIGHTS, MATCH_MODES, ROLE_LABELS, ROLES, Binding
+from bindings import ACTIONS, BAR_FIELDS, DEFAULT_WEIGHTS, MATCH_MODES, ROLE_LABELS, ROLES, Binding
 from input_block import split_keys
 from media_view import MEDIA_FILTER, POSITIONS, media_kind
 from input_sender import VK_NAMES, parse_key, pretty_key
@@ -95,11 +95,288 @@ class KeyCaptureDialog(QDialog):
                      self._mods(ev.modifiers()))
 
 
+BAR_SIZES = ((0.7, "Small"), (1.0, "Normal"), (1.4, "Large"), (2.0, "Huge"))
+
+
+def _sub_head(icon: str, text: str) -> QWidget:
+    """A small heading inside a card (e.g. the Progress bar card's "Show" and "Colour" parts)."""
+    w = QWidget()
+    h = QHBoxLayout(w)
+    h.setContentsMargins(0, 4, 0, 0)
+    h.setSpacing(6)
+    ic = QLabel(icon)
+    ic.setProperty("noTranslate", True)
+    h.addWidget(ic)
+    t = QLabel(text)
+    t.setStyleSheet("font-weight:700;color:#b9bfd3;font-size:12px")
+    h.addWidget(t)
+    line = QFrame()
+    line.setFrameShape(QFrame.Shape.HLine)
+    line.setStyleSheet("color:#2a3042;background:#2a3042;max-height:1px;border:none")
+    h.addWidget(line, 1)
+    return w
+
+
+class BarSettings(QWidget):
+    """A trigger's progress bar settings in two parts – Show (where, size, key) and Colour (the theme's or its own).
+
+    Used by the trigger editor (one trigger) and the group editor (all triggers of a group at once).  In the group
+    editor a setting the triggers don't share starts as "mixed" and is left alone unless it is changed."""
+
+    def __init__(self, group_mode: bool = False, parent=None):
+        super().__init__(parent)
+        self.group_mode = group_mode
+        self._color = "#7c5cff"
+        self._color_mixed = False
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(7)
+
+        v.addWidget(_sub_head("👁", "Show"))
+        self.show_cb = QCheckBox("Show a progress bar")
+        self.show_cb.setToolTip("A bar that fills up as chat types the word")
+        v.addWidget(self.show_cb)
+        r = QHBoxLayout()
+        r.setSpacing(10)
+        r.addSpacing(22)
+        r.addWidget(QLabel("On:"))
+        self.on_app = QCheckBox("App window")
+        self.on_app.setToolTip("Above the chat in RetChat's own window")
+        self.on_overlay = QCheckBox("Overlay")
+        self.on_overlay.setToolTip("Above the chat on the overlay (the see-through window on top of your game)")
+        self.on_obs = QCheckBox("OBS")
+        self.on_obs.setToolTip("On the OBS browser source page")
+        for cb in (self.on_app, self.on_overlay, self.on_obs):
+            r.addWidget(cb)
+        r.addStretch()
+        v.addLayout(r)
+        r = QHBoxLayout()
+        r.addSpacing(22)
+        r.addWidget(QLabel("Bar size"))
+        self.size_cb = QComboBox()
+        for k, t in BAR_SIZES:
+            self.size_cb.addItem(t, k)
+        self.size_cb.setToolTip("This trigger's bar compared with the others (all bars: Triggers ▸ Trigger settings)")
+        r.addWidget(self.size_cb)
+        r.addStretch()
+        v.addLayout(r)
+        r = QHBoxLayout()
+        r.addSpacing(22)
+        self.key = QCheckBox("Show the key on the bar")
+        self.key.setToolTip("On: shot  →  MouseLeft    3 / 10\nOff: shot    3 / 10")
+        r.addWidget(self.key)
+        r.addStretch()
+        v.addLayout(r)
+
+        v.addWidget(_sub_head("🎨", "Colour"))
+        self.theme = QCheckBox("Use the theme's colour")
+        self.theme.setToolTip("On: the bar takes its colour from the chat theme (and changes with it).\n"
+                              "Off: the bar uses the colour below.")
+        v.addWidget(self.theme)
+        r = QHBoxLayout()
+        r.addSpacing(22)
+        r.addWidget(QLabel("Own colour"))
+        self.color_btn = QPushButton()
+        self.color_btn.setProperty("noTranslate", True)
+        self.color_btn.setFixedSize(64, 24)
+        self.color_btn.setToolTip("Colour of the bar and its glow when it doesn't use the theme's colour")
+        self.color_btn.clicked.connect(self._pick_color)
+        r.addWidget(self.color_btn)
+        r.addStretch()
+        v.addLayout(r)
+
+        self.mixed_hint = QLabel("“mixed” = the triggers differ – left as they are unless you change it.")
+        self.mixed_hint.setWordWrap(True)
+        self.mixed_hint.setStyleSheet("color:#8b90a5;font-size:11px")
+        self.mixed_hint.hide()
+        v.addWidget(self.mixed_hint)
+
+        for cb in self._checks():
+            cb.clicked.connect(lambda _=False, c=cb: c.setTristate(False))   # once touched: just on / off
+            cb.stateChanged.connect(self._update)
+        self._set_color("#7c5cff")
+
+    def _checks(self):
+        return (self.show_cb, self.on_app, self.on_overlay, self.on_obs, self.key, self.theme)
+
+    def _check_of(self, field: str) -> QCheckBox:
+        return {"show_progress": self.show_cb, "bar_app": self.on_app, "bar_overlay": self.on_overlay,
+                "bar_obs": self.on_obs, "show_key": self.key, "color_theme": self.theme}[field]
+
+    def _update(self, *_):
+        on = self.show_cb.checkState() != Qt.CheckState.Unchecked
+        for w in (self.on_app, self.on_overlay, self.on_obs, self.size_cb, self.key, self.theme):
+            w.setEnabled(on)
+        en = on and self.theme.checkState() != Qt.CheckState.Checked
+        self.color_btn.setEnabled(en)
+        from PyQt6.QtWidgets import QGraphicsOpacityEffect
+        eff = self.color_btn.graphicsEffect() or QGraphicsOpacityEffect(self.color_btn)
+        eff.setOpacity(1.0 if en else 0.3)                # clearly unused while the theme's colour is on
+        self.color_btn.setGraphicsEffect(eff)
+
+    # ── colour ──
+    def _set_color(self, c: str, mixed: bool = False):
+        self._color, self._color_mixed = c, mixed
+        if mixed:
+            self.color_btn.setText(T("mixed"))
+            self.color_btn.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #ff4655,stop:.5 #7c5cff,"
+                                         "stop:1 #3ee6c1);color:white;border:1px solid #3a4158;border-radius:6px;")
+        else:
+            self.color_btn.setText("")
+            self.color_btn.setStyleSheet(f"background:{c}; border:1px solid #3a4158; border-radius:6px;")
+
+    def _pick_color(self):
+        from PyQt6.QtGui import QColor
+        from PyQt6.QtWidgets import QColorDialog
+        c = QColorDialog.getColor(QColor(self._color), self, T("Progress bar colour"))
+        if c.isValid():
+            self._set_color(c.name())
+            if self.theme.checkState() != Qt.CheckState.Unchecked:
+                self.theme.setTristate(False)
+                self.theme.setChecked(False)          # picking a colour means "use my colour"
+
+    # ── values ──
+    def load(self, items):
+        """*items*: the triggers (or plain dicts) to show; several → values they don't share show as mixed."""
+        vals = [i if isinstance(i, dict) else {f: getattr(i, f) for f in BAR_FIELDS} for i in items]
+        if not vals:
+            vals = [{f: getattr(Binding(word="", key=""), f) for f in BAR_FIELDS}]
+        any_mixed = False
+        for f in ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "color_theme"):
+            cb = self._check_of(f)
+            got = {bool(v.get(f, getattr(Binding(word="", key=""), f))) for v in vals}
+            cb.blockSignals(True)
+            if len(got) > 1:
+                cb.setTristate(True)
+                cb.setCheckState(Qt.CheckState.PartiallyChecked)
+                any_mixed = True
+            else:
+                cb.setTristate(False)
+                cb.setChecked(got.pop())
+            cb.blockSignals(False)
+        sizes = {float(v.get("bar_scale", 1.0) or 1.0) for v in vals}
+        mi = self.size_cb.findData(None)
+        if mi >= 0:
+            self.size_cb.removeItem(mi)
+        if len(sizes) > 1:
+            self.size_cb.insertItem(0, T("mixed"), None)
+            self.size_cb.setCurrentIndex(0)
+            any_mixed = True
+        else:
+            sc = sizes.pop()
+            self.size_cb.setCurrentIndex(min(range(self.size_cb.count()), key=lambda i: abs(self.size_cb.itemData(i) - sc)))
+        cols = {str(v.get("color") or "#7c5cff").lower() for v in vals}
+        self._set_color(sorted(cols)[0], mixed=len(cols) > 1)
+        any_mixed = any_mixed or len(cols) > 1
+        self.mixed_hint.setVisible(self.group_mode and any_mixed)
+        self._update()
+
+    def values(self) -> dict:
+        """The settings that are set (a "mixed" one that wasn't touched is left out)."""
+        out = {}
+        for f in ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "color_theme"):
+            st = self._check_of(f).checkState()
+            if st != Qt.CheckState.PartiallyChecked:
+                out[f] = st == Qt.CheckState.Checked
+        if self.size_cb.currentData() is not None:
+            out["bar_scale"] = float(self.size_cb.currentData())
+        if not self._color_mixed:
+            out["color"] = self._color
+        return out
+
+
+class GroupDialog(QDialog):
+    """Edit a group: its name, and progress bar settings for all its triggers at once."""
+
+    def __init__(self, name: str, members, defaults: dict | None = None, taken=(), parent=None):
+        super().__init__(parent)
+        self._taken = set(taken)
+        self.setWindowTitle("Edit group")
+        self.setMinimumWidth(480)
+        root = QVBoxLayout(self)
+        root.setSpacing(10)
+        root.setContentsMargins(18, 18, 18, 18)
+
+        def card(icon, title):
+            fr = QFrame()
+            fr.setObjectName("secCard")
+            fr.setStyleSheet("QFrame#secCard{background:#151926;border:1px solid #2a3042;border-radius:10px}"
+                             "QFrame#secCard QLabel{background:transparent;border:none}")
+            lay = QVBoxLayout(fr)
+            lay.setContentsMargins(10, 8, 10, 10)
+            lay.setSpacing(8)
+            head = QHBoxLayout()
+            ic = QLabel(icon)
+            ic.setProperty("noTranslate", True)
+            head.addWidget(ic)
+            t = QLabel(title)
+            t.setStyleSheet("font-weight:700;font-size:13px;color:#e6e8ef")
+            head.addWidget(t, 1)
+            lay.addLayout(head)
+            root.addWidget(fr)
+            return lay
+
+        lay = card("📁", "Group")
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Name"))
+        self.name = QLineEdit(name)
+        self.name.setProperty("noTranslate", True)
+        r.addWidget(self.name, 1)
+        lay.addLayout(r)
+        self.name_err = QLabel("")
+        self.name_err.setStyleSheet("color:#ff8a8a; font-size:12px;")
+        self.name_err.hide()
+        lay.addWidget(self.name_err)
+
+        lay = card("📊", "Progress bar – for all triggers in this group")
+        n = len(members)
+        note = QLabel(T("Changes here apply to the {n} trigger(s) in this group, and to new ones added to it.").format(n=n))
+        note.setProperty("noTranslate", True)
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#8b90a5")
+        lay.addWidget(note)
+        self.bar = BarSettings(group_mode=True)
+        lay.addWidget(self.bar)
+        self.bar.load(list(members) or ([defaults] if defaults else []))
+
+        btns = QHBoxLayout()
+        btns.addStretch()
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        ok = QPushButton("Save")
+        ok.setObjectName("primary")
+        ok.setDefault(True)
+        ok.clicked.connect(self._accept)
+        btns.addWidget(cancel)
+        btns.addWidget(ok)
+        root.addSpacing(4)
+        root.addLayout(btns)
+        translate_tree(self)
+        self.adjustSize()
+
+    def _accept(self):
+        n = self.name.text().strip()
+        if not n:
+            self.name.setFocus()
+            return
+        if n in self._taken:
+            self.name_err.setText(T("A group called '{name}' already exists.").format(name=n))
+            self.name_err.show()
+            return
+        self.accept()
+
+    def group_name(self) -> str:
+        return self.name.text().strip()
+
+    def bar_values(self) -> dict:
+        return self.bar.values()
+
+
 class BindingDialog(QDialog):
     """Create / edit a :class:`Binding`.  ``test_press(key, hold, repeat)`` fires a test."""
 
     def __init__(self, binding: Binding | None, sender, parent=None, groups=None, group: str = "",
-                 run_action=None):
+                 run_action=None, defaults: dict | None = None):
         super().__init__(parent)
         self.sender_ = sender
         self.run_action = run_action          # runs any trigger action (for the Test button)
@@ -107,8 +384,12 @@ class BindingDialog(QDialog):
         self.setWindowTitle("New trigger" if binding is None else "Edit trigger")
         self.setMinimumWidth(520)
         self._build()
-        self._load(binding or Binding(word="", key="", match="word",
-                                      group=group or self._groups[0]))
+        if binding is None:                       # a new trigger starts with its group's bar settings
+            binding = Binding(word="", key="", match="word", group=group or self._groups[0])
+            for k_, v_ in (defaults or {}).items():
+                if k_ in BAR_FIELDS:
+                    setattr(binding, k_, v_)
+        self._load(binding)
         self.group.setProperty("noTranslate", True)
         self.word.setProperty("noTranslate", True)
         self.key.setProperty("noTranslate", True)
@@ -299,30 +580,8 @@ class BindingDialog(QDialog):
         self.unique = QCheckBox("Each viewer counts only once per round (stops one person spamming)")
         root.addWidget(self.unique)
         self._section(root, "Progress bar")
-        self.progress = QCheckBox("Show progress bar above the chat / overlay / OBS")
-        root.addWidget(self.progress)
-        pr = QHBoxLayout()
-        pr.addWidget(QLabel("Bar colour"))
-        self.color_btn = QPushButton()
-        self.color_btn.setFixedSize(46, 24)
-        self.color_btn.setToolTip("Colour of this trigger's progress bar and its glow")
-        self.color_btn.clicked.connect(self._pick_color)
-        pr.addWidget(self.color_btn)
-        pr.addSpacing(16)
-        pr.addWidget(QLabel("Bar size"))
-        self.bar_size = QComboBox()
-        for k, t in ((0.7, "Small"), (1.0, "Normal"), (1.4, "Large"), (2.0, "Huge")):
-            self.bar_size.addItem(t, k)
-        self.bar_size.setCurrentIndex(1)
-        self.bar_size.setToolTip("This trigger's bar compared with the others (all bars: Triggers ▸ Bar size, "
-                                 "or Appearance ▸ Style ▸ Progress bars)")
-        pr.addWidget(self.bar_size)
-        pr.addStretch()
-        root.addLayout(pr)
-        self.show_key = QCheckBox("Show the key on the bar  (off: only the trigger word, e.g. \"shot\")")
-        self.show_key.setToolTip("On: shot  →  MouseLeft    3 / 10\nOff: shot    3 / 10")
-        self.progress.toggled.connect(self.show_key.setEnabled)
-        root.addWidget(self.show_key)
+        self.bar = BarSettings()
+        root.addWidget(self.bar)
 
         self._cardify(root)
         btns = QHBoxLayout()
@@ -447,13 +706,8 @@ class BindingDialog(QDialog):
         self.threshold.setValue(b.threshold)
         self.cooldown.setValue(b.cooldown)
         self.unique.setChecked(b.unique_users)
-        self.progress.setChecked(b.show_progress)
-        self.show_key.setChecked(b.show_key)
-        self.show_key.setEnabled(b.show_progress)
         self._enabled = b.enabled
-        self._set_color(b.color)
-        sc = getattr(b, "bar_scale", 1.0) or 1.0
-        self.bar_size.setCurrentIndex(min(range(self.bar_size.count()), key=lambda i: abs(self.bar_size.itemData(i) - sc)))
+        self.bar.load([b])
 
     def _act(self) -> str:
         return self.action.currentData() or "press"
@@ -507,17 +761,6 @@ class BindingDialog(QDialog):
                                  T("Switch to your game – the action happens after 3 seconds"))
         self._validate_key()
         self.adjustSize()
-
-    def _set_color(self, c: str):
-        self._color = c
-        self.color_btn.setStyleSheet(f"background:{c}; border:1px solid #3a4158; border-radius:6px;")
-
-    def _pick_color(self):
-        from PyQt6.QtGui import QColor
-        from PyQt6.QtWidgets import QColorDialog
-        c = QColorDialog.getColor(QColor(self._color), self, T("Progress bar colour"))
-        if c.isValid():
-            self._set_color(c.name())
 
     def _record(self):
         d = KeyCaptureDialog(self)
@@ -592,11 +835,8 @@ class BindingDialog(QDialog):
             match=self.match.currentData(), cooldown=self.cooldown.value(),
             unique_users=self.unique.isChecked(), hold_ms=self.hold.value(),
             repeat=self.repeat.value(), enabled=getattr(self, "_enabled", True),
-            show_progress=self.progress.isChecked(),
-            show_key=self.show_key.isChecked(),
             group=self.group.currentText().strip() or "General",
-            color=getattr(self, "_color", "#7c5cff"),
-            bar_scale=float(self.bar_size.currentData() or 1.0),
+            **self.bar.values(),
             action=self._act(), duration=self.duration.value(),
             media_path=self.media_path.text().strip(), media_size=self.media_size.value(),
             media_pos=self.media_pos.currentData() or "center", media_volume=self.media_vol.value(),

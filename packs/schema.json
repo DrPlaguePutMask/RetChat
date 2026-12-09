@@ -1202,6 +1202,80 @@
       }
      },
      "additionalProperties": false
+    },
+    "games": {
+     "type": "object",
+     "description": "How the chat games' box (poll / raffle) looks in this theme when 'Games ▸ Follow the chat theme' is on (4.7). Without it the box is built from the theme's event card and bar colours.",
+     "properties": {
+      "poll": {
+       "$ref": "#/$defs/color"
+      },
+      "raffle": {
+       "$ref": "#/$defs/color"
+      },
+      "win": {
+       "$ref": "#/$defs/color"
+      },
+      "box": {
+       "$ref": "#/$defs/color"
+      },
+      "box2": {
+       "$ref": "#/$defs/color"
+      },
+      "border": {
+       "$ref": "#/$defs/color"
+      },
+      "text": {
+       "$ref": "#/$defs/color"
+      },
+      "muted": {
+       "$ref": "#/$defs/color"
+      },
+      "pattern_color": {
+       "$ref": "#/$defs/color"
+      },
+      "options": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/color"
+       },
+       "maxItems": 6,
+       "description": "colours of poll options 1–6"
+      },
+      "border_width": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 6
+      },
+      "texture": {
+       "type": "string",
+       "description": "a picture tiled over the box"
+      },
+      "texture_opacity": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "tint": {
+       "type": "boolean",
+       "description": "false = draw the texture in its own colours (default: tinted to stay readable)"
+      },
+      "pattern": {
+       "type": "string",
+       "enum": [
+        "none",
+        "stripes",
+        "grid",
+        "scan",
+        "dots",
+        "hatch",
+        "checks",
+        "pixel",
+        "wave"
+       ]
+      }
+     },
+     "additionalProperties": false
     }
    }
   },

@@ -33,7 +33,7 @@ import input_sender as isend
 import theme
 from i18n import T, translate_tree
 from binding_dialog import BindingDialog
-from bindings import DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot
+from bindings import BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, shows_on
 from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
 from special_users import special_for
 from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
@@ -45,6 +45,7 @@ import game_themes
 import theme_look
 import theme_tex
 import bar_look
+import game_look
 from input_block import InputBlocker
 from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
@@ -55,7 +56,7 @@ from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_i
 from games_ui import GamesController
 
 APP_NAME = "RetChat"
-VERSION = "4.6"
+VERSION = "4.7"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -816,7 +817,8 @@ class GroupHeader(QFrame):
         lay.addWidget(label(T("{n} trigger" if count == 1 else "{n} triggers").format(n=count), muted=True))
         lay.addStretch()
         lay.addWidget(action_button("add", "Add", lambda: on_add(name), "Add a trigger to this group"))
-        lay.addWidget(action_button("edit", "Rename", lambda: on_rename(name), "Rename group"))
+        lay.addWidget(action_button("edit", "Edit", lambda: on_rename(name),
+                                    "Edit group: its name, and bar settings for all its triggers"))
         lay.addWidget(action_button("delete", "Delete", lambda: on_delete(name), "Delete group"))
         if name != "General":
             self.active.setProperty("noTranslate", True)    # user-made group names stay as typed
@@ -870,7 +872,7 @@ class BindingRow(QFrame):
         b = self.b
         self.word.setText(b.word)
         self.key.setText(b.action_text())
-        self.bar.set_color(b.color)
+        self.bar.set_color(getattr(self, "theme_color", None) or b.color if b.color_theme else b.color)
         self.bar.set_progress(b.acc, b.threshold)
         cd = b.cooling()
         extra = (" · " + T("cooldown {s}s").format(s=f"{cd:.0f}")) if cd else \
@@ -911,7 +913,7 @@ class OverlayWindow(QWidget):
         lay.addWidget(self.bar)
         self.viewer_bar = ViewerBar()
         lay.addWidget(self.viewer_bar)
-        self.progress = ProgressStrip(style.bar_height, style.bar_font)
+        self.progress = ProgressStrip(style.bar_height, style.bar_font, style.bar_gap)
         lay.addWidget(self.progress)
         self.view = ChatView(images, style)
         lay.addWidget(self.view, 1)
@@ -1124,7 +1126,7 @@ class MainWindow(QMainWindow):
         pv.addLayout(bar)
         self.viewer_bar = ViewerBar()
         pv.addWidget(self.viewer_bar)
-        self.progress = ProgressStrip(self.style_.bar_height, self.style_.bar_font)
+        self.progress = ProgressStrip(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
         self.progress.set_look(*self._bar_look())
         pv.addWidget(self.progress)
         pv.addWidget(self.games.panel)
@@ -1301,13 +1303,16 @@ class MainWindow(QMainWindow):
         cv.addWidget(self.trig_bars_theme_cb)
         # bar size for all bars (each trigger can still be bigger / smaller: its editor ▸ Bar size)
         self.trig_bar = {}
-        for key_, text_, lo_, hi_ in (("bar_height", "Bar height", 6, 60), ("bar_font", "Bar text size", 8, 30)):
+        for key_, text_, lo_, hi_ in (("bar_height", "Bar height", 6, 60), ("bar_font", "Bar text size", 8, 30),
+                                      ("bar_gap", "Bar spacing", 0, 40)):
             r = QHBoxLayout()
             l_ = label(text_)
             l_.setFixedWidth(112)
             r.addWidget(l_)
             sl_ = QSlider(Qt.Orientation.Horizontal)
             sl_.setRange(lo_, hi_)
+            if key_ == "bar_gap":
+                sl_.setToolTip(T("Smaller = the bars sit closer together (0 = touching)"))
             val_ = label("", muted=True)
             val_.setFixedWidth(40)
             sl_.valueChanged.connect(lambda x, k=key_, lb=val_: (lb.setText(f"{x}px"), self._set(k, x),
@@ -1903,7 +1908,8 @@ class MainWindow(QMainWindow):
             val = label("", muted=True)
             val.setFixedWidth(46)
             sl.valueChanged.connect(lambda x: (val.setText(f"{x}px"), self._set(key, x),
-                                               self._sync_bar_sliders() if key in ("bar_height", "bar_font") else None))
+                                               self._sync_bar_sliders() if key in ("bar_height", "bar_font", "bar_gap")
+                                               else None))
             r = QHBoxLayout()
             l = label(text)
             l.setFixedWidth(112)
@@ -1919,6 +1925,8 @@ class MainWindow(QMainWindow):
         v.addWidget(self.bars_theme_cb)
         self.barh_sl, self.barh_lbl = slider_row("Bar height", 6, 60, "bar_height")
         self.barf_sl, self.barf_lbl = slider_row("Bar text size", 8, 32, "bar_font")
+        self.barg_sl, self.barg_lbl = slider_row("Bar spacing", 0, 40, "bar_gap")
+        self.barg_sl.setToolTip(T("Smaller = the bars sit closer together (0 = touching)"))
 
         v = page("obs")
         v.addWidget(label("OBS browser source", "h2"))
@@ -2157,23 +2165,31 @@ class MainWindow(QMainWindow):
         self._restyle.start(150)
 
     def _bar_look(self):
-        """(spec, texture) of the trigger bars – the chat theme's look, or (None, None) when they don't follow it."""
+        """(spec, texture, palette) of the trigger bars – the chat theme's look (None when they don't follow it) and
+        its bar colours (for triggers set to "the theme's colour")."""
         look = bar_look.spec(self.style_)
-        return look, (bar_look.texture_image(look, self.style_) if look else None)
+        return look, (bar_look.texture_image(look, self.style_) if look else None), bar_look.theme_palette(self.style_)
 
     def _apply_style(self):
         self.view.apply_style()
-        self.progress.set_size(self.style_.bar_height, self.style_.bar_font)
+        self.progress.set_size(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
         self.progress.set_look(*self._bar_look())
         if self.overlay:
             self.overlay.view.apply_style()
-            self.overlay.progress.set_size(self.style_.bar_height, self.style_.bar_font)
+            self.overlay.progress.set_size(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
             self.overlay.progress.set_look(*self._bar_look())
             self.overlay.viewer_bar.set_theme(self.style_)
         self.viewer_bar.set_theme(self.style_)
         for w in self.viewer_windows:
             w.set_theme(self.style_)
         self._obs_config()
+        self._obs_progress()                         # bars set to the theme's colour change with the theme
+        if hasattr(self, "games"):
+            self.games.restyle()                     # the game box follows the theme too (Games ▸ Follow the chat theme)
+        pal_, vis_ = bar_look.theme_palette(self.style_), self.visible_bars("app") or self.visible_bars("obs")
+        for r_ in getattr(self, "brows", []):
+            r_.theme_color = pal_[(vis_.index(r_.b) if r_.b in vis_ else 0) % len(pal_)]
+            r_.refresh()
         self._refresh_viewers()
 
     # ── OBS browser source ────────────────────────────────────────────────────
@@ -2273,7 +2289,7 @@ class MainWindow(QMainWindow):
         c = QColor(st.bg)
         cfg = {k: getattr(st, k) for k in ("font_family", "font_size", "color_text", "color_user",
                                            "show_platform", "show_badges", "max_messages",
-                                           "bar_height", "bar_font", "bars_follow_theme")}
+                                           "bar_height", "bar_font", "bar_gap", "bars_follow_theme")}
         cfg["bg_rgba"] = f"rgba({c.red()},{c.green()},{c.blue()},{st.bg_alpha:.2f})"
         bc = QColor(st.bubble_bg)
         cfg["bubble_rgba"] = f"rgba({bc.red()},{bc.green()},{bc.blue()},{st.bubble_alpha:.2f})"
@@ -2293,6 +2309,10 @@ class MainWindow(QMainWindow):
         cfg["msgtex"] = theme_tex.css_for(st)                         # this theme's own message texture
         cfg["msgtab"] = theme_tex.css_tab_for(st)                     # …and its name-tab texture, if it has one
         cfg["bars"] = bar_look.css(st)                                # trigger bars in the theme's look (None = off)
+        try:                                                          # the game box in the theme's look (None = classic)
+            cfg["game"] = game_look.css(st) if self.games.gm.settings.get("follow_theme", True) else None
+        except Exception:
+            cfg["game"] = None
         nc = QColor(st.name_bg)
         cfg["name_rgba"] = f"rgba({nc.red()},{nc.green()},{nc.blue()},{st.bubble_alpha:.2f})"
         self.obs.publish("config", cfg)
@@ -2337,10 +2357,15 @@ class MainWindow(QMainWindow):
         if not self.obs_cb.isChecked():
             return
         out = []
-        for b in self.visible_bars():
-            if True:
-                out.append({"id": str(id(b)), "color": b.color, "acc": min(b.acc, b.threshold),
-                            "threshold": b.threshold, "label": b.bar_label(), "scale": b.bar_scale})
+        look = bar_look.spec(self.style_)
+        pal = bar_look.theme_palette(self.style_)
+        for i, b in enumerate(self.visible_bars("obs")):
+            item = {"id": str(id(b)), "color": b.color if not b.color_theme else pal[i % len(pal)],
+                    "acc": min(b.acc, b.threshold), "threshold": b.threshold, "label": b.bar_label(),
+                    "scale": b.bar_scale}
+            if look and not b.color_theme:               # the theme's bar look in this trigger's own colour
+                item["pal"] = bar_look.own_entry(self.style_, b.color)
+            out.append(item)
         self.obs.publish("progress", out)
 
     def _set_fx(self, plat: str, role: str, code: str):
@@ -2381,7 +2406,8 @@ class MainWindow(QMainWindow):
         """The bar size sliders live in two places (Triggers and Appearance ▸ Progress bars) – keep both in step."""
         st = self.style_
         for key_, sl_, lb_ in (("bar_height", getattr(self, "barh_sl", None), getattr(self, "barh_lbl", None)),
-                               ("bar_font", getattr(self, "barf_sl", None), getattr(self, "barf_lbl", None))):
+                               ("bar_font", getattr(self, "barf_sl", None), getattr(self, "barf_lbl", None)),
+                               ("bar_gap", getattr(self, "barg_sl", None), getattr(self, "barg_lbl", None))):
             val_ = getattr(st, key_)
             pairs = [(sl_, lb_)] + ([self.trig_bar[key_]] if hasattr(self, "trig_bar") else [])
             for s_, l_ in pairs:
@@ -2400,6 +2426,9 @@ class MainWindow(QMainWindow):
         elif src == "auto":
             self.style_.anim_in = "side"
         self._set("motion_source", src)
+        if getattr(self, "motion_page", None) is not None:
+            self.motion_page.sync_source()
+            self.motion_page.load(self.motion_page._current_src())
         if src == "custom":
             self.show_look_section("motion")
 
@@ -2411,6 +2440,8 @@ class MainWindow(QMainWindow):
         self.anim_box.blockSignals(True)
         self.anim_box.setCurrentIndex(max(0, self.anim_box.findData(src)))
         self.anim_box.blockSignals(False)
+        if getattr(self, "motion_page", None) is not None:
+            self.motion_page.sync_source()
 
     def _viewer_colors_from_theme(self):
         from viewers_view import ViewerTheme
@@ -3070,17 +3101,17 @@ class MainWindow(QMainWindow):
         self.master.style().polish(self.master)
 
     # ── bindings UI ───────────────────────────────────────────────────────────
-    def visible_bars(self) -> List[Binding]:
-        """Bars to show: none while paused; otherwise active triggers with a bar."""
+    def visible_bars(self, where: str = "app") -> List[Binding]:
+        """Bars to show on *where* ("app", "overlay", "obs"): none while paused; otherwise active triggers whose bar
+        is set to show there."""
         if not self.triggers_on:
             return []
-        return [b for b in self.bm.bindings if self.bm.is_active(b) and b.show_progress]
+        return [b for b in self.bm.bindings if self.bm.is_active(b) and shows_on(b, where)]
 
     def refresh_bars(self):
-        vis = self.visible_bars()
-        self.progress.rebuild(vis)
+        self.progress.rebuild(self.visible_bars("app"))
         if self.overlay:
-            self.overlay.progress.rebuild(vis)
+            self.overlay.progress.rebuild(self.visible_bars("overlay"))
         self._obs_progress()
 
     def rebuild_bindings(self):
@@ -3093,16 +3124,19 @@ class MainWindow(QMainWindow):
             self.bind_lay.insertWidget(self.bind_lay.count() - 1, widget)
             self._bind_widgets.append(widget)
 
+        pal_ = bar_look.theme_palette(self.style_)
+        vis_ = self.visible_bars("app") or self.visible_bars("obs")
         for name, info in self.bm.groups.items():
             members = [b for b in self.bm.bindings if b.group == name]
             add(GroupHeader(name, info, len(members), self.set_group_active, self.toggle_group_collapsed,
-                            self.add_binding, self.rename_group, self.delete_group))
+                            self.add_binding, self.edit_group, self.delete_group))
             if info.get("collapsed"):
                 continue
             for b in members:
                 r = BindingRow(b, self.edit_binding, self.test_binding, self.delete_binding,
                                self.enable_binding)
                 r.group_active = bool(info.get("active", True))
+                r.theme_color = pal_[(vis_.index(b) if b in vis_ else 0) % len(pal_)]   # its bar's theme colour
                 r.refresh()
                 holder = QWidget()                    # indent rows under their group
                 hl = QHBoxLayout(holder)
@@ -3162,6 +3196,27 @@ class MainWindow(QMainWindow):
         self.rebuild_bindings()
         self.save_settings()
 
+    def edit_group(self, old: str):
+        """Group editor: rename, and set progress bar settings for all the group's triggers at once."""
+        from binding_dialog import GroupDialog
+        members = [b for b in self.bm.bindings if b.group == old]
+        info = self.bm.groups.setdefault(old, {"active": True, "collapsed": False})
+        d = GroupDialog(old, members, info.get("bar"), taken=[g for g in self.bm.groups if g != old], parent=self)
+        if not d.exec():
+            return
+        vals = d.bar_values()
+        for b in members:
+            for k_, v_ in vals.items():
+                setattr(b, k_, v_)
+        info["bar"] = {**(info.get("bar") or {}), **vals}      # new triggers in this group start with these
+        new = d.group_name()
+        if new != old:
+            self.bm.groups = {(new if k == old else k): v for k, v in self.bm.groups.items()}
+            for b in members:
+                b.group = new
+        self.rebuild_bindings()
+        self.save_settings()
+
     def delete_group(self, name: str):
         members = [b for b in self.bm.bindings if b.group == name]
         msg = (T("Delete the group '{name}' and its {n} trigger(s)?").format(name=name, n=len(members)) if members
@@ -3182,8 +3237,9 @@ class MainWindow(QMainWindow):
 
     def add_binding(self, group: Optional[str] = None):
         self.bm.ensure_groups()
-        d = BindingDialog(None, self.sender, self, groups=list(self.bm.groups),
-                          group=group or self._default_group(), run_action=self.run_action)
+        g_ = group or self._default_group()
+        d = BindingDialog(None, self.sender, self, groups=list(self.bm.groups), group=g_, run_action=self.run_action,
+                          defaults=(self.bm.groups.get(g_) or {}).get("bar"))
         if d.exec():
             nb = d.binding()
             if nb.group not in self.bm.groups:          # typed a new group name
@@ -3752,7 +3808,7 @@ class MainWindow(QMainWindow):
         self.overlay.viewer_bar.set_theme(self.style_)
         self._refresh_viewers()
         self.overlay.progress.set_look(*self._bar_look())
-        self.overlay.progress.rebuild(self.visible_bars())
+        self.overlay.progress.rebuild(self.visible_bars("overlay"))
         self.games.attach_overlay(self.overlay)
         geo = getattr(self, "_overlay_geo", None)
         if geo:
@@ -3928,18 +3984,25 @@ class MainWindow(QMainWindow):
         for w_ in self.obs_lan_row:
             w_.setEnabled(self.obs_lan.isChecked())
         self._refresh_obs_links()
-        if obs.get("enabled"):
+        if obs.get("enabled", True):                 # on unless turned off: most streamers use OBS
             self.obs_cb.setChecked(True)
         self._overlay_geo = data.get("overlay_geo")
         for cfg in data.get("viewer_windows") or []:
             if isinstance(cfg, dict):
                 self.new_viewer_window(cfg, save=False)
-        self.bm.bindings = [Binding.from_dict(d) for d in data.get("bindings", [])]
+        self.bm.bindings = []
+        for d in data.get("bindings", []):
+            b_ = Binding.from_dict(d)
+            if "color_theme" not in d and not self.style_.bars_follow_theme:
+                b_.color_theme = False               # older settings: "bars follow the theme" off meant each trigger's own colour
+            self.bm.bindings.append(b_)
         self.bm.groups = {}
         for g in data.get("groups") or []:
             if g.get("name"):
                 self.bm.groups[g["name"]] = {"active": bool(g.get("active", True)),
                                              "collapsed": bool(g.get("collapsed", False))}
+                if isinstance(g.get("bar"), dict):   # the group's bar settings (new triggers start with them)
+                    self.bm.groups[g["name"]]["bar"] = dict(g["bar"])
         self.exclusive_groups = bool(data.get("exclusive_groups", False))
         self.check_updates = bool(data.get("check_updates", True))
         self.check_packs_on = bool(data.get("check_packs", True))

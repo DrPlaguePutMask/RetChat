@@ -101,6 +101,7 @@ to 1 (bottom). So `{"x": [0, 1], "y": [0.85, 1]}` is a strip along the bottom 15
   "counters":   {"outline": "#ff4655", "fill": "#0f1923", "text": "#ece8e1", "accent": "#ff4655", "accent2": "#7a1d26"},
   "events":     {"box": "#150b09ee", "border": "#ff7a1a", "name": "#ffd23f", "pattern": "dots", "corners": "cut"},
   "bars":       {"track": "#150b09e6", "palette": ["#ff7a1a", "#ffd23f"], "shape": "soft", "glow": 0.8},
+  "games":      {"box": "#150b09ee", "poll": "#ff7a1a", "raffle": "#ffd23f", "texture": "grill.svg"},
   "name_font":  {"family": "Arial Black", "weight": 900, "italic": false, "caps": false, "spacing": 0},
   "textures":   {"box": "dots.svg", "tab": "stripes.svg", "opacity": 0.6},
   "decor":      [ … ],
@@ -307,6 +308,28 @@ in), `spike` (shards burst), `plant` (a blinking beacon), `shield` (shield cells
 `levelup` (golden rays, +1), `wanted` (stars pop), `xp` (orbs fly in, LEVEL UP), `sizzle` (steam), `venom` (drips),
 `shine`, `sparkle`, `confetti`, `petals`, `splash`, `ink` (ink splats), `drizzle` (rain), `slash` (a blade cut),
 `jelly` (your picture floats up), `squirt` (sauce bursts).
+
+### games – how the poll / raffle box looks (4.7)
+With **Follow the chat theme** on (Games tab, the default), the chat games' box takes the theme's look in the app,
+the overlay and on OBS. Without `games` it is built from your `events` card (box, border, corners, font, pattern), your
+box `texture` and your `bars` palette; give `games` to design it:
+
+```json
+"games": {"box": "#150b09ee", "box2": "#2a120c", "border": "#ff7a1a", "border_width": 1.6,
+          "text": "#fff4e8", "muted": "#c9a58f", "poll": "#ff7a1a", "raffle": "#ffd23f", "win": "#ffe27a",
+          "options": ["#ff7a1a", "#ffd23f", "#c4161c", "#7ac943", "#3fa9f5", "#b36bff"],
+          "texture": "grill.svg", "texture_opacity": 0.35, "tint": true}
+```
+| Key | Values | Meaning |
+|---|---|---|
+| `box`, `box2` | colours | the card's background (top → bottom); its shape and corners come from `events` |
+| `border`, `border_width` | colour, 0–6 px | the outline |
+| `text`, `muted` | colours | the question / names, and the small lines (votes, "Type 1, 2 …") |
+| `poll`, `raffle`, `win` | colours | the poll's and raffle's accent (title, top strip, "Type !join"), and the winner's colour – RetChat makes them darker or lighter if they wouldn't read on the card |
+| `options` | up to 6 colours | the bars of poll options 1–6 |
+| `texture`, `texture_opacity` | picture, 0–1 | a tile picture over the card (default 0.35) |
+| `tint` | true/false | true (default): the texture is drawn in one colour that reads on the card; false: in its own colours |
+| `pattern`, `pattern_color` | a pattern name, colour | a drawn pattern instead of a texture (`stripes` `grid` `scan` `dots` `hatch` `checks` `pixel` `wave`) |
 
 With the switch off, bars use each trigger's own colour as before.
 

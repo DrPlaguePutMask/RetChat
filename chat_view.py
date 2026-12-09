@@ -77,6 +77,7 @@ class ChatStyle:
     show_bots: bool = False            # bot messages (Nightbot, StreamElements…) are hidden
     bar_height: int = 22               # trigger progress bars
     bar_font: int = 12
+    bar_gap: int = 8                   # space between the trigger bars (px)
     bars_follow_theme: bool = True     # trigger bars take the chat theme's look (off: each trigger's own colour)
     layout: str = "bubbles"            # bubbles | compact
     bubble_bg: str = "#1d2130"         # message box background
