@@ -39,7 +39,7 @@ SOURCES = {
 }
 # "A donation": which ones count. (label, short name on the bar, unit of the smallest amount – "" = no amount)
 DONATE_FROM = {
-    "toman":     ("Donations in Toman (Donofa, Reymit, Sibmo, Aparat)", "Donation", "Toman"),
+    "toman":     ("Donations in Toman (Donofa, Reymit, Sibmo)", "Donation", "Toman"),
     "ruby":      ("Aparat rubies", "Rubies", "rubies"),
     "kicks":     ("Kicks on Kick", "Kicks", "Kicks"),
     "bits":      ("Bits on Twitch", "Bits", "bits"),

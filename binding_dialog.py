@@ -765,8 +765,8 @@ class BindingDialog(_ScrollDialog):
         if kind == "superchat":
             hint = T("Super Chats come in many currencies, so every one of them counts.")
         elif kind in ("toman", "any") and sites is not None and not on:
-            hint = T("No donation site is connected yet (Donations tab) – only donations on the streaming "
-                     "sites themselves count.")
+            hint = T("No donation site is connected yet. Connect one in the Donations tab.") if kind == "toman" \
+                else T("No donation site is connected yet, so only gifts on the streaming sites count.")
         elif kind in ("toman", "any") and on:
             hint = T("Connected: {sites}").format(sites=", ".join(on))
         else:
