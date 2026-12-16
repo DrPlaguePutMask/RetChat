@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QKeyEvent
-from PyQt6.QtWidgets import (QAbstractSpinBox, QApplication, QWidget, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
+from PyQt6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QWidget, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
                              QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                              QSpinBox, QVBoxLayout)
 
@@ -450,7 +450,7 @@ class BindingDialog(_ScrollDialog):
     """Create / edit a :class:`Binding`.  ``test_press(key, hold, repeat)`` fires a test."""
 
     def __init__(self, binding: Binding | None, sender, parent=None, groups=None, group: str = "",
-                 run_action=None, defaults: dict | None = None):
+                 run_action=None, defaults: dict | None = None, source: str = "word"):
         super().__init__(parent)
         self.sender_ = sender
         self.run_action = run_action          # runs any trigger action (for the Test button)
@@ -458,7 +458,7 @@ class BindingDialog(_ScrollDialog):
         self.setWindowTitle("New trigger" if binding is None else "Edit trigger")
         self._build()
         if binding is None:                       # a new trigger starts with its group's bar settings
-            binding = Binding(word="", key="", match="word", group=group or self._groups[0])
+            binding = Binding(word="", key="", match="word", group=group or self._groups[0], source=source)
             for k_, v_ in (defaults or {}).items():
                 if k_ in BAR_FIELDS:
                     setattr(binding, k_, v_)
@@ -548,11 +548,21 @@ class BindingDialog(_ScrollDialog):
         root.addLayout(gr)
 
         self._section(root, "What starts it")
-        self.source = QComboBox()
+        r = QHBoxLayout()
+        r.setSpacing(8)
+        self.src_btn, grp = {}, QButtonGroup(self)    # two buttons, one of them pressed
         for k, v in SOURCES.items():
-            self.source.addItem(v, k)
-        self.source.currentIndexChanged.connect(self._on_source)
-        root.addWidget(self.source)
+            b = QPushButton(v)
+            b.setObjectName("srcBtn")
+            b.setCheckable(True)
+            b.setAutoDefault(False)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(self._on_source)
+            grp.addButton(b)
+            r.addWidget(b, 1)
+            self.src_btn[k] = b
+        self.src_btn["word"].setChecked(True)
+        root.addLayout(r)
         self.word_row = QWidget()
         r = QHBoxLayout(self.word_row)
         r.setContentsMargins(0, 0, 0, 0)
@@ -728,8 +738,15 @@ class BindingDialog(_ScrollDialog):
         v.addWidget(self.don_hint)
         root.addWidget(self.don_box)
 
+    def source(self) -> str:
+        return "donate" if self.src_btn["donate"].isChecked() else "word"
+
+    def set_source(self, source: str):
+        self.src_btn[source if source in self.src_btn else "word"].setChecked(True)
+        self._on_source()
+
     def _on_source(self, *_):
-        don = self.source.currentData() == "donate"
+        don = self.source() == "donate"
         self.word_row.setVisible(not don)
         self.don_box.setVisible(don)
         self.role_box.setVisible(not don)
@@ -748,10 +765,10 @@ class BindingDialog(_ScrollDialog):
         if kind == "superchat":
             hint = T("Super Chats come in many currencies, so every one of them counts.")
         elif kind in ("toman", "any") and sites is not None and not on:
-            hint = T("No donation site is switched on yet (Donations tab) – only donations on the streaming "
+            hint = T("No donation site is connected yet (Donations tab) – only donations on the streaming "
                      "sites themselves count.")
         elif kind in ("toman", "any") and on:
-            hint = T("Switched on: {sites}").format(sites=", ".join(on))
+            hint = T("Connected: {sites}").format(sites=", ".join(on))
         else:
             hint = T("From the chat of your connected channels.")
         self.don_hint.setText(hint)
@@ -845,7 +862,7 @@ class BindingDialog(_ScrollDialog):
             self.group.addItem(b.group)
         self.group.setCurrentText(b.group)
         self.word.setText(b.word)
-        self.source.setCurrentIndex(max(0, self.source.findData(b.source)))
+        self.src_btn[b.source].setChecked(True)
         self.don_from.setCurrentIndex(max(0, self.don_from.findData(b.donate_from)))
         self.don_min.setValue(b.min_amount)
         self.don_word.setText(b.donate_word)
@@ -974,7 +991,7 @@ class BindingDialog(_ScrollDialog):
         tick()
 
     def _accept(self):
-        don = self.source.currentData() == "donate"
+        don = self.source() == "donate"
         if not don and not self.word.text().strip():
             self.word.setFocus()
             self.word.setStyleSheet("border-color:#ef4444;")
@@ -997,10 +1014,10 @@ class BindingDialog(_ScrollDialog):
         self.accept()
 
     def binding(self) -> Binding:
-        don = self.source.currentData() == "donate"
+        don = self.source() == "donate"
         return Binding(
             word="" if don else self.word.text().strip(), key=self.key.text().strip(),
-            source=self.source.currentData(), donate_from=self.don_from.currentData(), min_amount=self.don_min.value(),
+            source=self.source(), donate_from=self.don_from.currentData(), min_amount=self.don_min.value(),
             allowed_roles={r for r, cb in self.role_cb.items() if cb.isChecked()} or set(ROLES),
             threshold=self.threshold.value(),
             weights={r: sp.value() for r, sp in self.weight.items()},

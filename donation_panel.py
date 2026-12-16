@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import Optional
 
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+from PyQt6.QtWidgets import (QAbstractSpinBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                              QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 import theme
@@ -17,7 +18,7 @@ from images import platform_icon
 
 # state → (colour, what the mark next to the site's name says)
 MARKS = {"live": (theme.GREEN, "Connected"), "connecting": (theme.AMBER, "Connecting…"),
-         "error": (theme.RED, "Not connected"), "stopped": (theme.MUTED, "Off")}
+         "error": (theme.RED, "Not connected"), "stopped": (theme.MUTED, "Not connected")}
 
 KEY_HINTS = {
     "donofa": "The API key of your Donofa account. Keep it secret: it can also change your goal and timer.",
@@ -116,10 +117,7 @@ class DonationPanel(QWidget):
         mark = QLabel()
         mark.setProperty("noTranslate", True)
         head.insertWidget(2, mark)
-        on = QCheckBox("On")
-        on.setChecked(c["on"])
-        head.addWidget(on)
-        w = {"on": on, "mark": mark}
+        w = {"mark": mark}
         if p == "sibmo":
             r = QHBoxLayout()
             r.addWidget(QLabel("Connect with"))
@@ -147,6 +145,17 @@ class DonationPanel(QWidget):
         r.addWidget(eye)
         lay.addWidget(key_row)
         w["key"], w["key_row"] = key, key_row
+        r = QHBoxLayout()
+        w["connect"] = QPushButton("Connect")
+        w["connect"].setObjectName("primary")
+        w["connect"].clicked.connect(lambda: self._connect(p))
+        w["disconnect"] = QPushButton("Disconnect")
+        w["disconnect"].clicked.connect(lambda: self._disconnect(p))
+        for b in (w["connect"], w["disconnect"]):
+            b.setAutoDefault(False)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            r.addWidget(b, 1)
+        lay.addLayout(r)
         hint = QLabel()
         hint.setProperty("noTranslate", True)
         hint.setWordWrap(True)
@@ -164,22 +173,34 @@ class DonationPanel(QWidget):
         lay.addWidget(last)
         w.update(hint=hint, status=st, last=last)
         self.rows[p] = w
-        on.toggled.connect(lambda v: self._change(p))
+        key.returnPressed.connect(lambda: self._connect(p))
         key.editingFinished.connect(lambda: self._change(p))
         if "mode" in w:
             w["mode"].currentIndexChanged.connect(lambda _=0: self._change(p))
         return fr
 
-    def _change(self, p: str):
+    def _connect(self, p: str):
+        w = self.rows[p]
+        tool = "mode" in w and w["mode"].currentData() == "tool"
+        if not tool and not clean_key(p, w["key"].text()):
+            w["key"].setStyleSheet("border-color:#ef4444;")
+            w["key"].setFocus()
+            w["status"].setText(T("Enter your key first."))
+            w["status"].setStyleSheet(f"color:{theme.RED};font-size:12px")
+            w["status"].setVisible(True)
+            return
+        self._change(p, True)
+
+    def _disconnect(self, p: str):
+        self._change(p, False)
+
+    def _change(self, p: str, on: Optional[bool] = None):
+        """Use what is in the boxes; *on*: connect / disconnect (None = leave that as it is)."""
         w = self.rows[p]
         k = clean_key(p, w["key"].text())
         if k != w["key"].text():
             w["key"].setText(k)
-        if k and not self.don.cfg(p)["key"] and not w["on"].isChecked():
-            w["on"].blockSignals(True)               # the first key: switch the site on right away
-            w["on"].setChecked(True)
-            w["on"].blockSignals(False)
-        new = {"on": w["on"].isChecked(), "key": k}
+        new = {"on": self.don.is_on(p) if on is None else on, "key": k}
         if "mode" in w:
             new["mode"] = w["mode"].currentData()
         if not self.don.set(p, **new):
@@ -198,6 +219,9 @@ class DonationPanel(QWidget):
         w = self.rows[p]
         tool = "mode" in w and w["mode"].currentData() == "tool"
         w["key_row"].setVisible(not tool)
+        w["connect"].setVisible(not self.don.is_on(p))
+        w["disconnect"].setVisible(self.don.is_on(p))
+        w["key"].setStyleSheet("")
         w["hint"].setText(T(TOOL_HINT if tool else KEY_HINTS[p]))
         st = self.states.get(p) or ("stopped", "Off", {})
         colour, word = MARKS.get(st[0], MARKS["stopped"])

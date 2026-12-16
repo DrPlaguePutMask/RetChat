@@ -188,6 +188,9 @@ QSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:disabled,
 QSpinBox::up-arrow:off, QDoubleSpinBox::up-arrow:off {{ image: url({paths['up_off']}); }}
 QSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:disabled,
 QSpinBox::down-arrow:off, QDoubleSpinBox::down-arrow:off {{ image: url({paths['down_off']}); }}
+QPushButton#srcBtn {{ padding: 9px 8px; font-size: 13px; font-weight: 600; border-radius: 8px; color: {MUTED}; }}
+QPushButton#srcBtn:hover {{ color: {TEXT}; border-color: {ACCENT}; }}
+QPushButton#srcBtn:checked {{ background: {ACCENT}; border-color: {ACCENT}; color: white; }}
 QPushButton#langBtn {{ padding: 3px 12px; font-size: 12px; border-radius: 6px; min-height: 18px; }}
 QPushButton#langBtn:checked {{ background: {ACCENT}; border-color: {ACCENT}; color: white; font-weight: 700; }}
 """

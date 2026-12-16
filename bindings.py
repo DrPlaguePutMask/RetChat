@@ -34,8 +34,8 @@ MATCH_MODES = {
 
 # What starts a trigger: a word in chat, or a donation (4.8)
 SOURCES = {
-    "word":   "A word in chat",
-    "donate": "A donation",
+    "word":   "💬  A word in chat",
+    "donate": "💰  A donation",
 }
 # "A donation": which ones count. (label, short name on the bar, unit of the smallest amount – "" = no amount)
 DONATE_FROM = {

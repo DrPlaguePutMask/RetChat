@@ -201,7 +201,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Only one group active at a time** | Turning one group on turns the others off (handy for switching games). |
 | **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **Add** a trigger to this group · **Edit** (pencil: rename, and set the progress bar for all the group's triggers at once – where it shows, size, key, colour; settings the triggers don't share show as *mixed* and stay as they are unless you change them; new triggers in the group start with these settings) · **Delete**. |
 | **Trigger row** | **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
-| **+ Add trigger** | Opens the trigger editor. |
+| **+ 💬 Chat word** / **+ 💰 Donation** | Opens the trigger editor for a new trigger that starts on a word in chat, or on a donation. |
 | **+ New group** | Creates a group, e.g. *CS GO* or *Valorant*. |
 | **Reset points** | Sets every trigger's points back to 0. |
 | **Bars follow the chat theme** / **Bar height** / **Bar text size** / **Bar spacing** | *(Trigger settings)* On (default): the bars take the chat theme's look – every theme has its own bar texture and animation when a bar fills. Off: plain bars. Height, text size and spacing (the space between bars; 0 = touching, for a compact stack) apply to all bars (also in *Appearance ▸ Style*). |
@@ -212,7 +212,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | Field | What it does |
 |---|---|
 | **Group** | Which group the trigger belongs to. Type a new name to create a group. |
-| **What starts it** | **A word in chat** or **A donation**. |
+| **What starts it** | Two buttons: **💬 A word in chat** or **💰 A donation**. |
 | **A word in chat** | The word, plus how it must match: whole message, contains the word, contains the text anywhere, or starts with the word. Persian and Arabic letter variants (ی/ي, ک/ك) are treated as the same. |
 | **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit, Sibmo and Aparat itself), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Smallest amount** (not for Super Chats, which come in many currencies). **Message says** (optional): only donations whose message has this word count, e.g. `jump` – so different words in a donation can do different things. Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
 | **…then** | What happens when the trigger fires (see *Actions* below). |
@@ -251,7 +251,7 @@ The **Donations** tab connects the sites your viewers donate on. Their donations
 | **Reymit** | Your API Token (Reymit panel ▸ Settings ▸ Miscellaneous). | Checked every 10 seconds |
 | **Sibmo** | Your API key (needs an active Sibmo plan) – **or** no key: Sibmo's alert tool open in OBS on the same PC | Checked every 5 seconds, or instant with the alert tool |
 
-- Put your key in and the site is switched on. The mark next to its name says **Connected** or **Not connected**; the line under it says why.
+- Put your key in and press **Connect**; **Disconnect** switches the site off again (the key stays). The mark next to its name says **Connected** or **Not connected**; the line under it says why.
 - **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site. Its **Message** is for trying a trigger's word.
 - Donations in dollars or crypto count with the Toman value the site gives them; the card shows both.
 - Donations made before RetChat started never fire, and a donation never counts twice.
