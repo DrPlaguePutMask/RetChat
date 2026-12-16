@@ -111,7 +111,8 @@ class MediaWindow(QWidget):
 
     # ── public ────────────────────────────────────────────────────────────────
     def show_media(self, path: str, seconds: float = 5.0, size_pct: int = 60, pos: str = "center",
-                   volume: int = 80, screen: int = 0, tag: str = "") -> bool:
+                   volume: int = 80, screen: int = 0, tag: str = "", first: bool = False) -> bool:
+        """*first*: next after what is showing now, even when the queue is full (a donation's turn)."""
         kind = media_kind(path)
         if not kind or not os.path.isfile(path):
             self._error(f"Media file not found or not supported: {path}")
@@ -121,6 +122,8 @@ class MediaWindow(QWidget):
                "screen": int(screen), "tag": tag}
         if self._cur is None:
             self._start(req)
+        elif first:
+            self._queue.appendleft(req)
         elif len(self._queue) < MAX_QUEUE:
             self._queue.append(req)
         return True
@@ -137,6 +140,10 @@ class MediaWindow(QWidget):
 
     def busy(self) -> bool:
         return self._cur is not None
+
+    def has(self, tag: str) -> bool:
+        """Is this trigger's media showing or waiting?"""
+        return bool(self._cur and self._cur.get("tag") == tag) or any(r.get("tag") == tag for r in self._queue)
 
     # ── playback ──────────────────────────────────────────────────────────────
     def _error(self, text: str):

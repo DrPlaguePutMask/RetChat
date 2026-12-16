@@ -122,6 +122,7 @@ class Binding:
     source: str = "word"           # what starts it, see SOURCES
     donate_from: str = "toman"     # source "donate": which donations, see DONATE_FROM
     min_amount: int = 0            # … and the smallest one that counts (0 = any), in that kind's own unit
+    with_bigger: bool = False      # … it also starts when a better fitting trigger does (see best_donation)
     name: str = ""                 # … the streamer's own title for it ("" = made from the settings)
     donate_word: str = ""          # … and what the donor's message must say, see `match` ("" = anything)
 
@@ -160,6 +161,10 @@ class Binding:
         return (self.donate_from == other.donate_from and amount(self) == amount(other)
                 and normalize(self.donate_word) == normalize(other.donate_word)
                 and (not self.donate_word or self.match == other.match))
+
+    def rank(self) -> tuple:
+        """How exactly a donation trigger fits: its own kind before "any", then the bigger amount."""
+        return (self.donate_from != "any", self.min_amount if DONATE_FROM[self.donate_from][2] else 0)
 
     def why_not_donation(self, don: tuple, norm_text: str = "") -> str:
         """"" when the donation (kind, amount) with this message counts for this trigger, else why it doesn't (for the test log)."""
@@ -233,7 +238,8 @@ class Binding:
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
                 "media_obs": self.media_obs,
                 "source": self.source, "donate_from": self.donate_from, "min_amount": self.min_amount,
-                "donate_word": self.donate_word, "name": self.name}
+                "donate_word": self.donate_word, "name": self.name,
+                "with_bigger": self.with_bigger}
 
     @staticmethod
     def from_dict(d: dict) -> "Binding":
@@ -265,7 +271,7 @@ class Binding:
             donate_from=d.get("donate_from") if d.get("donate_from") in DONATE_FROM else "toman",
             min_amount=max(0, min(MAX_AMOUNT, int(d.get("min_amount") or 0))),
             donate_word=str(d.get("donate_word") or "").strip(),
-            name=str(d.get("name") or "").strip(),
+            name=str(d.get("name") or "").strip(), with_bigger=bool(d.get("with_bigger", False)),
         )
 
 
@@ -308,6 +314,25 @@ def is_bot(msg: dict, names: Set[str], suffix_rule: bool = True) -> bool:
     if not u:
         return False
     return bool(name_keys(msg) & names) or (suffix_rule and len(u) >= 7 and u.endswith("bot"))
+
+
+def best_donation(fits: List[Binding]) -> Dict[int, Binding]:
+    """Of the triggers a donation fits, the ones that start: {id of one that doesn't: the one that does instead}.
+
+    A trigger whose word the donor wrote goes before those without a word; among the same word (or none) the biggest
+    amount goes.  Equal ones all start, and so does every trigger with ``with_bigger``."""
+    words: Dict[str, Binding] = {}
+    for b in fits:
+        w = normalize(b.donate_word)
+        if w not in words or b.rank() > words[w].rank():
+            words[w] = b
+    instead = {}
+    for b in fits:
+        w = normalize(b.donate_word)
+        best = words[w] if w or len(words) == 1 else next(x for k, x in words.items() if k)
+        if not b.with_bigger and ((not w and len(words) > 1) or b.rank() < best.rank()):
+            instead[id(b)] = best
+    return instead
 
 
 class BindingManager:
@@ -389,17 +414,20 @@ class BindingManager:
         return fired
 
     @staticmethod
-    def _counted(b: Binding, msg: dict, fired: List[Binding]):
+    def _counted(b: Binding, msg: dict, fired: List[Binding], now: bool = True):
+        """*now* False: its action waits for its turn (donation_line.py), and the cooldown starts with that."""
         msg["_trigger"] = True
         msg.setdefault("_trigger_color", b.color)
         if b.acc >= b.threshold:
             b.reset()
-            b.last_fire = time.time()
+            if now:
+                b.last_fire = time.time()
             b.fired_count += 1
             fired.append(b)
 
     def _process_donation(self, msg: dict) -> List[Binding]:
-        """Each donation counts as 1 for every trigger it fits. Reasons go to ``msg["_why"]`` (the test log)."""
+        """A donation counts as 1 for the trigger(s) that fit it best (best_donation).  A cooldown doesn't matter here:
+        the donation waits for it.  Reasons go to ``msg["_why"]`` (the test log)."""
         don = donation_of(msg)
         if don is None:
             return []
@@ -407,11 +435,12 @@ class BindingManager:
         user = f"{msg.get('platform')}:{name}"
         fired, why = [], msg.setdefault("_why", [])
         says = normalize((msg.get("ev") or {}).get("note") or "")
-        for b in self.bindings:
-            if b.source != "donate":
-                continue
-            no = ("it is switched off (or its group is)" if not self.is_active(b) else b.why_not_donation(don, says)
-                  or ("it is cooling down" if b.cooling() else "")
+        mine = [b for b in self.ordered() if b.source == "donate"]
+        nos = {id(b): "it is switched off (or its group is)" if not self.is_active(b) else b.why_not_donation(don, says)
+               for b in mine}
+        instead = best_donation([b for b in mine if not nos[id(b)]])
+        for b in mine:
+            no = (nos[id(b)] or (f"'{instead[id(b)].title()}' fits better" if id(b) in instead else "")
                   or ("this donor already counted this round" if b.unique_users and name and user in b._users else ""))
             if no:
                 why.append((b.title(), no))
@@ -419,6 +448,6 @@ class BindingManager:
             if b.unique_users and name:            # donors without a name can't be told apart: they always count
                 b._users.add(user)
             b.acc += 1
-            self._counted(b, msg, fired)
+            self._counted(b, msg, fired, now=False)
             why.append((b.title(), "fired" if b in fired else f"counted ({b.acc}/{b.threshold})"))
         return fired

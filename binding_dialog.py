@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QWidg
 
 from i18n import T, translate_tree
 from bindings import (ACTIONS, BAR_FIELDS, DEFAULT_WEIGHTS, DONATE_FROM, MATCH_MODES, MAX_AMOUNT, ROLE_LABELS, ROLES,
-                      SOURCES, Binding)
+                      SOURCES, Binding, normalize)
 from input_block import split_keys
 from media_view import MEDIA_FILTER, POSITIONS, media_kind
 from input_sender import VK_NAMES, parse_key, pretty_key
@@ -597,6 +597,15 @@ class BindingDialog(_ScrollDialog):
             self.don_more.setVisible(self.don_min.value() > 0 and self.don_min.isVisibleTo(self))
             if self.sample is not None:
                 self.sample.show_trigger(b)
+            bigger = sorted((x for x in self._others if b.source == x.source == "donate" and not b.with_bigger
+                             and x.donate_from == b.donate_from and normalize(x.donate_word) == normalize(b.donate_word)
+                             and x.rank() > b.rank() and x.enabled), key=Binding.rank)
+            self.don_next.setText(T("From {n} on, {name} starts instead.").format(
+                n=f"\u2068{bigger[0].min_amount:,} {T(DONATE_FROM[b.donate_from][2])}\u2069",
+                name=f"\u2068{bigger[0].title()}\u2069") if bigger else "")
+            if bool(bigger) != self.don_next.isVisibleTo(self.don_box):
+                self.don_next.setVisible(bool(bigger))
+                self._fit_soon.start(0)
             same = [x for x in self._others if b.same_start(x)] if b.source == "donate" or b.word else []
             if same:
                 names = ", ".join(f"⁨{x.title()}⁩ → ⁨{x.action_text()}⁩" for x in same[:2]) + (" …" if len(same) > 2 else "")
@@ -877,6 +886,17 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.don_more)
         r.addStretch()
         v.addLayout(r)
+        self.don_next = QLabel()                      # "From 100,000 Toman on, … starts instead."
+        self.don_next.setProperty("noTranslate", True)
+        self.don_next.setWordWrap(True)
+        self.don_next.setObjectName("muted")
+        self.don_next.hide()
+        v.addWidget(self.don_next)
+        self.don_too = QCheckBox("Also start on bigger donations")
+        self.don_too.setToolTip("Off: when several donation triggers fit, only the best one starts – one whose word is in "
+                                "the message first, then the one with the biggest amount.\n"
+                                "On: this one always starts too, for example a GIF for every donation.")
+        v.addWidget(self.don_too)
         self.don_word_on = QCheckBox("Only when the donor's message says:")
         self.don_word_on.setToolTip("Off: every donation of this amount starts the trigger, whatever its message says")
         self.don_word_on.toggled.connect(self._on_word_box)
@@ -1077,6 +1097,7 @@ class BindingDialog(_ScrollDialog):
         self.don_word_on.setChecked(bool(b.donate_word))
         self._on_word_box(bool(b.donate_word))
         self.don_name.setText(b.name)
+        self.don_too.setChecked(b.with_bigger)
         i = self.match.findData(b.match)
         self.match.setCurrentIndex(max(0, i))
         self.key.setText(b.key)
@@ -1264,7 +1285,7 @@ class BindingDialog(_ScrollDialog):
             threshold=self.threshold.value(),
             weights={r: sp.value() for r, sp in self.weight.items()},
             donate_word=self.don_word.text().strip() if don and self.don_word_on.isChecked() else "",
-            name=self.don_name.text().strip() if don else "",
+            name=self.don_name.text().strip() if don else "", with_bigger=don and self.don_too.isChecked(),
             match=(self.don_match if don else self.match).currentData(), cooldown=self.cooldown.value(),
             unique_users=self.unique.isChecked(), hold_ms=self.hold.value(),
             repeat=self.repeat.value(), enabled=getattr(self, "_enabled", True),

@@ -201,9 +201,8 @@ class Triggers(unittest.TestCase):
         self.assertEqual((b.acc, b.fired_count), (0, 1))
         self.assertEqual([d(""), d("")], [[], []])         # no name: can't be told apart, both count
         self.assertEqual(b.acc, 2)
-        bm, b = self.bm(cooldown=60)
-        self.assertEqual(bm.process(event("aparat", toman=5)), [b])
-        self.assertEqual(bm.process(event("aparat", toman=5)), [])
+        bm, b = self.bm(cooldown=60)                         # a donation is never lost to a cooldown: it waits in the line
+        self.assertEqual([bm.process(event("aparat", toman=5)) for _ in range(2)], [[b], [b]])
 
     def test_word_in_the_message(self):
         say = lambda bm, note, **k: bool(bm.process(event("donofa", provider="donofa", toman=60000, note=note, **k)))
@@ -246,7 +245,31 @@ class Triggers(unittest.TestCase):
         bm = BindingManager()                                # several triggers for one amount: all of them start
         bm.bindings = [d(), d(action="block_mouse"), d(action="block_keyboard"), d(min_amount=1), d(min_amount=6)]
         bm.ensure_groups()
-        self.assertEqual(len(bm.process(event("donofa", provider="donofa", toman=5))), 4)    # equal or more
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=5)), bm.bindings[:3])
+
+    def test_the_best_one_starts(self):
+        d = lambda n, word="", **k: Binding(word="", key="a", source="donate", min_amount=n, donate_word=word, match="word",
+                                            name=f"{n}{word}" + k.pop("tag", ""), **k)
+        def start(bindings, toman, note="", **ev):
+            bm = BindingManager()
+            bm.bindings = bindings
+            bm.ensure_groups()
+            return [b.name for b in bm.process(event("donofa", provider="donofa", toman=toman, note=note, **ev))]
+        tiers = lambda: [d(1), d(2), d(5)]
+        self.assertEqual([start(tiers(), n) for n in (1, 2, 3, 5, 100)], [["1"], ["2"], ["2"], ["5"], ["5"]])
+        self.assertEqual(start([d(1), d(2), d(2, tag="b")], 4), ["2", "2b"])                # same amount: together
+        self.assertEqual(start([d(0, with_bigger=True, tag="gif"), *tiers()], 2), ["0gif", "2"])
+        self.assertEqual(start([d(0, donate_from="any"), d(2)], 4), ["2"])                  # its own kind before "any"
+        self.assertEqual(start([d(0, donate_from="any"), d(2)], 1), ["0"])
+        w = lambda: [d(1), d(2), d(1, "jump"), d(3, "jump"), d(1, "shoot")]
+        self.assertEqual(start(w(), 2, "hello"), ["2"])
+        self.assertEqual(start(w(), 2, "jump please"), ["1jump"])                           # the word goes first
+        self.assertEqual(start(w(), 9, "jump please"), ["3jump"])
+        self.assertEqual(start(w(), 9, "jump and shoot"), ["3jump", "1shoot"])              # both words are there
+        off = [d(1), d(2, enabled=False)]
+        self.assertEqual(start(off, 9), ["1"])                                              # a switched off one takes nothing
+        slow = d(2, threshold=3)                                                            # counts only for the one that fits
+        self.assertEqual([start([d(1), slow], 2) for _ in range(3)], [[], [], ["2"]])
 
     def test_order(self):
         bm = BindingManager()
@@ -283,6 +306,114 @@ class Triggers(unittest.TestCase):
         d = Binding(word="", key="a", source="donate", donate_from="kicks", min_amount=7)
         self.assertEqual(Binding.from_dict(d.to_dict()).to_dict(), d.to_dict())
         self.assertEqual(Binding.from_dict({"source": "??", "donate_from": 3}).source, "word")
+
+
+class Line(unittest.TestCase):
+    """donation_line.py with its own clock."""
+    def setUp(self):
+        from donation_line import DonationLine
+        self.t, self.log, self.busy = 1000.0, [], False
+        self.line = DonationLine(lambda turn: self.log.append((round(self.t - 1000), turn.who)), lambda turn: self.busy,
+                                 lambda: self.t)
+        self.line.max_block, self.line.rest = 60, 10
+
+    def trig(self, action="block_mouse", duration=10.0, cooldown=0.0, **k):
+        case = self
+
+        class B(Binding):
+            def cooling(self):
+                left = self.cooldown - (case.t - self.last_fire)
+                return left if self.cooldown and self.last_fire and left > 0 else 0.0
+        return B(word="", key="a", source="donate", action=action, duration=duration, cooldown=cooldown, **k)
+
+    def run_for(self, secs):
+        end = self.t + secs
+        while self.t < end:
+            self.t += 0.1
+            self.line.tick()
+
+    def test_blocks_follow_each_other(self):
+        b = self.trig()
+        for who in "abc":
+            self.line.add([b], who)
+        self.assertEqual((self.line.now.who, len(self.line.waiting)), ("a", 2))
+        self.run_for(40)
+        self.assertEqual(self.log, [(0, "a"), (10, "b"), (21, "c")])
+        self.assertFalse(self.line.active())
+
+    def test_one_donation_with_several_triggers_is_one_turn(self):
+        self.line.add([self.trig(duration=5), self.trig("block_keyboard", 8), self.trig("press", 0)], "a")
+        self.line.add([self.trig("press", 0)], "b")
+        self.run_for(20)
+        self.assertEqual(self.log, [(0, "a"), (8, "b")])
+
+    def test_cooldown_waits_and_lets_others_by(self):
+        slow, quick = self.trig("press", cooldown=30), self.trig("press")
+        for b, who in ((slow, "a"), (slow, "b"), (quick, "c"), (slow, "d")):
+            self.line.add([b], who)
+        self.run_for(2)
+        self.assertEqual([w for _, w in self.log], ["a", "c"])
+        self.assertEqual(self.line.why_waiting()[0], "cooldown")
+        self.run_for(90)
+        self.assertEqual([w for _, w in self.log], ["a", "c", "b", "d"])
+        self.assertEqual([at for at, _ in self.log][2:], [30, 60])
+
+    def test_limit_and_break(self):
+        for i in range(8):
+            self.line.add([self.trig(duration=20)], str(i))
+        self.line.add([self.trig("press")], "key")
+        self.run_for(75)
+        self.assertEqual([w for _, w in self.log], ["0", "1", "2", "key", "3"])      # 60 s, then a break – a key press may go
+        self.assertGreaterEqual(self.log[4][0] - (self.log[2][0] + 20), 10)
+        self.run_for(300)
+        self.assertEqual(len(self.log), 9)                                           # nobody was lost
+        self.log.clear()
+        self.line.max_block = 0                                                      # no limit
+        for i in range(5):
+            self.line.add([self.trig(duration=20)], str(i))
+        self.run_for(102)
+        self.assertEqual(len(self.log), 5)
+
+    def test_longer_than_the_limit_is_still_done(self):
+        self.line.add([self.trig(duration=200)], "long")
+        self.line.add([self.trig(duration=5)], "next")
+        self.run_for(195)
+        self.assertEqual(self.log, [(0, "long")])
+        self.run_for(30)
+        self.assertEqual([w for _, w in self.log], ["long", "next"])
+        self.assertGreaterEqual(self.log[1][0], 210)
+
+    def test_media_until_it_ends(self):
+        self.line.add([self.trig("media", 0)], "film")
+        self.busy = True
+        self.line.add([self.trig("press")], "next")
+        self.run_for(50)
+        self.assertEqual(len(self.log), 1)
+        self.busy = False
+        self.run_for(1)
+        self.assertEqual(len(self.log), 2)
+        self.run_for(1)
+        self.line.add([self.trig("media", 0)], "hangs")
+        self.busy = True
+        self.line.add([self.trig("press")], "after")
+        self.run_for(100)
+        self.assertNotIn("after", [w for _, w in self.log])
+        self.run_for(1000)                                   # a video that never ends doesn't block the line for ever
+        self.assertIn("after", [w for _, w in self.log])
+
+    def test_clear_drop_replace(self):
+        a, b = self.trig(), self.trig()
+        for x in ([a], [a, b], [b], [a]):
+            self.line.add(x, "w")
+        new = self.trig()
+        self.line.replace(a, new)
+        self.assertIs(self.line.waiting[-1].triggers[0], new)
+        self.assertEqual(self.line.drop([b]), 2)
+        self.assertEqual([len(t.triggers) for t in self.line.waiting], [1, 1])
+        self.assertEqual(self.line.clear(), 2)
+        self.assertIsNotNone(self.line.now)                  # the one that is on goes on
+        self.line.add([], "nothing")
+        self.assertEqual(self.line.waiting, [])
 
 
 class SiteEvents(unittest.TestCase):

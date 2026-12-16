@@ -44,10 +44,11 @@ class DonationPanel(QWidget):
     """The contents of the Donations tab."""
     checked = pyqtSignal()                           # "Create full log": the sites have answered
 
-    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, show_log: bool = False,
+    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, on_line=None, show_log: bool = False,
                  log_header: str = ""):
         super().__init__()
         self.don, self.states, self.lasts, self.on_test = donations, states, lasts, on_test
+        self._on_line = on_line
         self.log_header = log_header
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 12, 6, 0)
@@ -69,6 +70,7 @@ class DonationPanel(QWidget):
         self.rows = {}
         for p in PROVIDERS:
             root.addWidget(self._site(p))
+        root.addWidget(self._line_card())
         root.addWidget(self._test_card())
         self.log_view = None
         if show_log:
@@ -251,6 +253,43 @@ class DonationPanel(QWidget):
             w["last"].setText(T("Last donation: {name} – {amount}").format(
                 name="⁨" + (last.get("name") or T("Someone")) + "⁩", amount="⁨" + money(last) + "⁩"))
 
+    # ── several donations at once ──
+    def _line_card(self) -> QWidget:
+        fr, lay, _ = self._card("Several donations at once", "⏳")
+        h = QLabel("They take turns: the next one starts when the one before is done, and a donation waits for a "
+                   "trigger's cooldown instead of being lost. Chat words are not in this line.")
+        h.setWordWrap(True)
+        h.setObjectName("muted")
+        lay.addWidget(h)
+        self.line_max, self.line_rest = QSpinBox(), QSpinBox()
+        for text, box, lo, hi, tip in (
+                ("Block at most", self.line_max, 0, 3600, "How long donations may block your keys or mouse in a row. "
+                                                          "A single longer block is still done."),
+                ("Then a break of", self.line_rest, 1, 600, "In the break you can play, and donations that block nothing "
+                                                            "still get their turn")):
+            r = QHBoxLayout()
+            r.addWidget(QLabel(text))
+            box.setRange(lo, hi)
+            box.setSuffix(" s")
+            box.setToolTip(tip)
+            r.addWidget(box)
+            r.addStretch()
+            lay.addLayout(r)
+            box.editingFinished.connect(self._line_changed)
+        self.line_max.setSpecialValueText("No limit")
+        self.load_line(60, 10)
+        return fr
+
+    def load_line(self, max_block: float, rest: float):
+        self.line_max.setValue(int(max_block))
+        self.line_rest.setValue(int(rest))
+        self.line_rest.setEnabled(max_block > 0)
+
+    def _line_changed(self):
+        self.line_rest.setEnabled(self.line_max.value() > 0)
+        if self._on_line:
+            self._on_line(self.line_max.value(), self.line_rest.value())
+
     # ── test donation ──
     def _test_card(self) -> QWidget:
         fr, lay, _ = self._card("Send a fake donation", "🧪")
@@ -278,6 +317,11 @@ class DonationPanel(QWidget):
         self.test_amount.setValue(50_000)
         self.test_amount.setSuffix(" Toman")
         r.addWidget(self.test_amount, 1)
+        self.test_times = QSpinBox()
+        self.test_times.setRange(1, 20)
+        self.test_times.setSuffix("×")
+        self.test_times.setToolTip("How many donations at once")
+        r.addWidget(self.test_times)
         lay.addLayout(r)
         r = QHBoxLayout()
         r.addWidget(QLabel("Message"))
@@ -297,7 +341,7 @@ class DonationPanel(QWidget):
         p, n = self.test_site.currentData(), self.test_amount.value()
         self.test_btn.setEnabled(False)
         QTimer.singleShot(3000, lambda: self.test_btn.setEnabled(True))
-        self.on_test(p, n, self.test_note.text().strip())
+        self.on_test(p, n, self.test_note.text().strip(), self.test_times.value())
 
     # ── log (test versions) ──
     def _log_card(self) -> QWidget:
