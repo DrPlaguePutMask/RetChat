@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/DrPlaguePutMask/RetChat/blob/main/packs/README.md
     about: Everything a pack can do, with examples.
   - name: 🔒 Report a security problem privately / گزارش خصوصی مشکل امنیتی
-    url: https://github.com/DrPlaguePutMask/RetChat/blob/main/SECURITY.md
+    url: https://github.com/DrPlaguePutMask/RetChat/blob/main/.github/SECURITY.md
     about: Please don't post security problems in public issues.

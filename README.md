@@ -365,9 +365,9 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 A pack is a folder with `pack.json` and pictures (SVG is easiest – AI models can write it). The full guide, with every option and three examples, is [packs/README.md](packs/README.md):
 
 ```bash
-python pack_tool.py new my_pack            # a starting point
-python pack_tool.py validate my_pack       # check it
-python pack_tool.py index packs           # publish: update packs/index.json
+python src/pack_tool.py new my_pack            # a starting point
+python src/pack_tool.py validate my_pack       # check it
+python src/pack_tool.py index packs           # publish: update packs/index.json
 ```
 
 Try it in RetChat with *Appearance ▸ Style ▸ Install from file…*.
@@ -375,17 +375,17 @@ Try it in RetChat with *Appearance ▸ Style ▸ Install from file…*.
 ## Run from source / build
 
 ```bash
-pip install -r requirements.txt
-python app.py
+pip install -r src/requirements.txt
+python src/app.py
 ```
 
 Build the `.exe` with PyInstaller:
 
 ```bash
-pyinstaller RetChat2.spec
+pyinstaller src/RetChat2.spec
 ```
 
-Test one channel without the window: `python connectors.py https://kick.com/r3stive 30`
+Test one channel without the window: `python src/connectors.py https://kick.com/r3stive 30`
 
 <details>
 <summary>How RetChat reads each platform</summary>

@@ -1,8 +1,8 @@
 """RetChat pack tool – for people and AI models making theme / look packs.
 
-    python pack_tool.py validate packs/my_pack        check a pack (errors stop it from loading, warnings don't)
-    python pack_tool.py index packs                   write packs/index.json (what "Get new themes" downloads)
-    python pack_tool.py new my_pack                   start a new pack folder from a small template
+    python src/pack_tool.py validate packs/my_pack    check a pack (errors stop it from loading, warnings don't)
+    python src/pack_tool.py index packs               write packs/index.json (what "Get new themes" downloads)
+    python src/pack_tool.py new my_pack               start a new pack folder from a small template
 
 The format is described in packs/README.md (and packs/schema.json).
 """

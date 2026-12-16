@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thanks for reporting! English or Persian are both fine. / ممنون از گزارش! انگلیسی یا فارسی، هر دو خوب است.
-        **Security problems:** please don't post them here – see [SECURITY.md](https://github.com/DrPlaguePutMask/RetChat/blob/main/SECURITY.md).
+        **Security problems:** please don't post them here – see [SECURITY.md](https://github.com/DrPlaguePutMask/RetChat/blob/main/.github/SECURITY.md).
         Never paste stream keys, tokens or passwords.
   - type: input
     id: version

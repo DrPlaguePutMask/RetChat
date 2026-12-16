@@ -646,14 +646,14 @@ app's Motion editor); impossible results (dividing by 0, `sqrt` of a negative �
 ## 7. Test and publish
 
 ```
-python pack_tool.py new my_pack              # a starting point
-python pack_tool.py validate packs/my_pack   # errors must be fixed, warnings are hints
+python src/pack_tool.py new my_pack              # a starting point
+python src/pack_tool.py validate packs/my_pack   # errors must be fixed, warnings are hints
 ```
 In RetChat: *Appearance ▸ Style ▸ Install from file…* → pick the folder (or a .zip) → the theme appears under
 **Downloaded themes**; a look shows when that name chats. *Open packs folder* shows installed packs.
 
 To publish for everybody: put the folder in `packs/` of the RetChat repository, run
-`python pack_tool.py index packs` (writes `packs/index.json` with sizes and checksums) and push. Users get it with
+`python src/pack_tool.py index packs` (writes `packs/index.json` with sizes and checksums) and push. Users get it with
 **Get new themes** (or the bar that appears at start). Raise `version` for an update.
 
 ## 8. Examples in this folder

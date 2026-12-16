@@ -11,7 +11,7 @@
 ## Checklist / بررسی
 
 - [ ] Tried it in the app (and the overlay / OBS page if it changes what they show)
-- [ ] New text uses `T("…")` and has a Persian translation in `i18n.py`; checked in Persian (right-to-left)
-- [ ] Theme packs: `python pack_tool.py validate` shows no errors, and `python pack_tool.py index packs` was run
+- [ ] New text uses `T("…")` and has a Persian translation in `src/i18n.py`; checked in Persian (right-to-left)
+- [ ] Theme packs: `python src/pack_tool.py validate` shows no errors, and `python src/pack_tool.py index packs` was run
 - [ ] No tokens, stream keys, passwords or personal data
 - [ ] No game logos or art I may not share

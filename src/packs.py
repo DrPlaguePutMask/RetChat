@@ -55,7 +55,8 @@ def packs_dir() -> Path:
 
 def bundled_dir() -> Path:
     """Example packs shipped next to the app."""
-    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "packs"
+    # from source: packs/ lies next to src/ – it must stay at the top of the repository, every RetChat downloads from there
+    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "packs"
 
 
 def parse_version(text) -> Tuple[int, ...]:

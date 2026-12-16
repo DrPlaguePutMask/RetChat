@@ -367,9 +367,9 @@
 بسته یک پوشه با `pack.json` و تصویرهاست (SVG از همه ساده‌تر است – هوش مصنوعی می‌تواند بنویسدش). راهنمای کامل، با همه‌ی گزینه‌ها و سه نمونه، [packs/README.md](packs/README.md) است:
 
 ```bash
-python pack_tool.py new my_pack            # نقطه‌ی شروع
-python pack_tool.py validate my_pack       # بررسی
-python pack_tool.py index packs           # انتشار: به‌روز کردن packs/index.json
+python src/pack_tool.py new my_pack            # نقطه‌ی شروع
+python src/pack_tool.py validate my_pack       # بررسی
+python src/pack_tool.py index packs           # انتشار: به‌روز کردن packs/index.json
 ```
 
 در RetChat با *ظاهر ← سبک و رنگ ← نصب از فایل…* امتحانش کنید.
@@ -379,8 +379,8 @@ python pack_tool.py index packs           # انتشار: به‌روز کردن
 </div>
 
 ```bash
-pip install -r requirements.txt
-python app.py
+pip install -r src/requirements.txt
+python src/app.py
 ```
 
 <div dir="rtl">
@@ -390,12 +390,12 @@ python app.py
 </div>
 
 ```bash
-pyinstaller RetChat2.spec
+pyinstaller src/RetChat2.spec
 ```
 
 <div dir="rtl">
 
-آزمایش یک کانال بدون باز کردن پنجره: `python connectors.py https://kick.com/r3stive 30`
+آزمایش یک کانال بدون باز کردن پنجره: `python src/connectors.py https://kick.com/r3stive 30`
 
 ## مجوز
 
