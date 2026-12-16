@@ -2,6 +2,12 @@
 
 <div align="center">
 
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.0.exe"><img src="docs/download-fa.png" alt="دانلود RetChat برای ویندوز" width="560"></a>
+
+**نسخه‌ی ۵.۰** · ویندوز ۱۰ / ۱۱ · یک فایل، بدون نصب · [همه‌ی نسخه‌ها](../../releases)
+
+<sub>اگر ویندوز پیام <i>«Windows protected your PC»</i> نشان داد، روی <b>More info ← Run anyway</b> بزنید.</sub>
+
 [English](README.md) · **فارسی**
 
 # RetChat
@@ -9,12 +15,6 @@
 **چت زنده‌ی Twitch، Kick، YouTube، آپارات  و OneFa را در یک پنجره بخوانید، آن را به‌صورت اورلی روی بازی یا استریم‌تان نمایش دهید و بگذارید چت شما در بازی کلید بزند.**
 
 ساخته‌ی **DrPlague** و **R3sTivE** · استریم R3sTivE در Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
-
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.0.exe"><img src="docs/download-fa.png" alt="دانلود RetChat برای ویندوز" width="560"></a>
-
-**نسخه‌ی ۵.۰** · ویندوز ۱۰ / ۱۱ · یک فایل، بدون نصب · [همه‌ی نسخه‌ها](../../releases)
-
-<sub>اگر ویندوز پیام <i>«Windows protected your PC»</i> نشان داد، روی <b>More info ← Run anyway</b> بزنید.</sub>
 
 <br>
 

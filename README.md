@@ -1,5 +1,11 @@
 <div align="center">
 
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.0.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+
+**Version 5.0** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+
+<sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
+
 **English** · [فارسی](README.fa.md)
 
 # RetChat
@@ -7,12 +13,6 @@
 **Read live chat from Twitch, Kick, YouTube, Aparat (kos madarashun) and OneFa in one window, show it as an overlay on your game or stream, and let your chat press keys in your game.**
 
 Made by **DrPlague** and **R3sTivE** · Watch R3sTivE on Kick: **[kick.com/r3stive](https://kick.com/r3stive)**
-
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.0.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
-
-**Version 5.0** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
-
-<sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
 <br>
 
