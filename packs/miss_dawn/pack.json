@@ -1,0 +1,447 @@
+{
+ "format": 1,
+ "id": "miss_dawn",
+ "version": "1.0.0",
+ "min_app": "5.0",
+ "name": {
+  "en": "Miss Dawn",
+  "fa": "میس داون"
+ },
+ "author": "RetChat",
+ "category": "streamer",
+ "theme": {
+  "colors": {
+   "text": "#fff5f1",
+   "name": "#ffb3a6",
+   "box": "#19060d",
+   "tab": "#19060d",
+   "border": "#8f3148",
+   "background": "#10040a",
+   "box_opacity": 0.95
+  },
+  "shape": {
+   "radius": 18,
+   "border_width": 1,
+   "glow": {
+    "color": "#a01236",
+    "strength": 0.28,
+    "pulse": 0
+   },
+   "box": {
+    "corners": {
+     "all": 18
+    },
+    "padding": [
+     8,
+     18
+    ]
+   },
+   "tab": {
+    "full": true,
+    "corners": {
+     "top-start": 6,
+     "top-end": 18
+    },
+    "padding": [
+     6,
+     18
+    ]
+   },
+   "avatar": {
+    "shape": "circle",
+    "size": 1.05,
+    "ring": 1
+   },
+   "gap": 11,
+   "compact_radius": 12
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.9,
+    "clip": {
+     "end": "1-ease_out(clamp(p*1.15))"
+    },
+    "x": "-26*(1-ease_out(p))",
+    "opacity": "clamp(p*3)"
+   },
+   "stack": {
+    "duration": 0.6,
+    "ease": "ease_out(p)"
+   },
+   "exit": {
+    "duration": 0.6,
+    "clip": {
+     "start": "ease_in(p)"
+    },
+    "x": "18*ease_in(p)",
+    "opacity": "1-ease_in(p)"
+   },
+   "react": [
+    {
+     "on": [
+      "donate",
+      "sub",
+      "gift",
+      "raid",
+      "trigger"
+     ],
+     "target": "self",
+     "duration": 1.2,
+     "scale": "1+sin(p*pi)*0.025"
+    }
+   ]
+  },
+  "badges": {
+   "size": 1.1,
+   "style": "plain",
+   "images": {
+    "subscriber": "badge_rose.svg",
+    "founder": "badge_rose.svg",
+    "vip": "gem.svg",
+    "broadcaster": "badge_crown.svg",
+    "moderator": "badge_crown.svg"
+   }
+  },
+  "counters": {
+   "outline": "#8f3148",
+   "fill": "#19060de6",
+   "text": "#fff5f1",
+   "accent": "#c9163f",
+   "accent2": "#7c0a25",
+   "accent_text": "#ffffff",
+   "total_outline": "#8f3148",
+   "radius": 12,
+   "glow": false
+  },
+  "events": {
+   "box": "#8e0d2bf5",
+   "box2": "#2a0612f5",
+   "border": "#d8566a",
+   "border_width": 1,
+   "text": "#fff5f1",
+   "name": "#ffffff",
+   "accent": "#f08a6a",
+   "corners": "round",
+   "radius": 18,
+   "pattern": "none",
+   "texture": "silk.svg",
+   "texture_opacity": 0.35,
+   "glow": 0.4,
+   "glow_color": "#c9163f",
+   "font": "Segoe UI Semibold",
+   "bar_width": 0
+  },
+  "bars": {
+   "track": "#19060de6",
+   "palette": [
+    "#c9163f",
+    "#f08a6a",
+    "#8f2d56",
+    "#f2b8a8"
+   ],
+   "fill2": "#e0304f",
+   "border": "#8f3148",
+   "border_width": 1,
+   "shape": "round",
+   "texture_opacity": 0,
+   "glow": 0.25,
+   "glow_color": "#c9163f",
+   "label": "#ffffff",
+   "font": "Segoe UI Semibold",
+   "gloss": false,
+   "complete": "gleam"
+  },
+  "games": {
+   "box": "#1d0710f5",
+   "box2": "#4a0b1ef5",
+   "border": "#8f3148",
+   "border_width": 1,
+   "text": "#fff5f1",
+   "muted": "#cf9a98",
+   "poll": "#f08a6a",
+   "raffle": "#ff7d86",
+   "win": "#ffe9df",
+   "options": [
+    "#c9163f",
+    "#f08a6a",
+    "#8f2d56",
+    "#f2b8a8",
+    "#e8694f",
+    "#b0607f"
+   ],
+   "texture_opacity": 0,
+   "tint": false
+  },
+  "name_font": {
+   "family": "Segoe UI Semibold",
+   "weight": 600,
+   "italic": false,
+   "caps": false,
+   "spacing": 2
+  },
+  "textures": {
+   "box": "silk.svg",
+   "tab": "silk.svg",
+   "opacity": 0.8
+  },
+  "decor": [
+   {
+    "sheet": "strand.webp",
+    "frames": 48,
+    "columns": 6,
+    "fps": 12,
+    "on": "box",
+    "anchor": "bottom-right",
+    "size": 26,
+    "opacity": 0.7,
+    "inside": true
+   }
+  ],
+  "icon": "icon.webp",
+  "background": {
+   "gradient": [
+    "#0e0307",
+    "#1d0610",
+    "#3d0a1b"
+   ],
+   "layers": [
+    {
+     "image": "flow.svg",
+     "anchor": "fill",
+     "opacity": 0.8
+    }
+   ],
+   "particles": [
+    {
+     "image": "bokeh.svg",
+     "count": 6,
+     "size": [
+      5,
+      12
+     ],
+     "direction": "up",
+     "speed": [
+      4,
+      9
+     ],
+     "fade": true,
+     "opacity": 0.4
+    }
+   ],
+   "movers": [
+    {
+     "art": {
+      "sheet": "butterfly_rest.webp",
+      "frames": 40,
+      "columns": 8,
+      "fps": 12
+     },
+     "size": 50,
+     "path": "routine",
+     "face": "right",
+     "flip": true,
+     "states": {
+      "walk": {
+       "sheet": "butterfly_fly.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 22
+      },
+      "run": {
+       "sheet": "butterfly_fly.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 24
+      },
+      "jump": {
+       "sheet": "butterfly_fly.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 24
+      },
+      "fall": {
+       "sheet": "butterfly_fly.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 20
+      },
+      "idle": {
+       "sheet": "butterfly_rest.webp",
+       "frames": 40,
+       "columns": 8,
+       "fps": 12
+      },
+      "sit": {
+       "sheet": "butterfly_rest.webp",
+       "frames": 40,
+       "columns": 8,
+       "fps": 12
+      }
+     },
+     "routine": {
+      "when": [
+       "special",
+       "donate",
+       "sub",
+       "gift",
+       "raid",
+       "first"
+      ],
+      "target": "self",
+      "cooldown": 14,
+      "chance": 1,
+      "steps": [
+       {
+        "free": 2.6,
+        "state": "walk",
+        "x": "W*1.06+(mx+mw-W*1.06)*ease_out(p)+sin(t*3.2)*26*(1-p)",
+        "y": "H*0.12+(my+size*0.5-H*0.12)*ease_in(p)+sin(t*5)*16*(1-p)"
+       },
+       {
+        "free": 5,
+        "state": "idle",
+        "x": "mx+mw",
+        "y": "my+size*0.5"
+       },
+       {
+        "free": 2.4,
+        "state": "walk",
+        "x": "x-(x+size*1.5)*ease_in(p)",
+        "y": "y-(y+size*1.5)*p+sin(t*5)*12"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "First light",
+     "fa": "سپیده‌دم"
+    },
+    "duration": 3.6,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "dawn.webp",
+       "frames": 60,
+       "columns": 6,
+       "fps": 18,
+       "loop": false,
+       "from": "center",
+       "to": "center",
+       "y": 0.5,
+       "size": 400,
+       "flip": false,
+       "length": 3.4
+      }
+     },
+     {
+      "flash": {
+       "color": "#c9163f",
+       "strength": 0.1,
+       "at": 0.5,
+       "length": 2.0
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Red silk",
+     "fa": "ابریشم سرخ"
+    },
+    "duration": 2.9,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "silk_flow.webp",
+       "frames": 48,
+       "columns": 6,
+       "fps": 18,
+       "loop": false,
+       "from": "center",
+       "to": "center",
+       "y": 0.5,
+       "size": 400,
+       "flip": false,
+       "length": 2.7
+      }
+     },
+     {
+      "burst": {
+       "image": "bokeh.svg",
+       "count": 14,
+       "speed": [
+        20,
+        110
+       ],
+       "size": [
+        8,
+        22
+       ],
+       "spin": 0,
+       "gravity": -18,
+       "at": 0.8,
+       "length": 1.8
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "The butterfly",
+     "fa": "پروانه"
+    },
+    "duration": 3.2,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "butterfly_fly.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 22,
+       "from": "random-side",
+       "to": "right",
+       "y": 0.5,
+       "size": 130,
+       "route": "arc",
+       "flip": true,
+       "face": "right",
+       "length": 3.0,
+       "spread": 10,
+       "motion": {
+        "type": "bob",
+        "amount": 12,
+        "speed": 5
+       }
+      }
+     },
+     {
+      "burst": {
+       "image": "bokeh.svg",
+       "count": 14,
+       "speed": [
+        20,
+        90
+       ],
+       "size": [
+        7,
+        16
+       ],
+       "spin": 0,
+       "gravity": -14,
+       "at": 0.9,
+       "length": 2.0
+      }
+     }
+    ]
+   }
+  ],
+  "rain": {
+   "image": "petal.svg",
+   "size": 26
+  }
+ }
+}

@@ -70,7 +70,7 @@ to other files or the internet are refused. Every picture is drawn on its own, n
 | `min_app` | no | oldest RetChat that can use it. Use `"4.6"` when the pack has `motion`, the new `shape` parts, `badges`, `counters`, `states` or a `routine`: without it RetChat 4.5 would load the pack and simply leave those parts out (the validator warns). |
 | `name` | yes | a text (see *Texts*) shown on the theme button and in the pack list |
 | `author` | no | who made it |
-| `category` | no | where the theme button goes: `"downloaded"` (default – the *Downloaded themes* row) or `"game"` (with the built-in *Game themes*) |
+| `category` | no | where the theme button goes: `"downloaded"` (default – the *Downloaded themes* row) , `"game"` (with the built-in *Game themes*) or `"streamer"` (with the *Streamer themes*) |
 | `theme` | at least one of the two (both is fine) | a chat theme (section 3) |
 | `users` | at least one of the two (both is fine) | special looks for chat names (section 4) |
 
@@ -156,6 +156,7 @@ bubble, a ticket …). Leave them out for the usual rounded box.
 | `tab.corners` | `top-start` `top-end` (or `all`) | like `box.corners` (the tab's bottom joins the box) |
 | `tab.padding` | `[vertical, horizontal]` px, 0–30 | default `[4, 10]` – a bigger vertical value makes a taller name tab |
 | `tab.extra` | 0–60 px | extra room at the end of the tab (for a cut corner or a stripe) |
+| `tab.full` | true/false/`"bar"` | no separate tab: the name is the header of **one smooth card** as wide as the message (give `colors.tab` the same colour as `colors.box`). `"bar"` = the same, but the header keeps its own colour and texture, like the title bar of a window |
 | `tab.path` | points like `box.path` | any outline for the name tab (`w` `h` = tab size) |
 | `avatar.shape` | `circle` `rounded` `square` `hexagon` `diamond` `octagon` `none` | shape of the profile pictures (`none` hides them) |
 | `avatar.size` | 0.5–2 | picture size × |
@@ -306,8 +307,8 @@ Animations: `decode` (the label decodes, code falls), `zap` (lightning), `ignite
 `shimmer` (rainbow light), `glitch`, `retro` (neon scan lines), `bubble`, `flicker` (neon flicker), `goal` (a ball rolls
 in), `spike` (shards burst), `plant` (a blinking beacon), `shield` (shield cells), `airdrop` (a crate drops in),
 `levelup` (golden rays, +1), `wanted` (stars pop), `xp` (orbs fly in, LEVEL UP), `sizzle` (steam), `venom` (drips),
-`shine`, `sparkle`, `confetti`, `petals`, `splash`, `ink` (ink splats), `drizzle` (rain), `slash` (a blade cut),
-`jelly` (your picture floats up), `squirt` (sauce bursts).
+`liquid` (a glass sheen and drops), `shine`, `sparkle`, `confetti`, `petals`, `splash`, `ink` (ink splats), `drizzle` (rain), `slash` (a blade cut),
+`jelly` (your picture floats up), `loaded` (pixels, your picture and LOADED!), `gleam` (a fine golden light), `squirt` (sauce bursts).
 
 ### games – how the poll / raffle box looks (4.7)
 With **Follow the chat theme** on (Games tab, the default), the chat games' box takes the theme's look in the app,
@@ -486,9 +487,9 @@ type – and its settings inside, including `at` (start, seconds after the effec
 |---|---|---|
 | `flash` | `color`, `strength` 0–1 | the whole chat flashes and fades |
 | `burst` | `image` or `emoji`, `count` 1–60, `speed` 0–900 (range, px/s), `size` 6–160 (range, px), `spin` −1440…1440 °/s, `gravity` −1200…1200 px/s² (negative = floats up) | things explode out of the message |
-| `sprite` | art, `from`/`to` (`left` `right` `top` `bottom` `message`; `from` may also be `random-side` – then a side `to` becomes the opposite side), `y` 0–1 (height of the run), `size` 16–400 px, `count` 1–12, `stagger` 0–2 s between them, `spread` 0–200 px of random height, `route` (`line` `arc` `hop`), `flip` + `face` (mirrored when it runs left and `face` is `right`), `motion` | characters run across (a parade when `count` > 1) |
+| `sprite` | art, `from`/`to` (`left` `right` `top` `bottom` `message` `center` = the middle of the chat at height `y`; the same for both = it stays there; `from` may also be `random-side` – then a side `to` becomes the opposite side), `y` 0–1 (height of the run), `size` 16–400 px, `count` 1–12, `stagger` 0–2 s between them, `spread` 0–200 px of random height, `route` (`line` `arc` `hop`), `flip` + `face` (mirrored when it runs left and `face` is `right`), `motion`, `loop` (false = a one-time animation that starts at its first frame) | characters run across (a parade when `count` > 1), or one big animation plays in place |
 | `ring` | `color`, `max_radius` 20–800 px, `width` 1–20 px | a ring grows from the message |
-| `text` | `text` (*Texts*), `color`, `outline` colour, `size` 12–120 px, `pop` true/false (pops in with a bounce) | a big word pops up above the message |
+| `text` | `text` (*Texts*), `color`, `outline` colour, `size` 12–120 px, `pop` true/false (pops in with a bounce), `font` (a Windows font), `y` 0–1 (in the middle of the chat at that height instead of above the message) | a big word pops up |
 
 ### rain
 `{"image": "x.svg", "size": 32}` or `{"emoji": "🌭"}` – used when the theme rains now and then.

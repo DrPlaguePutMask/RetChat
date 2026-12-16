@@ -34,7 +34,7 @@ import theme
 from i18n import T, translate_tree
 from binding_dialog import BindingDialog
 from bindings import BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, name_keys, shows_on
-from chat_view import FX_ROLES, ChatStyle, ChatView, ScreenRain, _readable, effect_for, rain_symbol
+from chat_view import FX_ROLES, ChatStyle, ChatView, RainCount, ScreenRain, _readable, effect_for, rain_symbol, rain_symbols
 from special_users import special_for
 from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
 import packs
@@ -42,6 +42,8 @@ import motion
 from pack_render import motion as pr_motion, shape as pr_shape
 import msg_shape
 import game_themes
+import glass
+import glass_capture
 import theme_look
 import theme_tex
 import bar_look
@@ -60,7 +62,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "4.7.2"
+VERSION = "5.0"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -104,6 +106,9 @@ FX_THEMES = [
     ("Aurora", _theme("#eafff8", "#7cffcb", "#060f18", "#0d2030", "#3ad6b0", "#03070b", 0.92, "aurora")),
     ("Synthwave", _theme("#ffe9fb", "#36f9f6", "#190a2c", "#2d1150", "#ff7edb", "#0d0518", 0.92, "neon")),
     ("Toxic", _theme("#efffe0", "#b6ff00", "#061003", "#102208", "#7fff00", "#020500", 0.92, "neon")),
+    # iOS-style glass that bends what is behind the chat (glass.py); "Message box opacity" = how milky it is
+    ("Liquid Glass", _theme("#ffffff", "#a5e1ff", "#ffffff", "#ffffff", "#ffffff", "#0b0f18", 0.04)),
+    ("Liquid Glass frosted", _theme("#ffffff", "#a5e1ff", "#ffffff", "#ffffff", "#ffffff", "#0b0f18", 0.14)),
 ]
 for _n, _t in FX_THEMES:
     if _t["theme_fx"] in ("matrix", "thunder", "fire"):
@@ -266,8 +271,9 @@ def theme_grid(on_pick, cols: int = 6):
         k_ = len(GAME_THEMES) + n_
         grid.addWidget(b, grow_ + 1 + k_ // cols, k_ % cols)
     srow_ = grow_ + 1 + (len(GAME_THEMES) + len(gpacks) + cols - 1) // cols
-    if STREAMER_THEMES:
-        grid.addWidget(label("Streamer themes", muted=True), srow_, 0, 1, cols)
+    spacks = packs.theme_list(i18n.LANG, "streamer")     # streamer themes that come as packs ("category": "streamer")
+    if STREAMER_THEMES or spacks:
+        grid.addWidget(_row_label("Streamer themes", sum(pack_is_new(t) for _n, t in spacks)), srow_, 0, 1, cols)
     for n_, (name_, th) in enumerate(STREAMER_THEMES):
         b = QPushButton()
         b.setFixedSize(28, 28)
@@ -280,7 +286,21 @@ def theme_grid(on_pick, cols: int = 6):
                         "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
         b.clicked.connect(lambda _, t=th: on_pick(t))
         grid.addWidget(b, srow_ + 1 + n_ // cols, n_ % cols)
-    prow_ = srow_ + (1 + (len(STREAMER_THEMES) + cols - 1) // cols if STREAMER_THEMES else 0)
+    for n_, (name_, th) in enumerate(spacks):
+        b = QPushButton()
+        b.setFixedSize(28, 28)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(name_)
+        b.setProperty("noTranslate", True)
+        b.setIcon(QIcon(game_themes.button_icon(th["theme_fx"], th)))
+        b.setIconSize(QSize(24, 24))
+        b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
+                        "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
+        _pack_button(b, th, on_pick)
+        k_ = len(STREAMER_THEMES) + n_
+        grid.addWidget(b, srow_ + 1 + k_ // cols, k_ % cols)
+    n_str = len(STREAMER_THEMES) + len(spacks)
+    prow_ = srow_ + (1 + (n_str + cols - 1) // cols if n_str else 0)
     pthemes = packs.theme_list(i18n.LANG, "downloaded")  # themes from downloaded packs (packs.py)
     if pthemes:
         grid.addWidget(_row_label("Downloaded themes", sum(pack_is_new(t) for _n, t in pthemes)), prow_, 0, 1, cols)
@@ -362,6 +382,19 @@ def lan_ips() -> List[str]:
     return out or ["127.0.0.1"]
 
 
+# Liquid Glass on the OBS page: how the link to OBS is doing (obs_link.ObsLink) → (sentence, all good?)
+GLASS_STATUS = {
+    "off": ("Off – the messages keep a plain glass edge.", False),
+    "noobs": ("Waiting for OBS… open OBS on this PC (version 28 or newer).", False),
+    "disabled": ("One step in OBS: Tools ▸ WebSocket Server Settings ▸ tick “Enable WebSocket server” ▸ OK. "
+                 "Until then the messages keep a plain glass edge.", False),
+    "auth": ("OBS did not accept the connection – restart OBS and try again.", False),
+    "nochat": ("Connected to OBS – the RetChat browser source is not in the scene that is live now.", False),
+    "nosource": ("Connected to OBS – no game or video source found under the chat. Pick one above.", False),
+    "ok": ("✓ Showing “{name}” through the glass.", True),
+}
+
+
 class Bridge(QObject):
     """Moves callbacks from background threads onto the GUI thread."""
     message = pyqtSignal(dict)
@@ -369,6 +402,7 @@ class Bridge(QObject):
     key_result = pyqtSignal(str, bool, str)
     proxy_result = pyqtSignal(bool, str)
     obs_result = pyqtSignal(bool, str)
+    glass_status = pyqtSignal(str, str, list)   # Liquid Glass: link to OBS (code, source name, names)
     block_state = pyqtSignal(str)
     update_found = pyqtSignal(object, bool)     # release info (or None), manual check?
     update_failed = pyqtSignal(str, bool)       # error text, during download?
@@ -1000,6 +1034,7 @@ class OverlayWindow(QWidget):
         lay.addWidget(self.progress)
         self.view = ChatView(images, style)
         lay.addWidget(self.view, 1)
+        self.glass = glass_capture.OverlayGlass(self, self.view)     # Liquid Glass: what is on the screen behind
         grip = QHBoxLayout()
         grip.addStretch()
         self.grip = QSizeGrip(self)
@@ -1051,6 +1086,7 @@ class MainWindow(QMainWindow):
         self.bridge.key_result.connect(self.on_key_result)
         self.bridge.proxy_result.connect(self.on_proxy_result)
         self.bridge.obs_result.connect(self.on_obs_result)
+        self.bridge.glass_status.connect(self.on_glass_status)
         self.hub = ChatHub(self.bridge.message.emit, self.bridge.status.emit)
         # donation sites (donations.py): keys and remembered donations are in their own file, never in the settings
         self.donation_states: Dict[str, tuple] = {}      # site → (state, text, args)
@@ -1064,7 +1100,7 @@ class MainWindow(QMainWindow):
         self._video_secs: Dict[str, float] = {}          # video file → its length
         self.donations = Donations(self.hub.loop, SETTINGS.with_name(".retchat2_donations.json"),
                                    self.bridge.message.emit, self.bridge.donation_status.emit,
-                                   DonationLog(SETTINGS.with_name(".retchat2_donation_log.txt"), TEST_BUILD))
+                                   DonationLog(TEST_BUILD))
         self.sender = isend.InputSender(self.bridge.key_result.emit)
         self.blocker = InputBlocker(self.bridge.block_state.emit)
         self.bridge.block_state.connect(self._on_block_state)
@@ -1086,12 +1122,14 @@ class MainWindow(QMainWindow):
         self._shutdown_tag = ""
         self.images = ImageCache(self)
         self.style_ = ChatStyle()
+        self._rain_counts = RainCount()                 # the same emoji in many messages → rain
         self.countdown = Countdown(self.style_)         # how long a trigger still blocks something, on the screen
         self.bm = BindingManager()
         self._bots = bot_names(DEFAULT_BOTS)
         self._not_bots: set = set()            # names always shown, even if they look like bots
         self._settings_locked = False          # set after an import: don't overwrite the imported file
         self.obs = ObsServer(self.hub.loop, _logo_path("x").parent, self._render_icons())
+        self.obs.link.on_status = lambda code, name, names: self.bridge.glass_status.emit(code, name, names)
         self.triggers_on = True
         self.messages: deque = deque(maxlen=1000)
         self.rows: Dict[str, ChannelRow] = {}
@@ -1506,14 +1544,37 @@ class MainWindow(QMainWindow):
         self.obs_status.setWordWrap(True)
         v.addWidget(self.obs_status)
         self._refresh_obs_links()
+
+        card, v, _h = section_card("Liquid Glass on stream", "💧")     # only shown while a glass theme is on
+        page.addWidget(card)
+        self.glass_card = card
+        self.glass_cb = QCheckBox("Bend the game's picture inside the messages")
+        self.glass_cb.setToolTip("RetChat asks OBS on this PC for small pictures of the source under the chat. "
+                                 "Nothing in OBS is changed, and the pictures never leave this PC.")
+        self.glass_cb.toggled.connect(lambda on: (self._set("glass_bend", on), self._glass_link()))
+        v.addWidget(self.glass_cb)
+        r = QHBoxLayout()
+        r.addWidget(label("Picture from"))
+        self.glass_src = QComboBox()
+        self.glass_src.setMinimumWidth(60)
+        self.glass_src.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.glass_src.setProperty("noTranslate", True)
+        self.glass_src.addItem(T("Automatic (the source under the chat)"), "")
+        self.glass_src.activated.connect(lambda _i: (self._set("glass_source", self.glass_src.currentData() or ""), self._glass_link()))
+        r.addWidget(self.glass_src, 1)
+        v.addLayout(r)
+        self.glass_status = label("", muted=True)
+        self.glass_status.setWordWrap(True)
+        self.glass_status.setProperty("noTranslate", True)
+        v.addWidget(self.glass_status)
+        card.hide()
         page.addStretch()
         return self._scroll(inner)
     # ── donations ─────────────────────────────────────────────────────────────
     def _tab_donations(self) -> QWidget:
         from donation_panel import DonationPanel
         self.donation_panel = DonationPanel(self.donations, self.donation_states, self.donation_lasts,
-                                            self.test_donation, on_line=self._line_limits, show_log=TEST_BUILD,
-                                            log_header=f"RetChat {VERSION} test version – donation log")
+                                            self.test_donation, on_line=self._line_limits, show_log=TEST_BUILD)
         return self._scroll(self.donation_panel)
 
     def donation_overview(self) -> List[tuple]:
@@ -1889,6 +1950,24 @@ class MainWindow(QMainWindow):
         self.rain_trig_cb = QCheckBox("Only for messages that count toward a trigger")
         self.rain_trig_cb.toggled.connect(lambda on: self._set("rain_triggers_only", on))
         v.addWidget(self.rain_trig_cb)
+        self.rain_cnt_spin, self.rain_win_spin = QSpinBox(), QSpinBox()
+        for text_, sp_, lo_, hi_, key_, tip_ in (
+                ("Same emoji in", self.rain_cnt_spin, 1, 500, "rain_count",
+                 "How many messages must have the same emoji before it rains. A message counts once, even when it "
+                 "repeats the emoji."),
+                ("Within", self.rain_win_spin, 2, 3600, "rain_window",
+                 "The messages must come within this time. After a rain the count starts from zero again.")):
+            sp_.setRange(lo_, hi_)
+            sp_.setToolTip(tip_)
+            sp_.valueChanged.connect(lambda n, k=key_: (self._set(k, n), self._rain_count_hint()))
+            row(text_, sp_, False)
+        self.rain_cnt_spin.setSpecialValueText("1 – every emoji")
+        self.rain_cnt_spin.setSuffix(" messages")
+        self.rain_win_spin.setSuffix(" s")
+        self.rain_cnt_lbl = label("", muted=True)
+        self.rain_cnt_lbl.setWordWrap(True)
+        self.rain_cnt_lbl.setProperty("noTranslate", True)
+        v.addWidget(self.rain_cnt_lbl)
         self.rain_amt_sl, self.rain_amt_lbl = pct_slider("Amount", "rain_amount", 5, 120, 1, "")
         self.rain_cd_sl, self.rain_cd_lbl = pct_slider("Wait between rains", "rain_cooldown", 0, 60, 1, "s")
         rs = QHBoxLayout()
@@ -2248,7 +2327,7 @@ class MainWindow(QMainWindow):
                  self.shape_box, self.corner_box, self.slant_sl, self.pad_sl, self.tabh_sl, self.avshape_box,
                  self.avsz_sl, self.gap_sl, self.vfollow_cb,
                  self.rain_cb, self.rain_trig_cb,
-                 self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb,
+                 self.rain_cnt_spin, self.rain_win_spin, self.rain_amt_sl, self.rain_cd_sl, self.rain_screen_cb, self.rain_mon_box, self.rain_obs_cb, self.glass_cb,
                  self.viewers_cb, self.viewers_ov_cb, self.viewers_total_cb, self.viewers_sites_cb,
                  *self.viewers_pf.values(), self.burst_box, self.burst_cb, self.train_cb,
                  self.events_cb, self.events_bot_cb, *self.event_cbs.values())
@@ -2262,6 +2341,9 @@ class MainWindow(QMainWindow):
         self.rad_lbl.setText(f"{st.radius}px")
         self.rain_cb.setChecked(st.rain_enabled)
         self.rain_trig_cb.setChecked(st.rain_triggers_only)
+        self.rain_cnt_spin.setValue(st.rain_count)
+        self.rain_win_spin.setValue(st.rain_window)
+        self._rain_count_hint()
         self.rain_amt_sl.setValue(st.rain_amount)
         self.rain_amt_lbl.setText(str(st.rain_amount))
         self.rain_cd_sl.setValue(int(st.rain_cooldown))
@@ -2270,6 +2352,8 @@ class MainWindow(QMainWindow):
         self.rain_mon_box.setEnabled(st.rain_screen)
         self.rain_mon_box.setCurrentIndex(max(0, self.rain_mon_box.findData(st.rain_screen_monitor)))
         self.rain_obs_cb.setChecked(st.rain_obs_chat)
+        if hasattr(self, "glass_cb"):
+            self.glass_cb.setChecked(st.glass_bend)
         self.viewers_cb.setChecked(st.viewers_show)
         self.viewers_ov_cb.setChecked(st.viewers_overlay)
         self.burst_box.setCurrentIndex(max(0, self.burst_box.findData(st.theme_bursts)))
@@ -2352,6 +2436,31 @@ class MainWindow(QMainWindow):
         look = bar_look.spec(self.style_)
         return look, (bar_look.texture_image(look, self.style_) if look else None), bar_look.theme_palette(self.style_)
 
+    def _glass_link(self):
+        """Liquid Glass on the OBS page: ask OBS for the picture under the chat while such a theme is on."""
+        st, on = self.style_, hasattr(self, "obs_cb") and self.obs_cb.isChecked()
+        kind = glass.mode(st)
+        live = kind if on and st.glass_bend else None
+        self.obs.link.want(live, st.glass_source)
+        if live is None and hasattr(self, "glass_status"):
+            self.on_glass_status("off", "", [])
+        if hasattr(self, "glass_card"):
+            self.glass_card.setVisible(kind is not None)
+
+    def on_glass_status(self, code: str, name: str, names: list):
+        text, good = GLASS_STATUS.get(code, ("", False))
+        self.glass_status.setText(T(text).format(name=name))
+        self.glass_status.setStyleSheet(f"color:{theme.GREEN if good else theme.MUTED}; font-size:12px;")
+        pick, cb = self.style_.glass_source, self.glass_src
+        want = [""] + [n for n in names if n] + ([pick] if pick and pick not in names else [])
+        if [cb.itemData(i) for i in range(cb.count())] != want:
+            cb.blockSignals(True)
+            cb.clear()
+            for n in want:
+                cb.addItem(n or T("Automatic (the source under the chat)"), n)
+            cb.setCurrentIndex(max(0, cb.findData(pick)))
+            cb.blockSignals(False)
+
     def _apply_style(self):
         self.view.apply_style()
         self.progress.set_size(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
@@ -2362,10 +2471,12 @@ class MainWindow(QMainWindow):
             self.overlay.progress.set_size(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
             self.overlay.progress.set_look(*self._bar_look())
             self.overlay.viewer_bar.set_theme(self.style_)
+            self.overlay.glass.refresh()
         self.viewer_bar.set_theme(self.style_)
         for w in self.viewer_windows:
             w.set_theme(self.style_)
         self._obs_config()
+        self._glass_link()
         self._obs_progress()                         # bars set to the theme's colour change with the theme
         if hasattr(self, "games"):
             self.games.restyle()                     # the game box follows the theme too (Games ▸ Follow the chat theme)
@@ -2432,6 +2543,7 @@ class MainWindow(QMainWindow):
         else:
             self.obs.stop()
             self.obs_status.setText(T("Off."))
+            self._glass_link()
 
     def on_obs_result(self, ok: bool, msg: str):
         if ok:
@@ -2445,6 +2557,7 @@ class MainWindow(QMainWindow):
                                           "(width 400, height 600 works well). Add &fade=30 to hide old messages."))
             self.obs_status.setStyleSheet(f"color:{theme.GREEN}; font-size:12px;")
             self._obs_config()
+            self._glass_link()
             self._obs_progress()
             for m in list(self.messages)[-60:]:
                 if self.view.visible(m):
@@ -2487,10 +2600,11 @@ class MainWindow(QMainWindow):
         cfg["shape"] = msg_shape.to_js(msg_shape.from_style(st) if st.shape_source == "custom"
                                        else pr_shape(st.theme_fx) or theme_look.shape(st))
         evs = theme_look.event_spec(st)
-        cfg["evkind"] = {} if evs.get("texture") else theme_tex.kind_css(evs)   # a texture per event kind (like the app)
+        cfg["evkind"] = {} if evs.get("texture") or glass.is_glass(st) else theme_tex.kind_css(evs)   # a texture per event kind (like the app)
         cfg["evcard"] = theme_look.css(evs, "none" if cfg["evkind"] else "")     # this theme's event card
         cfg["msgtex"] = theme_tex.css_for(st)                         # this theme's own message texture
         cfg["msgtab"] = theme_tex.css_tab_for(st)                     # …and its name-tab texture, if it has one
+        cfg["glass"] = glass.mode(st)                                 # iOS-style glass: "clear" / "frost" / None
         cfg["bars"] = bar_look.css(st)                                # trigger bars in the theme's look (None = off)
         try:                                                          # the game box in the theme's look (None = classic)
             cfg["game"] = game_look.css(st) if self.games.gm.settings.get("follow_theme", True) else None
@@ -3336,6 +3450,13 @@ class MainWindow(QMainWindow):
         if kind:
             self._rain_everywhere({"draw": kind}, amount=max(6, int(st.rain_amount * 0.6)))
 
+    def _rain_count_hint(self):
+        st = self.style_
+        self.rain_win_spin.setEnabled(st.rain_count > 1)
+        self.rain_cnt_lbl.setText(
+            T("It rains when {n} messages with the same emoji come within {s} seconds.").format(n=st.rain_count, s=st.rain_window)
+            if st.rain_count > 1 else T("Every emoji in chat can make it rain."))
+
     def _maybe_rain(self, msg: dict):
         st = self.style_
         if not st.rain_enabled or msg.get("history") or not self.view.visible(msg):
@@ -3343,11 +3464,21 @@ class MainWindow(QMainWindow):
         if st.rain_triggers_only and not msg.get("_trigger"):
             return
         now = time.time()
-        if now - getattr(self, "_last_rain", 0) < st.rain_cooldown:
-            return
-        sym = rain_symbol(msg)
-        if not sym:
-            return
+        if st.rain_count > 1:                           # only when enough messages have the same emoji
+            syms = rain_symbols(msg)
+            if not syms:
+                return
+            key = self._rain_counts.add(syms, st.rain_count, st.rain_window, now)
+            if key is None or now - getattr(self, "_last_rain", 0) < st.rain_cooldown:
+                return
+            self._rain_counts.rained(key)
+            sym = syms[key]
+        else:
+            if now - getattr(self, "_last_rain", 0) < st.rain_cooldown:
+                return
+            sym = rain_symbol(msg)
+            if not sym:
+                return
         self._last_rain = now
         proxy = msg.get("proxy") or None
         self._rain_everywhere(sym, proxy)
@@ -4232,12 +4363,14 @@ class MainWindow(QMainWindow):
         if geo:
             self.overlay.setGeometry(*geo)
         self.overlay.show()
+        self.overlay.glass.refresh()
         self.overlay_btn.setText(T("⧉  Close overlay"))
         if self.viewer_windows and all(w.cfg["locked"] for w in self.viewer_windows):
             self.overlay.set_locked(True)           # counters are locked → lock the overlay the same way
         self._sync_lock_btn()
 
     def _overlay_closed(self):
+        self.overlay.glass.stop()
         g = self.overlay.geometry()
         self._overlay_geo = (g.x(), g.y(), g.width(), g.height())
         self.overlay = None
@@ -4335,7 +4468,7 @@ class MainWindow(QMainWindow):
             "bots_hidden_v43": True,
             "look_section": getattr(self, "_look_section", "style"),
             "count_bots": self.bm.count_bots,
-            "donation_line": {"max_block": self.line.max_block, "rest": self.line.rest},
+            "donation_line": {"max_block": self.line.max_block, "rest": self.line.rest, "v": 2},
             "obs": {"enabled": self.obs_cb.isChecked(), "port": self.obs_port.value(),
                     "lan": self.obs_lan.isChecked(), "ip": self.obs_ip.currentText().strip()},
             "overlay_geo": getattr(self, "_overlay_geo", None),
@@ -4392,7 +4525,9 @@ class MainWindow(QMainWindow):
         self.show_look_section(data.get("look_section") or "style")
         self.bm.count_bots = bool(data.get("count_bots", False))
         dl = data.get("donation_line") if isinstance(data.get("donation_line"), dict) else {}
-        self.line.max_block = max(0.0, min(3600.0, float(dl.get("max_block", 60))))
+        if dl.get("v", 1) < 2 and dl.get("max_block") == 60:
+            dl = {}                                     # the first test versions' default, nobody chose it: now no break
+        self.line.max_block = max(0.0, min(3600.0, float(dl.get("max_block", 0))))
         self.line.rest = max(1.0, min(600.0, float(dl.get("rest", 10))))
         self.donation_panel.load_line(self.line.max_block, self.line.rest)
         self.count_bots_cb.setChecked(self.bm.count_bots)

@@ -11,6 +11,13 @@ body.shp.bubbles .msg{filter:drop-shadow(var(--shbw) 0 0 var(--bc)) drop-shadow(
 body.shp.bubbles .msg.trig{--bc:var(--tc)}
 body.shp.bubbles .msg .box{padding:var(--shpy,6px) var(--shpx,12px)}
 body.shp.bubbles .msg .head{padding:var(--shhy,3px) calc(var(--shhx,10px) + var(--shex,0px)) var(--shhy,4px) var(--shhx,10px)}
+body.shp.bubbles .msg[dir=rtl] .head{padding-right:var(--shhx,10px);padding-left:calc(var(--shhx,10px) + var(--shex,0px))}   /* the free room is after the name */
+/* tab.full: the box reaches up behind the name, so header and text are one piece */
+body.shp.shfull.bubbles .msg .head{align-self:stretch;margin-inline-end:0!important;background:none!important;margin-bottom:calc(-1*var(--shth,0px))}
+body.shp.shfull.bubbles .msg .head::after{content:none!important}
+body.shp.shfull.shbar.bubbles .msg .head{background:var(--namebg)!important}   /* "bar": the header keeps its own colour */
+body.shp.shfull.shbar.bubbles .msg .head::after{content:""!important}
+body.shp.shfull.bubbles .msg .box{padding-top:calc(var(--shth,0px) + var(--shpy,6px))}
 body.shp .avatar{--av:calc(var(--size) * 2.4 * var(--shav,1))}
 body.shp:not(.bubbles) .avatar{--av:calc(var(--size) * 1.6 * var(--shav,1))}
 body.shp:not(.bubbles) .msg{border-radius:var(--shcr,6px)}
@@ -41,11 +48,14 @@ function shPoly(pts,width,rtl,slant,oy,H){return 'polygon('+pts.map(([x,y])=>{if
 function shApply(d){if(!SH||!d.isConnected)return;const head=d.querySelector('.head'),box=d.querySelector('.box');if(!head||!box)return;
   const rtl=d.getAttribute('dir')==='rtl',t=performance.now()/1000%3600,tw=head.offsetWidth,th=head.offsetHeight,w=box.offsetWidth,hb=box.offsetHeight;
   if(!tw||!w)return;const H=th-1+hb,sl=SH.box.slant||0;
+  if(SH.tab.full){d.style.setProperty('--shth',th+'px');head.style.clipPath=SH.tab.bar?shPoly(shRect(Object.assign({},SH.tab.corners,{be:['square',0],bs:['square',0]}),tw,th,null),tw,rtl,sl,0,H):'';      // one card (its box is behind the name)
+    const c=Object.assign({},SH.box.corners,{ts:SH.tab.corners.ts,te:SH.tab.corners.te}),h2=box.offsetHeight;
+    box.style.clipPath=shPoly(shRect(c,w,h2,null),w,rtl,sl,0,h2);return}
   head.style.clipPath=shPoly(shTab(tw,th,t,rtl),tw,rtl,sl,0,H);
   box.style.clipPath=shPoly(shBox(w,hb,tw,t,rtl),w,rtl,sl,th-1,H)}
 const SH_RO=new ResizeObserver(es=>{for(const e of es)shApply(e.target)});
 function shWatch(d){if(SH&&document.body.classList.contains('bubbles')){SH_RO.observe(d);shApply(d)}}
-function shSet(s,packId,bw){SH=s||null;const r=document.documentElement.style,b=document.body;b.classList.toggle('shp',!!SH);
+function shSet(s,packId,bw){SH=s||null;const r=document.documentElement.style,b=document.body;b.classList.toggle('shp',!!SH);b.classList.toggle('shfull',!!(SH&&SH.tab&&SH.tab.full));b.classList.toggle('shbar',!!(SH&&SH.tab&&SH.tab.bar));
   let st=document.getElementById('shst');if(!st){st=document.createElement('style');st.id='shst';document.head.append(st)}
   st.textContent='';SH_RO.disconnect();
   for(const el of document.querySelectorAll('.msg .head,.msg .box'))el.style.clipPath='';

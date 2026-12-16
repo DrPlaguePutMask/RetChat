@@ -1,0 +1,628 @@
+{
+ "format": 1,
+ "id": "hysnixi",
+ "version": "1.0.0",
+ "min_app": "5.0",
+ "name": {
+  "en": "HysNixi",
+  "fa": "نیکسی"
+ },
+ "author": "RetChat",
+ "category": "streamer",
+ "theme": {
+  "colors": {
+   "text": "#fff1fb",
+   "name": "#ffe14d",
+   "box": "#2a1226",
+   "tab": "#5a2450",
+   "border": "#ff9fe4",
+   "background": "#160a14",
+   "box_opacity": 0.94
+  },
+  "shape": {
+   "radius": 18,
+   "border_width": 2,
+   "glow": {
+    "color": "#ff4fb4",
+    "strength": 0.3,
+    "pulse": 0
+   },
+   "box": {
+    "corners": {
+     "all": 18
+    },
+    "padding": [
+     8,
+     16
+    ]
+   },
+   "tab": {
+    "full": "bar",
+    "corners": {
+     "top-start": 18,
+     "top-end": 18
+    },
+    "padding": [
+     4,
+     16
+    ],
+    "extra": 50
+   },
+   "avatar": {
+    "shape": "circle",
+    "size": 1.08,
+    "ring": 2
+   },
+   "gap": 13,
+   "compact_radius": 12
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.85,
+    "sx": "0.5+0.5*elastic(clamp(p*1.15))",
+    "sy": "0.35+0.65*elastic(clamp(p*1.15-0.08))",
+    "opacity": "clamp(p*6)"
+   },
+   "stack": {
+    "duration": 0.42,
+    "ease": "back(p)"
+   },
+   "exit": {
+    "duration": 0.45,
+    "scale": "1+0.06*sin(clamp(p*2.5)*pi)-0.6*ease_in(clamp(p*1.4-0.4))",
+    "opacity": "1-ease_in(p)"
+   },
+   "react": [
+    {
+     "on": [
+      "donate",
+      "sub",
+      "gift",
+      "raid"
+     ],
+     "target": "others",
+     "duration": 0.9,
+     "y": "-abs(sin(clamp(p*1.5-i*0.07)*pi*2))*9*(1-p)"
+    },
+    {
+     "on": [
+      "trigger",
+      "burst"
+     ],
+     "target": "self",
+     "duration": 0.7,
+     "scale": "1+sin(p*pi)*0.07",
+     "rotate": "sin(p*pi*4)*1.6*(1-p)"
+    }
+   ],
+   "for": {
+    "event": {
+     "enter": {
+      "duration": 0.85,
+      "scale": "0.55+0.45*elastic(p)",
+      "opacity": "clamp(p*5)"
+     }
+    }
+   }
+  },
+  "badges": {
+   "size": 1.25,
+   "style": "plain",
+   "images": {
+    "subscriber": "badge_sub.svg",
+    "founder": "badge_sub.svg",
+    "vip": "badge_vip.svg",
+    "broadcaster": "badge_vip.svg",
+    "moderator": "badge_mod.svg"
+   },
+   "motion": {
+    "type": "pulse",
+    "amount": 7,
+    "speed": 10
+   }
+  },
+  "counters": {
+   "outline": "#ff8be0",
+   "fill": "#2a1226e6",
+   "text": "#fff1fb",
+   "accent": "#ff4fb4",
+   "accent2": "#ffb52e",
+   "accent_text": "#22081c",
+   "total_outline": "#ffd9f2",
+   "radius": 14,
+   "glow": true
+  },
+  "events": {
+   "box": "#7a2c68f5",
+   "box2": "#3a1633f5",
+   "border": "#ff8be0",
+   "border_width": 1.8,
+   "text": "#fff1fb",
+   "name": "#ffe14d",
+   "corners": "round",
+   "radius": 20,
+   "texture": "lattice.svg",
+   "texture_opacity": 0.6,
+   "glow": 0.5,
+   "glow_color": "#ff4fb4",
+   "font": "Trebuchet MS",
+   "bar_width": 0
+  },
+  "bars": {
+   "track": "#2a1226e6",
+   "palette": [
+    "#ffe14d",
+    "#ff8be0",
+    "#c9a0ff",
+    "#7dffb0"
+   ],
+   "fill2": "#ffab1a",
+   "border": "#ff8be0",
+   "border_width": 1.6,
+   "shape": "round",
+   "texture": "bar_lattice.svg",
+   "texture_opacity": 0.4,
+   "glow": 0.45,
+   "glow_color": "#ff4fb4",
+   "label": "#3a1030",
+   "font": "Trebuchet MS",
+   "gloss": true,
+   "complete": "loaded",
+   "complete_image": "slice.svg"
+  },
+  "games": {
+   "box": "#2a1226f5",
+   "box2": "#4a1f42f5",
+   "border": "#ff8be0",
+   "border_width": 1.8,
+   "text": "#fff1fb",
+   "muted": "#d9a5cc",
+   "poll": "#ff8be0",
+   "raffle": "#ffe14d",
+   "win": "#ffe14d",
+   "options": [
+    "#ffe14d",
+    "#ff8be0",
+    "#c9a0ff",
+    "#7dffb0",
+    "#ff9d3c",
+    "#7fd8ff"
+   ],
+   "texture": "lattice.svg",
+   "texture_opacity": 0.4,
+   "tint": false
+  },
+  "name_font": {
+   "family": "Trebuchet MS",
+   "weight": 700,
+   "italic": false,
+   "caps": false,
+   "spacing": 1
+  },
+  "textures": {
+   "box": "lattice.svg",
+   "tab": "scan.svg",
+   "opacity": 0.5
+  },
+  "decor": [
+   {
+    "image": "buttons.svg",
+    "on": "tab",
+    "anchor": "right",
+    "size": 13,
+    "opacity": 1,
+    "inside": true
+   },
+   {
+    "sheet": "logo.webp",
+    "frames": 24,
+    "columns": 6,
+    "fps": 14,
+    "on": "box",
+    "anchor": "bottom-right",
+    "size": 30,
+    "opacity": 1,
+    "inside": false
+   }
+  ],
+  "icon": "icon.webp",
+  "background": {
+   "gradient": [
+    "#1a0c18",
+    "#2a1226",
+    "#4a1e42"
+   ],
+   "layers": [
+    {
+     "image": "soft.svg",
+     "anchor": "fill",
+     "opacity": 0.9
+    }
+   ],
+   "particles": [
+    {
+     "image": "heart.svg",
+     "count": 4,
+     "size": [
+      9,
+      15
+     ],
+     "direction": "up",
+     "speed": [
+      9,
+      18
+     ],
+     "fade": true,
+     "opacity": 0.5
+    },
+    {
+     "image": "slice.svg",
+     "count": 2,
+     "size": [
+      12,
+      17
+     ],
+     "direction": "float",
+     "speed": [
+      4,
+      9
+     ],
+     "spin": 14,
+     "fade": true,
+     "opacity": 0.45
+    }
+   ],
+   "movers": [
+    {
+     "art": {
+      "sheet": "mascot_idle.webp",
+      "frames": 24,
+      "columns": 6,
+      "fps": 12
+     },
+     "size": 72,
+     "path": "routine",
+     "face": "right",
+     "flip": true,
+     "states": {
+      "idle": {
+       "sheet": "mascot_idle.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 12
+      },
+      "walk": {
+       "sheet": "mascot_walk.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 16
+      },
+      "run": {
+       "sheet": "mascot_run.webp",
+       "frames": 10,
+       "columns": 5,
+       "fps": 20
+      },
+      "jump": {
+       "sheet": "mascot_jump.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 20,
+       "loop": false
+      },
+      "sit": {
+       "sheet": "mascot_sit.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 12
+      },
+      "dance": {
+       "sheet": "mascot_dance.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 16
+      }
+     },
+     "routine": {
+      "when": [
+       "special",
+       "donate",
+       "sub",
+       "gift",
+       "raid",
+       "follow",
+       "first"
+      ],
+      "target": "self",
+      "cooldown": 10,
+      "chance": 1,
+      "steps": [
+       {
+        "go": "target",
+        "speed": 250
+       },
+       {
+        "jump": "target",
+        "height": 62,
+        "duration": 0.6,
+        "at": 0.88
+       },
+       {
+        "wait": 2.6,
+        "state": "dance"
+       },
+       {
+        "stay": 2.4
+       },
+       {
+        "jump": "floor",
+        "height": 40,
+        "duration": 0.6
+       },
+       {
+        "go": "offscreen",
+        "speed": 240
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "The pineapple jar fills up",
+     "fa": "ظرف آناناس پر می‌شود"
+    },
+    "duration": 3.4,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "jar.webp",
+       "frames": 60,
+       "columns": 10,
+       "fps": 20,
+       "loop": false,
+       "from": "center",
+       "to": "center",
+       "y": 0.52,
+       "size": 230,
+       "flip": false,
+       "length": 3.1
+      }
+     },
+     {
+      "burst": {
+       "image": "drop.svg",
+       "count": 12,
+       "speed": [
+        120,
+        280
+       ],
+       "size": [
+        9,
+        17
+       ],
+       "spin": 0,
+       "gravity": 420,
+       "at": 2.0,
+       "length": 1.1
+      }
+     },
+     {
+      "flash": {
+       "color": "#ffe14d",
+       "strength": 0.12,
+       "at": 2.0,
+       "length": 0.4
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Love found",
+     "fa": "عشق پیدا شد"
+    },
+    "duration": 3.4,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "love.webp",
+       "frames": 60,
+       "columns": 8,
+       "fps": 20,
+       "loop": false,
+       "from": "center",
+       "to": "center",
+       "y": 0.5,
+       "size": 260,
+       "flip": false,
+       "length": 3.05
+      }
+     },
+     {
+      "burst": {
+       "image": "heart.svg",
+       "count": 18,
+       "speed": [
+        80,
+        240
+       ],
+       "size": [
+        10,
+        22
+       ],
+       "spin": 0,
+       "gravity": -60,
+       "at": 1.65,
+       "length": 1.5
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Pineapple grenade",
+     "fa": "نارنجک آناناسی"
+    },
+    "duration": 2.5,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "frag.webp",
+       "frames": 12,
+       "columns": 4,
+       "fps": 20,
+       "from": "random-side",
+       "to": "message",
+       "y": 0.3,
+       "size": 52,
+       "route": "arc",
+       "flip": false,
+       "length": 0.8
+      }
+     },
+     {
+      "flash": {
+       "color": "#fff0c0",
+       "strength": 0.32,
+       "at": 0.8,
+       "length": 0.3
+      }
+     },
+     {
+      "sprite": {
+       "sheet": "boom.webp",
+       "frames": 14,
+       "columns": 5,
+       "fps": 16,
+       "loop": false,
+       "from": "message",
+       "to": "message",
+       "size": 250,
+       "flip": false,
+       "at": 0.8,
+       "length": 0.86
+      }
+     },
+     {
+      "burst": {
+       "image": "chunk.svg",
+       "count": 16,
+       "speed": [
+        150,
+        400
+       ],
+       "size": [
+        13,
+        26
+       ],
+       "spin": 360,
+       "gravity": 520,
+       "at": 0.82,
+       "length": 1.5
+      }
+     },
+     {
+      "burst": {
+       "image": "drop.svg",
+       "count": 12,
+       "speed": [
+        100,
+        300
+       ],
+       "size": [
+        8,
+        14
+       ],
+       "spin": 0,
+       "gravity": 460,
+       "at": 0.82,
+       "length": 1.3
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "BOOM!",
+        "fa": "بوووم!"
+       },
+       "color": "#ffe14d",
+       "outline": "#4a1040",
+       "size": 46,
+       "pop": true,
+       "at": 0.85,
+       "length": 1.3
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Dance party",
+     "fa": "رقص آناناس"
+    },
+    "duration": 3.2,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "mascot_dance.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 16,
+       "from": "center",
+       "to": "center",
+       "y": 0.62,
+       "size": 170,
+       "flip": false,
+       "length": 3.0,
+       "motion": {
+        "type": "bob",
+        "amount": 5,
+        "speed": 6
+       }
+      }
+     },
+     {
+      "burst": {
+       "image": "slice.svg",
+       "count": 9,
+       "speed": [
+        90,
+        260
+       ],
+       "size": [
+        18,
+        32
+       ],
+       "spin": 200,
+       "gravity": 240,
+       "at": 0.15,
+       "length": 1.8
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "Pineapple time!",
+        "fa": "وقت آناناسه!"
+       },
+       "color": "#ffe14d",
+       "outline": "#4a1040",
+       "size": 34,
+       "y": 0.26,
+       "pop": true,
+       "at": 0.2,
+       "length": 2.6
+      }
+     }
+    ]
+   }
+  ],
+  "rain": {
+   "image": "slice.svg",
+   "size": 32
+  }
+ }
+}

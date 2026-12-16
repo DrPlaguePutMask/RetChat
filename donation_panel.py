@@ -2,13 +2,11 @@
 and, in test versions, the log of everything the sites answer."""
 from __future__ import annotations
 
-import time
-from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import (QAbstractSpinBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+from PyQt6.QtWidgets import (QAbstractSpinBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                              QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 import theme
@@ -42,14 +40,11 @@ def money(last: dict) -> str:
 
 class DonationPanel(QWidget):
     """The contents of the Donations tab."""
-    checked = pyqtSignal()                           # "Create full log": the sites have answered
 
-    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, on_line=None, show_log: bool = False,
-                 log_header: str = ""):
+    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, on_line=None, show_log: bool = False):
         super().__init__()
         self.don, self.states, self.lasts, self.on_test = donations, states, lasts, on_test
         self._on_line = on_line
-        self.log_header = log_header
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 12, 6, 0)
         root.setSpacing(8)
@@ -75,7 +70,6 @@ class DonationPanel(QWidget):
         self.log_view = None
         if show_log:
             root.addWidget(self._log_card())
-            self.checked.connect(self._full_ready)
         root.addStretch()
         for w in self.findChildren(QWidget):         # the wheel scrolls the page, it doesn't change a box it passes
             if isinstance(w, (QAbstractSpinBox, QComboBox)):
@@ -256,17 +250,18 @@ class DonationPanel(QWidget):
     # ── several donations at once ──
     def _line_card(self) -> QWidget:
         fr, lay, _ = self._card("Several donations at once", "⏳")
-        h = QLabel("They take turns: the next one starts when the one before is done, and a donation waits for a "
-                   "trigger's cooldown instead of being lost. Chat words are not in this line.")
+        h = QLabel("They run one after another, in the order they came: the next one starts when the one before is "
+                   "done, and none is lost. Only a donation whose trigger is still in its cooldown waits a little "
+                   "longer. If many donations block your keys or mouse, you can give yourself a break in between.")
         h.setWordWrap(True)
         h.setObjectName("muted")
         lay.addWidget(h)
         self.line_max, self.line_rest = QSpinBox(), QSpinBox()
         for text, box, lo, hi, tip in (
-                ("Block at most", self.line_max, 0, 3600, "How long donations may block your keys or mouse in a row. "
-                                                          "A single longer block is still done."),
-                ("Then a break of", self.line_rest, 1, 600, "In the break you can play, and donations that block nothing "
-                                                            "still get their turn")):
+                ("A break after", self.line_max, 0, 3600, "After donations have blocked your keys or mouse this long in a "
+                                                          "row, you get a break to play. 0 = no break: always in order."),
+                ("The break lasts", self.line_rest, 1, 600, "Blocking donations wait until the break is over; a picture "
+                                                            "or video may come before them")):
             r = QHBoxLayout()
             r.addWidget(QLabel(text))
             box.setRange(lo, hi)
@@ -276,8 +271,8 @@ class DonationPanel(QWidget):
             r.addStretch()
             lay.addLayout(r)
             box.editingFinished.connect(self._line_changed)
-        self.line_max.setSpecialValueText("No limit")
-        self.load_line(60, 10)
+        self.line_max.setSpecialValueText("No break")
+        self.load_line(0, 10)
         return fr
 
     def load_line(self, max_block: float, rest: float):
@@ -346,17 +341,6 @@ class DonationPanel(QWidget):
     # ── log (test versions) ──
     def _log_card(self) -> QWidget:
         fr, lay, _ = self._card("Log for testing", "📋")
-        h = QLabel("Use each site for a while (best with one real donation), then press \"Create full log\" and send the "
-                   "file to the RetChat makers. RetChat then asks every site with a key once more for everything it can "
-                   "read, and puts all answers of the servers in one file.")
-        h.setWordWrap(True)
-        h.setObjectName("muted")
-        lay.addWidget(h)
-        self.full_btn = QPushButton("📄  Create full log…")
-        self.full_btn.setObjectName("primary")
-        self.full_btn.setAutoDefault(False)
-        self.full_btn.clicked.connect(self._create_full)
-        lay.addWidget(self.full_btn)
         self.log_note = QLabel("")
         self.log_note.setProperty("noTranslate", True)
         self.log_note.setWordWrap(True)
@@ -398,20 +382,6 @@ class DonationPanel(QWidget):
         self.log_note.setText(s)
         self.log_note.setVisible(bool(s))
 
-    def _log_text(self) -> str:
-        """The whole file: the state of each site, what happened, and every answer of the servers."""
-        sites = []
-        for p in PROVIDERS:
-            c, st = self.don.cfg(p), self.states.get(p) or ("stopped", "Off", {})
-            sites.append(f"{NAMES[p]}: {'on' if c['on'] else 'off'}, {st[0]}, "
-                         f"{'key entered' if c['key'] else 'no key'}"
-                         + (f", mode: {c['mode']}" if p == "sibmo" else "")
-                         + f" – {st[1].format(**st[2])}")
-        log = self.don.log
-        return log.clean("\n".join([self.log_header, time.strftime("Saved %Y-%m-%d %H:%M:%S %z"), *sites, "",
-                                    "######## WHAT HAPPENED ########", *log.lines, "",
-                                    "######## EVERYTHING FROM THE SERVERS ########", ""])) + log.full_text()
-
     def _show_log(self, *_):
         log, full = self.don.log, self.log_kind.currentData() == "full"
         now = (full, log.full_count if full else log.count)
@@ -423,27 +393,6 @@ class DonationPanel(QWidget):
         at, end = bar.value(), bar.value() >= bar.maximum() - 4 or not same_kind
         self.log_view.setPlainText(log.full_text(150_000) if full else "\n".join(list(log.lines)[-800:]))
         bar.setValue(bar.maximum() if end else at)
-
-    def _create_full(self):
-        self.save_keys()
-        sites = self.don.read_everything(self.checked.emit)
-        self.full_btn.setEnabled(False)
-        self._note(T("Asking {sites} for everything – this takes up to a minute…").format(
-            sites=", ".join(NAMES[p] for p in sites)) if sites else "")
-
-    def _full_ready(self):
-        self.full_btn.setEnabled(True)
-        d = Path.home() / "Downloads"
-        start = (d if d.is_dir() else Path.home()) / time.strftime("RetChat-full-log-%Y-%m-%d-%H%M.txt")
-        path, _ = QFileDialog.getSaveFileName(self, T("Create full log…"), str(start), "Text (*.txt)")
-        if not path:
-            self._note("")
-            return
-        try:
-            Path(path).write_text(self._log_text(), encoding="utf-8")
-            self._note(T("Saved: {f}").format(f="\u2066" + path + "\u2069"))
-        except OSError as e:
-            self._note(T("Could not save the file ({e}).").format(e=e.strerror or type(e).__name__))
 
     def _copy_log(self):
         log = self.don.log

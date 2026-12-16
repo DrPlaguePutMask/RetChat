@@ -59,7 +59,14 @@ PETAL = _m({"duration": 0.65, "scale": "back(p)", "rotate": "(1-ease_out(p))*-10
 SLASH = _m({"duration": 0.45, "clip": {"end": "1-ease_out(p)"}, "skew_x": "(1-ease_out(p))*-14*dir"},
            {"duration": 0.4, "clip": {"start": "ease_in(p)"}})
 
+# iOS-style glass: a drop that lands, squashes and settles; leaving, it thins out and sinks back
+LIQUID = _m({"duration": 0.7, "y": "(1-ease_out(p))*22", "sx": "1+(1-elastic(p))*0.10", "sy": "1-(1-elastic(p))*0.16",
+             "opacity": "clamp(p*3.2)"},
+            {"duration": 0.45, "scale": "1-ease_in(p)*0.12", "y": "ease_in(p)*10", "opacity": "1-ease_in(p)"},
+            stack={"duration": 0.5, "ease": "back(p)"})
+
 MOTIONS: Dict[str, dict] = {
+    "Liquid Glass": LIQUID, "Liquid Glass frosted": LIQUID,
     # colour themes (by name)
     "Midnight": GLIDE, "Neon": NEON, "Ocean": WAVE, "Forest": LEAF, "Sunset": EMBER, "Rose": PETAL, "Gold": EMBER,
     "Light": GLIDE, "Glass": GLIDE, "Pink": PETAL, "Bubblegum": PETAL, "Lavender": PETAL, "Crimson": SLASH,
@@ -310,7 +317,13 @@ EVENTS["Toxic"] = {**EVENTS["neon"], "corners": "round", "radius": 18, "pattern"
 # the chat games' box (poll / raffle) – a theme's own touches on top of its event card (read by game_look.spec);
 # the texture comes from theme_tex.gamebox_image.  Keys: poll, raffle, win, options (6), box, box2, border,
 # border_width, text, muted, pattern, pattern_color, texture_opacity, tint.
+_IOS = ["#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2", "#64d2ff"]
+EVENTS["Liquid Glass"] = {"box": "#232b3cc0", "box2": "#141a28c0", "border": "#ffffffb0", "border_width": 1.2, "radius": 18,
+                          "text": "#ffffff", "name": "#ffffff", "pattern": "none", "glow": 0.0, "bar_width": 3}
+EVENTS["Liquid Glass frosted"] = {**EVENTS["Liquid Glass"], "box": "#161b28e0", "box2": "#0a0d16e0"}
 GAMES: Dict[str, dict] = {
+    "Liquid Glass": {"poll": "#64d2ff", "raffle": "#ffd60a", "win": "#ffd60a", "options": _IOS},
+    "Liquid Glass frosted": {"poll": "#64d2ff", "raffle": "#ffd60a", "win": "#ffd60a", "options": _IOS},
     # effect themes
     "matrix": {"poll": "#00ff41", "raffle": "#c8ff5a", "options": ["#00ff41", "#7dff9a", "#c8ff5a", "#00b830", "#5affc8", "#b6ffb0"],
                "texture_opacity": 0.3},

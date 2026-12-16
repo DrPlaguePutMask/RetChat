@@ -470,29 +470,29 @@ class Storage(unittest.TestCase):
         self.assertFalse(dn.Store(f).sites["reymit"]["on"])
 
     def test_log_is_safe_to_send(self):
-        f = Path(TMP) / "log.txt"
-        log = dn.DonationLog(f, True)
+        before = set(Path(TMP).rglob("*"))
+        log = dn.DonationLog(True)
         log.hide(KEY)
         log.add("donofa", "← donate.created:", donofa(message=f"my number is 09121234567 and {KEY}", name="Alireza"))
         log.add("reymit", "← 200:", {"user": {"token": "abcdef", "mobile": 9121234567, "nick": "x@y.com"},
                                      "list": [{"a": 1}] * 9, "url": f"https://x.ir/{KEY}?t=1"})
         log.add("reymit", f"→ GET https://api.reymit.ir/user/{KEY}/donates/last-donates")
-        s = f.read_text(encoding="utf-8")
+        s = "\n".join(log.lines)
         for secret in (KEY, "9121234567", "ali@example.com", "203.0.113.10", "abcdef", "x@y.com", "Alireza"):
             self.assertNotIn(secret, s)
         for useful in ("500000", "Al… (7 letters)", "2026-08-30T10:20:00", "… 6 more", "(KEY)", '"status": "pending"', "0.3447657661384855"):
             self.assertIn(useful, s)
-        self.assertIn("donate.created", dn.DonationLog(f, True).lines[0])     # still there after a restart
-        off = dn.DonationLog(Path(TMP) / "off.txt", False)
+        log.full("donofa", "← x", "{}")
+        self.assertEqual(set(Path(TMP).rglob("*")), before)                   # never written to a file
+        off = dn.DonationLog(False)
         off.full("donofa", "x", "y")
         off.add("donofa", "x")
-        self.assertFalse(off.lines or (Path(TMP) / "off.txt").exists())
+        self.assertFalse(off.lines or off.full_text())
 
 
 class FullLog(unittest.TestCase):
     def test_has_everything_but_secrets(self):
-        f = Path(TMP) / "log2.txt"
-        log = dn.DonationLog(f, True)
+        log = dn.DonationLog(True)
         log.hide(KEY)
         rows = [{"nickname": f"حامی {i}", "weird_field": {"deep": [i, None, "x" * 500]}, "mobile": "09121234567",
                  "user_email": "a@b.com", "txt": "call 09121234567"} for i in range(50)]
@@ -584,7 +584,7 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         self.got, self.states, self.lasts = [], [], []
         self.tasks = []
         self.file = Path(TMP) / f"{self.id()}.json"
-        self.log = dn.DonationLog(None, True)
+        self.log = dn.DonationLog(True)
 
     async def asyncTearDown(self):
         for t in self.tasks:
@@ -665,24 +665,6 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         self.a.rows = self.b.rows
         await until(lambda: self.states[-1][0] == "live", 10)
         self.assertEqual(self.names(), ["n2"])
-
-    async def test_read_everything(self):
-        self.log.hide(KEY)
-        self.a.rows = [{"name": "Zed", "some_new_field": 7}]
-        sleep, dn.asyncio.sleep = asyncio.sleep, lambda t: sleep(0)
-        try:
-            for p in dn.PROVIDERS:
-                await dn.read_everything(p, {"key": KEY, "mode": "key"}, self.log)
-        finally:
-            dn.asyncio.sleep = sleep
-        paths = [h[0] for h in self.a.hits]
-        self.assertEqual(len(paths), sum(len(v) for v in dn.READABLE.values()))
-        self.assertEqual(len(self.b.hits), len(dn.READABLE["donofa"]))        # both of Donofa's addresses
-        self.assertIn(f"/user/{KEY}/donates/totals", paths)
-        full = self.log.full_text()
-        self.assertIn('"some_new_field": 7', full)
-        self.assertIn("/user/(KEY)/donates/totals", full)
-        self.assertNotIn(KEY, full)
 
     async def test_wrong_key(self):
         self.a.code = self.b.code = 401

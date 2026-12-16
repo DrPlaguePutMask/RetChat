@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QUrl, QVariantAnimation
+from PyQt6.QtCore import QEasingCurve, QPoint, QPointF, QRectF, Qt, QTimer, QUrl, QVariantAnimation
 from PyQt6.QtGui import (QRadialGradient, QAbstractTextDocumentLayout, QColor, QConicalGradient, QFont, QFontMetricsF,
                          QDesktopServices, QImage, QLinearGradient, QMovie, QPainter, QPainterPath,
                          QPalette, QPen, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor,
@@ -37,6 +37,7 @@ import msg_shape
 import special_users as spu
 import pack_render as pr
 import packs
+import glass
 import theme_look
 import theme_tex
 from images import ImageCache, badge_icon, platform_icon
@@ -78,6 +79,8 @@ class ChatStyle:
     bar_height: int = 22               # trigger progress bars
     bar_font: int = 12
     bar_gap: int = 8                   # space between the trigger bars (px)
+    glass_bend: bool = True            # Liquid Glass on the OBS page: bend the game's picture (asks OBS for screenshots)
+    glass_source: str = ""             # … of this OBS source ("" = find the one under the chat)
     bars_follow_theme: bool = True     # trigger bars take the chat theme's look (off: each trigger's own colour)
     layout: str = "bubbles"            # bubbles | compact
     bubble_bg: str = "#1d2130"         # message box background
@@ -88,6 +91,8 @@ class ChatStyle:
     rain_triggers_only: bool = False
     rain_cooldown: float = 4.0
     rain_amount: int = 28
+    rain_count: int = 1                # messages with the same emoji needed before it rains (1 = every emoji)
+    rain_window: int = 60              # … within this many seconds
     rain_screen: bool = False          # also rain over the whole screen (click-through window)
     rain_screen_monitor: int = 0       # which monitor (index in the screen list)
     rain_obs_chat: bool = True         # rain on the OBS chat page (the rain-only page always rains)
@@ -175,7 +180,7 @@ FX_COLORS = {"og": "#fbbf24", "vip": "#f472b6", "sub": "#a78bfa"}
 FX_ROLES = ("sub", "vip", "og")
 FX_ANIMATED = {"pulse", "rainbow", "rborder", "shine"}
 # effect themes that move (+ pack themes with a pulsing glow)
-THEME_FX_ANIMATED = gt.plus_packs({"matrix", "thunder", "fire", "aurora"}, lambda fx: pr.glow_live(fx, 0) is not None)
+THEME_FX_ANIMATED = gt.plus_packs({"matrix", "thunder", "fire", "aurora"}, lambda fx: pr.glow_live(fx, 0) is not None or pr.decor_live(fx))
 THEME_FX_BG = gt.plus_packs({"matrix", "thunder", "fire"} | set(gt.GAME_FX))  # …and draw behind the chat
 THEME_FX_BG_ANIM = gt.plus_packs({"matrix", "thunder", "fire"} | set(gt.GAME_BG_ANIMATED), pr.has_motion)  # …moving
 MATRIX_CHARS = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789Z:=*+-<>"
@@ -217,8 +222,43 @@ def rain_symbol(msg: dict) -> Optional[dict]:
     return None
 
 
+def rain_symbols(msg: dict) -> Dict[str, dict]:
+    """Every different emote / emoji in a message: what makes it "the same one" → its symbol (see rain_symbol).
+    ❤ and ❤️, or 👍 and 👍🏽, are the same one."""
+    out: Dict[str, dict] = {}
+    for p in msg.get("parts") or []:
+        if p.get("type") == "emote" and p.get("url"):
+            out.setdefault(p["url"], {"url": p["url"], "name": p.get("name", "")})
+        elif p.get("type") == "text":
+            for m in EMOJI_RE.finditer(p.get("text", "")):
+                key = re.sub("[\ufe0e\ufe0f\U0001F3FB-\U0001F3FF]", "", m.group(0))
+                if key:
+                    out.setdefault(key, {"emoji": m.group(0)})
+    return out
+
+
+class RainCount:
+    """Emoji rain only when chat really joins in: the same emoji in *need* messages within *window* seconds.
+    A message counts once for each different emoji in it, however often it repeats it."""
+
+    def __init__(self):
+        self._seen: Dict[str, List[float]] = {}
+
+    def add(self, symbols: Dict[str, dict], need: int, window: float, now: float) -> Optional[str]:
+        """Count one message.  → the emoji that has enough now (the one with the most), or None."""
+        for key in symbols:
+            self._seen.setdefault(key, []).append(now)
+        self._seen = {k: t for k, ts in self._seen.items() if (t := [x for x in ts if now - x < window])}
+        full = [k for k in symbols if len(self._seen.get(k, ())) >= need]
+        return max(full, key=lambda k: len(self._seen[k]), default=None)
+
+    def rained(self, key: str):
+        """It rained: this emoji starts from zero again."""
+        self._seen.pop(key, None)
+
+
 class _Item:
-    __slots__ = ("msg", "doc", "head", "urls", "rtl", "system", "x", "y", "w", "h", "tw", "th",
+    __slots__ = ("msg", "doc", "head", "urls", "rtl", "system", "x", "y", "w", "h", "tw", "hw", "th",
                  "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst", "gdeco", "event",
                  "rep", "rw", "rh", "sp", "seed", "flags", "mkind", "mv", "leave", "pox", "poy")
 
@@ -233,6 +273,7 @@ class _Item:
         self.burst = 0.0                              # time of a big theme effect on this message
         self.x = self.y = self.w = self.h = 0.0       # message box (bubbles) / line (compact)
         self.tw = self.th = 0.0                       # name tab size
+        self.hw = 0.0                                 # width its name needs (= tw unless the tab is as wide as the box)
         self.ax: Optional[float] = None               # avatar x (None = no avatar)
         self.av: Optional[str] = msg.get("avatar") or None
         now = time.time()
@@ -462,9 +503,16 @@ class _Canvas(QWidget):
                     if st.theme_fx not in gt.GAME_FX or (it.burst and now - it.burst < v.BURST_GLOW):
                         self._glow(p, shape, tcol, ts)
                 game = st.theme_fx in gt.GAME_FX
-                if game:                               # texture + outline of the game theme (cached)
+                glassy = glass.is_glass(st)
+                if glassy:                             # iOS-style glass: name and text in one pane
+                    glass.paint(p, it.w, it.h, bub, v.backdrop, v.in_view(it.x + dx, y), v.devicePixelRatioF() or 1.0)
+                    glass.glint(p, shape, now - it.born, float(getattr(st, "fx_alpha", 0.8)))
+                elif game:                             # texture + outline of the game theme (cached)
                     dm = v._deco_m()
                     p.drawPixmap(QPointF(-dm, -dm), v._game_deco(it))
+                    if st.theme_fx.startswith("pack:") and pr.decor_live(st.theme_fx):     # its moving decorations
+                        pr.paint_decor(p, st.theme_fx, tab_path, body_path, _tab, _body, it.rtl,
+                                       min(1.0, max(0.0, st.bubble_alpha) / 0.85), moving=True)
                 else:
                     p.fillPath(body_path, bub)
                     p.fillPath(tab_path, tabc)
@@ -488,8 +536,8 @@ class _Canvas(QWidget):
                     p.setPen(QPen(c, 1.4))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     p.drawPath(shape)
-                elif game:
-                    pass                               # the game decoration has its own outline
+                elif game or glassy:
+                    pass                               # the game decoration / the glass has its own outline
                 elif tcol is not None:                 # effect theme: glowing outline
                     c = QColor(tcol)
                     c.setAlphaF(0.92)
@@ -514,6 +562,15 @@ class _Canvas(QWidget):
                 cr = v._compact_r()
                 line.addRoundedRect(r, cr, cr)
                 fx = it.fx
+                glassy = glass.is_glass(st)
+                if glassy:
+                    line = glass.outline(it.w, it.h, x=r.x(), y=r.y(), rad=glass.LINE_R)
+                    p.save()
+                    p.translate(r.topLeft())
+                    glass.paint(p, it.w, it.h, bub, v.backdrop, v.in_view(r.x(), r.y()), v.devicePixelRatioF() or 1.0,
+                                rad=glass.LINE_R)
+                    p.restore()
+                    glass.glint(p, line, now - it.born, float(getattr(st, "fx_alpha", 0.8)))
                 if st.theme_fx in gt.GAME_FX:
                     gt.paint_compact(p, st.theme_fx, st, r, line, it.rtl)
                 if glow:
@@ -529,7 +586,7 @@ class _Canvas(QWidget):
                     v._rainbow_border(p, line, now)
                 elif fx == "shine":
                     v._shine(p, line, it, now)
-                if st.border_width > 0 and not (fx == "rborder" and not glow):
+                if st.border_width > 0 and not glassy and not (fx == "rborder" and not glow):
                     p.setPen(QPen(border, st.border_width))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     hw = st.border_width / 2
@@ -1177,6 +1234,8 @@ class ChatView(QWidget):
         self._shape = (msg_shape.from_style(st) if st.shape_source == "custom"
                        else pr.shape(st.theme_fx) or theme_look.shape(st))
         self._ev = theme_look.event_spec(st)        # this theme's event card
+        self.backdrop = None                        # made for the old kind of glass; the overlay's feed sends a new one
+        self._glass_paper()
         self._tex = theme_tex.image(st)             # this theme's message texture (colour / effect themes)
         self._shape_live = msg_shape.live(self._shape)
         if hasattr(self, "char_layer"):
@@ -1287,10 +1346,43 @@ class ChatView(QWidget):
         self.rain_layer.setGeometry(self.rect())
         self.char_layer.setGeometry(self.rect())
         self.burst_layer.setGeometry(self.rect())
+        self._glass_paper()
         self._relayout_soon()                       # keep messages anchored to the bottom
+
+    # ── the picture behind the glass themes (glass.py) ─────────────────────────
+    backdrop = None
+
+    def set_backdrop(self, img):
+        """The picture behind this view (a QImage of any size that covers all of it), or None for plain glass."""
+        kind = glass.mode(self.style_)
+        if img is None or kind is None:
+            if self.backdrop is None:
+                return
+            self.backdrop = None
+        else:
+            self.backdrop = glass.Backdrop(img, kind, self.size())
+        self.canvas.update()
+
+    def in_view(self, x: float, y: float) -> QPointF:
+        """A point of the message canvas → the same point inside this view."""
+        o = self.canvas.mapTo(self, QPoint(0, 0))
+        return QPointF(o.x() + x, o.y() + y)
+
+    def _glass_paper(self):
+        """Main window: a drawn wallpaper, because only the app's own dark panel is behind the chat there."""
+        if self.main:
+            self.set_backdrop(glass.wallpaper(self.size()) if glass.is_glass(self.style_) else None)
 
     def paintEvent(self, e):
         st = self.style_
+        if self.main and glass.is_glass(st):
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(self.rect()), 10, 10)
+            p.fillPath(path, QBrush(glass.wallpaper(self.size())))
+            p.end()
+            return
         fxa = max(0.0, min(1.0, getattr(st, "fx_alpha", 0.8)))
         if st.bg_alpha <= 0 and (fxa <= 0 or st.theme_fx not in THEME_FX_BG):
             return
@@ -1488,9 +1580,11 @@ class ChatView(QWidget):
 
     def _pads(self, it: _Item):
         if it.event:
-            return 14.0, 8.0
+            return (18.0, 8.0) if glass.is_glass(self.style_) else (14.0, 8.0)
         if it.system:
             return 4.0, 2.0
+        if glass.is_glass(self.style_):
+            return glass.BOX_PAD if self.style_.layout == "bubbles" else (9.0, 2.0)
         if self.style_.layout == "bubbles":
             sp = self._shape
             return tuple(sp["box"]["pad"]) if sp and sp["box"].get("pad") else (12.0, 7.0)
@@ -1498,6 +1592,8 @@ class ChatView(QWidget):
 
     def _tab_pad(self):
         sp = self._shape
+        if glass.is_glass(self.style_):
+            return glass.TAB_PAD
         return tuple(sp["tab"]["pad"]) if sp and sp["tab"].get("pad") else (10.0, 4.0)
 
     def _av_size(self) -> int:
@@ -1563,6 +1659,10 @@ class ChatView(QWidget):
             bw = min(text_w, max(math.ceil(it.doc.idealWidth()) + 2, it.rw))
             box_w = min(inner + 2 * px, max(bw + 2 * px + spw,
                                                  it.tw + (6 + spw + spu.tab_room(it.sp, st.font_size) if spw else st.radius)))
+            it.hw = it.tw
+            if self._shape and self._shape["tab"].get("full"):
+                it.tw = box_w                            # one card: the name is its header
+                it.th = math.ceil(it.th)                 # whole pixels: no seam between header and text
             it.doc.setTextWidth(box_w - 2 * px - spw)    # full width so RTL text sits flush right
             it.w = box_w
             it.h = it.th - 1 + rgap + it.doc.size().height() + 2 * py
@@ -1611,6 +1711,30 @@ class ChatView(QWidget):
                     path = path.subtracted(hole)
         return path
 
+    def _paint_glass_card(self, p: QPainter, it: _Item, x: float, y: float, now: float, acc: QColor, r: QRectF):
+        """Event card of the glass themes: the same slab as the messages, stained in the event kind's colour."""
+        st = self.style_
+        tint = QColor(st.bubble_bg)
+        tint.setAlphaF(max(0.0, min(1.0, float(st.bubble_alpha))))
+        path = glass.outline(it.w, it.h)
+        p.save()
+        p.translate(x, y)
+        flare = max(0.0, 1 - (now - it.born) / 1.5)
+        if flare > 0:
+            _Canvas._glow(p, path, acc, 0.6 * flare)
+        g = QLinearGradient(r.topRight() if it.rtl else r.topLeft(), r.topLeft() if it.rtl else r.topRight())
+        c0, c1 = QColor(acc), QColor(acc)
+        c0.setAlphaF(0.42)
+        c1.setAlphaF(0.0)
+        g.setColorAt(0, c0)
+        g.setColorAt(0.66, c1)
+        glass.paint(p, it.w, it.h, tint, self.backdrop, self.in_view(x, y), self.devicePixelRatioF() or 1.0, QBrush(g))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(acc)
+        p.drawRoundedRect(QRectF(it.w - 11 if it.rtl else 8, it.h * 0.26, 3, it.h * 0.48), 1.5, 1.5)
+        glass.glint(p, path, now - it.born, float(getattr(st, "fx_alpha", 0.8)))
+        p.restore()
+
     def _paint_event_card(self, p: QPainter, it: _Item, x: float, y: float, now: float):
         """The theme's event card (theme_look.event_spec): its colours, pattern / texture, shape and border,
         with an accent bar + glow in the event's own colour so the kind stays easy to read."""
@@ -1620,6 +1744,9 @@ class ChatView(QWidget):
         if not acc.isValid():
             acc = QColor("#7c5cff")
         r = QRectF(0, 0, it.w, it.h)
+        if glass.is_glass(self.style_):
+            self._paint_glass_card(p, it, x, y, now, acc, r)
+            return
         path = self._event_path(r, spec)
         p.save()
         p.translate(x, y)
@@ -1834,11 +1961,13 @@ class ChatView(QWidget):
         px, py = self._pads(it)
         if it.head is not None and self.style_.layout == "bubbles" and not it.system:
             hx, hy = self._tab_pad()
+            lift = glass.LIFT if glass.is_glass(self.style_) else 0.0     # one pane: name and text move together
+            hy += lift
             p.save()
-            p.translate((it.w - it.tw + self._tab_extra() if it.rtl else 0) + hx, hy)
+            p.translate((it.w - it.hw + self._tab_extra() if it.rtl else 0) + hx, hy)
             it.head.documentLayout().draw(p, ctx)
             p.restore()
-            p.translate(px, it.th - 1 + py)
+            p.translate(px, it.th - 1 + py - lift)
         else:
             p.translate(px, py)
         spw = self._sp_w(it)
@@ -1849,6 +1978,8 @@ class ChatView(QWidget):
             p.translate(0, it.rh + self.REPLY_GAP)
         it.doc.documentLayout().draw(p, ctx)
         p.end()
+        if glass.is_glass(self.style_):              # clear glass over a bright game: give the letters a soft halo
+            pm = glass.legible(pm)
         it.cache = pm
         return pm
 
@@ -1951,6 +2082,8 @@ class ChatView(QWidget):
             g = gt.shapes(fx, x, y, it.w, it.h, it.tw, it.th, it.rtl)
             if g is not None:
                 return g
+        if glass.is_glass(self.style_):
+            return glass.shapes(x, y, it.w, it.h, it.tw, it.th, it.rtl)
         rad = gt.radius(fx, float(self.style_.radius))
         body = QRectF(x, y + it.th - 1, it.w, it.h - it.th + 1)
         tx = x + it.w - it.tw if it.rtl else x
@@ -2671,12 +2804,14 @@ class ChatView(QWidget):
             self._kick()
         vr = self.scroll.viewport().rect().translated(0, self.scroll.verticalScrollBar().value())
         now = time.time()
+        glassy = glass.is_glass(self.style_) and getattr(self.style_, "fx_alpha", 0.8) > 0.01
         for it in self._items:
             if it.y + it.h < vr.top() or it.y > vr.bottom():
                 continue
             dirty = (bool(it.glow and now - it.born < 2.5 and self.style_.highlight_triggers) or it.fx in FX_ANIMATED
                      or self.style_.theme_fx in THEME_FX_ANIMATED or (it.burst and now - it.burst < 1.7)
-                     or bool(it.sp and not it.system))
+                     or bool(it.sp and not it.system)
+                     or (glassy and glass.glint_live(now - it.born)))
             for name, url in it.urls.items():
                 if url.startswith("pb:"):                      # an animated theme badge: next frame
                     bs = pr.badges(self.style_.theme_fx)

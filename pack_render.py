@@ -450,14 +450,29 @@ def _anchor_rect(anchor: str, area: QRectF, w: float, h: float, rtl: bool, insid
     return QRectF(x, y, w, h)
 
 
-def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPainterPath, body_path: QPainterPath,
-                 tab: QRectF, body: QRectF, rtl: bool, tex: float):
+def _decor_moves(d: dict) -> bool:
+    """A decor picture with frames or a motion (drawn live; the rest is part of the cached message picture)."""
+    art = d["art"]
+    return ((d["motion"] or {}).get("type", "none") != "none" or "frames" in art or "sheet" in art
+            or str(art.get("image", "")).lower().endswith(".gif"))
+
+
+def decor_live(fx: str) -> bool:
+    th = packs.theme_of_fx(fx)
+    return bool(th) and any(_decor_moves(d) for d in th["decor"])
+
+
+def paint_decor(p: QPainter, fx: str, tab_path: QPainterPath, body_path: QPainterPath, tab: QRectF, body: QRectF,
+                rtl: bool, tex: float, moving: bool):
+    """The pictures stuck to a message: the still ones (moving=False) or the animated ones, behind the text."""
     th = packs.theme_of_fx(fx)
     pack = packs.pack_of_fx(fx)
     if not th:
         return
     now = time.time()
     for d in th["decor"]:
+        if _decor_moves(d) != moving:
+            continue
         area, clip = (tab, tab_path) if d["on"] == "tab" else (body, body_path)
         aw, ah = art_size(pack, d["art"])
         if d["anchor"].startswith("stretch"):
@@ -467,7 +482,7 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
                 continue
             p.save()
             if d["inside"]:
-                p.setClipPath(clip)
+                p.setClipPath(clip, Qt.ClipOperation.IntersectClip)
             p.setOpacity(p.opacity() * d["opacity"] * tex)
             p.drawPixmap(r, pm, QRectF(pm.rect()))
             p.restore()
@@ -478,10 +493,18 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
         dx, dy, rot, sc, op = motion_at(d["motion"], now)
         p.save()
         if d["inside"]:
-            p.setClipPath(clip)
+            p.setClipPath(clip, Qt.ClipOperation.IntersectClip)
         draw_at(p, pixmap(pack, d["art"], now, w, h), r.center().x() + dx, r.center().y() + dy,
                 mirror=rtl and d["mirror_rtl"], rot=rot, scale=sc, opacity=d["opacity"] * op * tex)
         p.restore()
+
+
+def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPainterPath, body_path: QPainterPath,
+                 tab: QRectF, body: QRectF, rtl: bool, tex: float):
+    th = packs.theme_of_fx(fx)
+    if not th:
+        return
+    paint_decor(p, fx, tab_path, body_path, tab, body, rtl, tex, moving=False)
     bw = max(0.0, float(th["border_width"]))
     p.setBrush(Qt.BrushStyle.NoBrush)
     if th["outline"]:
@@ -873,7 +896,7 @@ def burst_init(b: dict, w: float, h: float):
 def _end_point(name: str, b: dict, d: dict, w: float, h: float, size: float, dy: float) -> QPointF:
     y = d["y"] * h + dy
     return {"left": QPointF(-size, y), "right": QPointF(w + size, y), "top": QPointF(b["x"], -size),
-            "bottom": QPointF(b["x"], h + size), "message": QPointF(b["x"], b["y"])}.get(name, QPointF(-size, y))
+            "bottom": QPointF(b["x"], h + size), "message": QPointF(b["x"], b["y"]), "center": QPointF(w / 2, y)}.get(name, QPointF(-size, y))
 
 
 def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
@@ -919,20 +942,24 @@ def burst_paint(p: QPainter, b: dict, t: float, k: float, w: float, h: float):
                 dx, dy, rot, sc, o = motion_at(d["motion"], lt + sd * 2, sd)
                 left = bb.x() < a.x()
                 mirror = d["flip"] and (left == (d["face"] == "right"))
-                draw_at(p, pixmap(pack, d["art"], lt + sd, d["size"], d["size"]), px + dx, py + dy,
+                at = lt + sd if d["art"].get("loop", True) else _art_time(d["art"], max(0.0, lt - t0))   # one-shot art starts at frame 1
+                draw_at(p, pixmap(pack, d["art"], at, d["size"], d["size"]), px + dx, py + dy,
                         mirror=mirror, rot=rot, scale=sc, opacity=o)
         elif d["kind"] == "text":
             sc = (0.6 + 0.5 * (u / 0.15) if u < 0.15 else (1.1 - 0.1 * (u - 0.15) / 0.1 if u < 0.25 else 1.0)) \
                 if d["pop"] else 1.0
             a = 1.0 if u < 0.7 else max(0.0, 1 - (u - 0.7) / 0.3)
-            f = QFont("Arial Black")
+            f = QFont(d.get("font") or "Arial Black")
+            f.setBold(f.family() != "Arial Black")
             f.setPixelSize(max(8, int(d["size"])))
             fit = min(1.0, w * 0.92 / max(1.0, QFontMetricsF(f).horizontalAdvance(d["label"])))   # long words shrink to fit
             f.setPixelSize(max(8, int(d["size"] * fit * sc)))
             fm = QFontMetricsF(f)
             tw = fm.horizontalAdvance(d["label"])
-            cx = min(max(x, tw / 2 + 4), w - tw / 2 - 4)                                       # and stay on screen
+            mid = d.get("y")                                        # a fixed height in the middle of the chat
+            cx = w / 2 if mid is not None else min(max(x, tw / 2 + 4), w - tw / 2 - 4)                                       # and stay on screen
             ly = max(d["size"], y - d["size"] * 1.4) if y > d["size"] * 2 else y + d["size"] * 1.5
+            ly = mid * h if mid is not None else ly
             path = QPainterPath()
             path.addText(cx - tw / 2, ly + fm.ascent() / 2 - 2, f, d["label"])
             p.setBrush(Qt.BrushStyle.NoBrush)

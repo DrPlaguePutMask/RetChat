@@ -23,6 +23,7 @@ from aiohttp import web
 
 import fonts
 from connectors import UA, make_tcp_connector
+from obs_link import ObsLink
 
 CACHE_DIR = Path.home() / ".ret_chat_cache" / "img2"     # shared with the app's image cache
 
@@ -60,6 +61,7 @@ class ObsServer:
         # image URLs that appeared in chat → proxy route. /img only fetches these, so the
         # page can't be abused as an open web proxy by other devices on the network.
         self._allowed: "OrderedDict[str, str]" = OrderedDict()
+        self.link = ObsLink(loop, lambda: self.port)   # the picture behind the chat, for the glass themes
         self._media: Dict[str, str] = {}      # token → media file chosen in a trigger (only these are served)
 
     # ── lifecycle (call from any thread) ──────────────────────────────────────
@@ -73,6 +75,7 @@ class ObsServer:
                 app = web.Application()
                 app.router.add_get("/", self._page)
                 app.router.add_get("/events", self._events)
+                app.router.add_get("/backdrop", self._backdrop)
                 app.router.add_get("/img", self._img)
                 app.router.add_get("/logo/{name}", self._logo)
                 app.router.add_get("/icon/{name}", self._icon)
@@ -281,6 +284,22 @@ class ObsServer:
         token = hashlib.sha1(str(p.resolve()).lower().encode("utf-8")).hexdigest()[:16]
         self._media[token] = str(p)
         return f"/media/{token}{p.suffix.lower()}"
+
+    async def _backdrop(self, request):
+        """The newest picture of the OBS source under the chat (long poll) – only for pages on this PC."""
+        if request.remote not in ("127.0.0.1", "::1") or request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+            raise web.HTTPForbidden()
+        try:
+            seen = int(request.query.get("n", "0"))
+        except ValueError:
+            seen = 0
+        seq, jpg, where = await self.link.next_frame(seen)
+        head = {"X-Seq": str(seq), "Cache-Control": "no-store"}
+        if jpg is None:
+            return web.Response(status=204, headers={**head, "X-None": "1"})
+        if seq == seen:
+            return web.Response(status=204, headers=head)
+        return web.Response(body=jpg, content_type="image/jpeg", headers={**head, "X-Map": json.dumps(where)})
 
     async def _media_file(self, request):
         path = self._media.get(Path(request.match_info["name"]).stem)
@@ -697,7 +716,7 @@ function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
   document.body.classList.toggle('gbg',GAMEFX.includes(c.theme_fx));
   r.setProperty('--bga',Math.max(0,Math.min(1,+(c.bg_alpha??0))));
   r.setProperty('--fxa',Math.max(0,Math.min(1,+(c.fx_alpha??0.8))));     // theme animations: their own opacity
-  fxbgApply(c);
+  fxbgApply(c);glSet(c.glass);
   for(const k of [...document.body.classList])if(/^(gth|gcaps|gc-.*|cglight)$/.test(k))document.body.classList.remove(k);
   if(c.game){for(const [k,v] of Object.entries(c.game.vars||{}))r.setProperty(k,v);    // the game box in the theme's look
     document.body.classList.add('gth','gc-'+(c.game.corners||'round'));if(c.game.caps)document.body.classList.add('gcaps')}
@@ -760,7 +779,7 @@ function addMsg(m){
     if(e.user){const u=document.createElement('bdi');u.className='eu';u.textContent=e.user;c.append(u)}
     const r=document.createElement('bdi');r.dir=m.rtl?'rtl':'ltr';r.textContent=e.rest||'';c.append(r);
     if(e.note){const n=document.createElement('bdi');n.className='en';n.textContent='“'+e.note+'”';c.append(n)}
-    row.append(c);placeRow(row,m);return}
+    row.append(c);placeRow(row,m);glWatch(c);return}
   const bubbles=document.body.classList.contains('bubbles');
   const row=document.createElement('div');row.className='row';row.dir=m.rtl?'rtl':'ltr';
   if(m.user_key)row.dataset.uk=m.user_key; if(m.id)row.dataset.mid=m.id;
@@ -806,7 +825,7 @@ function addMsg(m){
   if(m.special)addSpecial(m,d,d.querySelector('.box'),bubbles);
   row.append(avatarEl(m),d);
   placeRow(row,m);
-  shWatch(d);
+  shWatch(d);glWatch(d);
 }
 function placeRow(row,m){
   // remember where the others are, add the row, then let the motion formulas glide them (obs_motion.js)
@@ -1057,6 +1076,7 @@ function fxBurst(b,x,y,L,add,flash,user,bc){
 /*PACKJS*/
 /*STREAMERJS*/
 /*CHATGAMEJS*/
+/*GLASSJS*/
 /*BARFXJS*/
 // ── special users: their own animated look (drawn here; Dr Plague's figure is logo/drplague.gif) ──
 const SP_CROW='<svg class="crow" viewBox="0 0 30 20"><path class="w2" fill="#1c1a22" d="M12 10Q15 2 20 2Q17 8 15 11Z"/>'+
@@ -1197,9 +1217,11 @@ from obs_chars import CHAR_CSS, CHAR_JS                # characters that act on 
 PAGE = PAGE.replace("/*CHARCSS*/", CHAR_CSS).replace("/*CHARJS*/", CHAR_JS)
 from obs_packs import PACK_CSS, PACK_JS                 # downloaded packs (themes + user looks from files)  # noqa: E402
 PAGE = PAGE.replace("/*PACKCSS*/", PACK_CSS).replace("/*PACKJS*/", PACK_JS)
+from obs_glass import GLASS_CSS, GLASS_JS              # iOS-style glass themes (glass.py)  # noqa: E402
 from obs_bars import BARFX_CSS, BARFX_JS              # trigger bar animations (bar_fx.py)  # noqa: E402
 from obs_games import CHATGAME_CSS, CHATGAME_JS        # chat games: poll / raffle box (games.py)  # noqa: E402
-PAGE = PAGE.replace("/*CHATGAMECSS*/", CHATGAME_CSS + BARFX_CSS).replace("/*CHATGAMEJS*/", CHATGAME_JS)
+PAGE = PAGE.replace("/*CHATGAMECSS*/", CHATGAME_CSS + BARFX_CSS + GLASS_CSS).replace("/*CHATGAMEJS*/", CHATGAME_JS)
+PAGE = PAGE.replace("/*GLASSJS*/", GLASS_JS)
 PAGE = PAGE.replace("/*BARFXJS*/", BARFX_JS)
 from obs_streamer import CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, SAUSAGE_CSS, STREAMER_CSS, STREAMER_JS   # streamer themes + specials  # noqa: E402
 PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS)

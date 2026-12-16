@@ -23,7 +23,9 @@ body.rainonly #pkbg,body.viewersonly #pkbg{display:none!important}
 body.tfx-pack #wrap{z-index:1}      /* stays position:fixed – a relative #wrap grew past the page with long chats */
 body.tfx-pack.bubbles .msg .box,body.tfx-pack.bubbles .msg .head{position:relative;isolation:isolate;border-radius:var(--pkr,var(--radius))}
 body.tfx-pack.bubbles .msg .box::after,body.tfx-pack.bubbles .msg .head::after{content:"";position:absolute;inset:0;
-  border-radius:inherit;pointer-events:none;background:var(--pktex) repeat;opacity:var(--pktexo,0);z-index:-1}   /* under the text, like the app */
+  border-radius:inherit;pointer-events:none;background:var(--pktex) repeat;opacity:var(--pktexo,0);z-index:-2}   /* under the text, like the app */
+body.tfx-pack.shp.bubbles .msg .box::after,body.tfx-pack.shp.bubbles .msg .head::after{inset:calc(-1*var(--bw,0px))}   /* also under the (see-through) border */
+.msg .pkdec.pkin{z-index:-1}   /* inside the box: behind the text, like the app */
 body.tfx-pack.bubbles .msg .head::after{background:var(--pktex2,none) repeat}
 body.tfx-pack .msg{filter:drop-shadow(0 0 var(--pkgs,6px) var(--pkglow,transparent))}
 body.tfx-pack.pkol.bubbles .msg .box,body.tfx-pack.pkol.bubbles .msg .head{box-shadow:0 0 0 2.5px var(--pkolc)}
@@ -201,7 +203,7 @@ function pkTickBg(t){if(!PKST||!PK)return;pkFitBg();const B=document.getElementB
 // decorations on each message box / name tab
 function packDecor(d,box,head,bubbles,rtl){if(!PK||!bubbles)return;
   for(const dc of PK.theme.decor){const host=dc.on==='tab'?head:box;if(!host)continue;
-    const el=pkArtEl(PK.id,dc.art,dc.size);el.className='pkdec';el.style.opacity=dc.opacity;
+    const el=pkArtEl(PK.id,dc.art,dc.size);el.className=dc.inside?'pkdec pkin':'pkdec';el.style.opacity=dc.opacity;let dw=dc.size;       // dw = its real width (size is the height)
     let a=dc.anchor;if(rtl)a=a.replace('left','§').replace('right','left').replace('§','right');
     el.style.transform=(rtl&&dc.mirror_rtl?'scaleX(-1) ':'');
     const o=dc.inside?'0':(-dc.size/2)+'px';
@@ -209,7 +211,10 @@ function packDecor(d,box,head,bubbles,rtl){if(!PK||!bubbles)return;
       el.style.objectFit='fill';el.style[a==='stretch-bottom'?'bottom':'top']='0';el.style.top=a==='stretch-bottom'?'auto':'0'}
     else{el.style.top='auto';el.style.left='auto';
       if(a.includes('top'))el.style.top=o;else if(a.includes('bottom'))el.style.bottom=o;else el.style.top=`calc(50% - ${dc.size/2}px)`;
-      if(a.includes('left'))el.style.left=o;else if(a.includes('right'))el.style.right=o;else el.style.left=`calc(50% - ${dc.size/2}px)`}
+      if(a.includes('left'))el.style.left=dc.inside?'0':(-dw/2)+'px';else if(a.includes('right'))el.style.right=dc.inside?'0':(-dw/2)+'px';else el.style.left=`calc(50% - ${dw/2}px)`;
+      const ar=dc.art,im=new Image();im.onload=()=>{const r=ar.sheet?(im.naturalWidth/(ar.columns||1))/(im.naturalHeight/Math.ceil((ar.count||1)/(ar.columns||1))):im.naturalWidth/Math.max(1,im.naturalHeight);
+        if(!(r>0))return;dw=dc.size*r;el.style.width=dw+'px';if(el._sh)el._sh.style.cssText+=';left:0;top:0;width:100%;height:100%';if(!a.includes('left')&&!a.includes('right')&&dc.inside)el.style.left=`calc(50% - ${dw/2}px)`;if(el._place)el._place()};
+      im.src=pkSrc(PK.id,ar.sheet||pkFrame(ar,0).f)}
     if(dc.inside||a.startsWith('stretch')){if(dc.inside)host.style.overflow='hidden';host.append(el);continue}
     // sticks out: put it on the message's row – the box / tab are cut by their clip-path (shape) and the tab by
     // overflow:hidden, which hid everything outside them (the app lets it stick out); the row is not outlined
@@ -220,9 +225,9 @@ function packDecor(d,box,head,bubbles,rtl){if(!PK||!bubbles)return;
       if(el.parentElement!==R)R.append(el);
       const s=dc.size,ox=host.offsetLeft+(R!==d?d.offsetLeft:0),oy=host.offsetTop+(R!==d?d.offsetTop:0),
         w=host.offsetWidth,h=host.offsetHeight;
-      el.style.left=(a.includes('left')?ox-s/2:a.includes('right')?ox+w-s/2:ox+w/2-s/2)+'px';
+      el.style.left=(a.includes('left')?ox-dw/2:a.includes('right')?ox+w-dw/2:ox+w/2-dw/2)+'px';
       el.style.top=(a.includes('top')?oy-s/2:a.includes('bottom')?oy+h-s/2:oy+h/2-s/2)+'px';el.style.right=el.style.bottom='auto'};
-    requestAnimationFrame(place);setTimeout(place,400);setTimeout(place,1500)}}      // again when emotes have loaded
+    el._place=place;requestAnimationFrame(place);setTimeout(place,400);setTimeout(place,1500)}}      // again when emotes have loaded
 
 // user looks: tint / texture / glow + a character on its path + speech bubble + sparks
 function packLook(m,d,box,bubbles){const L=m.sp_look,id=m.sp_pack;if(!L||!id)return;
@@ -289,10 +294,10 @@ function packBurst(b,x,y){const e=b.pack_effect,id=b.pack_id;if(!e||!id)return;
         S.els.push({el,t0:i*s.stagger,jit:(Math.random()*2-1)*s.spread,sd:Math.random()})}}
     else if(s.kind==='text'){const el=document.createElement('div');el.className='pkt';
       el.textContent=(s.text[document.documentElement.lang==='fa'?'fa':'en']||s.text.en||Object.values(s.text)[0]);
-      el.style.cssText+=`font-size:${s.size}px;color:${s.color};-webkit-text-stroke:${Math.max(3,s.size/8)/2}px ${s.outline};paint-order:stroke fill;opacity:0`;
+      el.style.cssText+=`font-family:'${(s.font||'Arial Black').replace(/['\\;]/g,'')}','Arial Black',sans-serif;font-weight:${s.font&&s.font!=='Arial Black'?700:400};font-size:${s.size}px;color:${s.color};-webkit-text-stroke:${Math.max(3,s.size/8)/2}px ${s.outline};paint-order:stroke fill;opacity:0`;
       L.append(el);S.els=[el]}
     steps.push(S)}
-  const end=(name,s,sz,dy)=>{const yy=s.y*H+dy;return {left:[-sz,yy],right:[W+sz,yy],top:[x,-sz],bottom:[x,H+sz],message:[x,y]}[name]||[-sz,yy]};
+  const end=(name,s,sz,dy)=>{const yy=s.y*H+dy;return {left:[-sz,yy],right:[W+sz,yy],top:[x,-sz],bottom:[x,H+sz],message:[x,y],center:[W/2,yy]}[name]||[-sz,yy]};
   function frame(){const t=pkNow()-T0;
     for(const S of steps){const lt=t-S.at,Lg=S.length,u=Math.max(0,Math.min(1,lt/Lg));const live=lt>=0&&lt<=Lg;
       if(S.kind==='flash')S.els[0].style.opacity=live?S.strength*(1-u):0;
@@ -304,11 +309,12 @@ function packBurst(b,x,y){const e=b.pack_effect,id=b.pack_id;if(!e||!id)return;
       else if(S.kind==='sprite'){for(const q of S.els){const uu=(lt-q.t0)/Lg;if(uu<0||uu>1){q.el.style.opacity=0;continue}
           const a=end(S.ends[0],S,S.size,q.jit),bb=end(S.ends[1],S,S.size,q.jit);let px=a[0]+(bb[0]-a[0])*uu,py=a[1]+(bb[1]-a[1])*uu;
           if(S.route==='hop')py-=Math.abs(Math.sin(uu*Math.PI*5))*S.size*.25;else if(S.route==='arc')py-=Math.sin(uu*Math.PI)*H*.25;
-          const [dx,dy,rot,sc,o]=pkMotion(S.motion,lt+q.sd*2,q.sd),left=bb[0]<a[0];pkArtTick(q.el,lt+q.sd);
+          const [dx,dy,rot,sc,o]=pkMotion(S.motion,lt+q.sd*2,q.sd),left=bb[0]<a[0];const ar=S.art,once=ar.loop===false;
+          pkArtTick(q.el,once?Math.min(Math.max(0,lt-q.t0),((ar.frames?ar.frames.length:(ar.count||1))-.5)/(ar.fps||8)):lt+q.sd);
           pkPlace(q.el,px+dx,py+dy,S.size,S.size,S.flip&&(left===(S.face==='right')),rot,sc,o)}}
       else if(S.kind==='text'){const el=S.els[0],sc=S.pop?(u<.15?.6+.5*(u/.15):(u<.25?1.1-.1*(u-.15)/.1:1)):1;
-        const ly=y>S.size*2?Math.max(S.size,y-S.size*1.4):y+S.size*1.5;
-        const ow=el.offsetWidth,fit=Math.min(1,W*.92/Math.max(1,ow)),hw=ow*fit*Math.max(1,sc)/2+4,cx=Math.min(Math.max(x,hw),W-hw);el.style.transform=`translate(${cx-ow/2}px,${ly-el.offsetHeight/2}px) scale(${sc*fit})`;
+        const mid=S.y!=null,ly=mid?S.y*H:y>S.size*2?Math.max(S.size,y-S.size*1.4):y+S.size*1.5;
+        const ow=el.offsetWidth,fit=Math.min(1,W*.92/Math.max(1,ow)),hw=ow*fit*Math.max(1,sc)/2+4,cx=mid?W/2:Math.min(Math.max(x,hw),W-hw);el.style.transform=`translate(${cx-ow/2}px,${ly-el.offsetHeight/2}px) scale(${sc*fit})`;
         el.style.opacity=live?(u<.7?1:Math.max(0,1-(u-.7)/.3)):0}}
     if(t<e.duration+2.5)requestAnimationFrame(frame);else L.remove()}
   requestAnimationFrame(frame)}

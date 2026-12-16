@@ -27,6 +27,10 @@ DEFAULT = {"track": "#14161fd9", "fill": "#7c5cff", "fill2": "", "palette": [], 
 
 # built-in looks by theme key (theme_look.key_of): colours may be "$user" / "$border" / "$text" / "$bg" / "$box"
 BARS: Dict[str, dict] = {
+    "Liquid Glass": {"track": "#1c2333b8", "palette": ["#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2"],
+                     "border": "#ffffffa0", "border_width": 1.3, "shape": "round", "glow": 0.25, "glow_color": "#ffffff"},
+    "Liquid Glass frosted": {"track": "#0a0d16dc", "palette": ["#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2"],
+                          "border": "#ffffff80", "border_width": 1.3, "shape": "round", "glow": 0.2, "glow_color": "#ffffff"},
     # effect themes
     "matrix": {"track": "#000000e6", "palette": ["#00ff41", "#7dff9a", "#00b830"], "border": "#00ff41", "shape": "square",
                "texture_opacity": 0.45, "glow": 0.9, "label": "#d8ffd8", "font": "Consolas", "caps": True, "gloss": False},
@@ -77,7 +81,7 @@ BARS: Dict[str, dict] = {
 }
 _CORNERS = {"cut": "cut", "square": "square", "ticket": "soft", "round": "round"}
 # the fill-up animation (bar_fx.EFFECTS) of each built-in theme – every theme its own recipe
-COMPLETE = {"matrix": "decode", "thunder": "zap", "fire": "ignite", "Lava": "melt", "aurora": "shimmer",
+COMPLETE = {"Liquid Glass": "liquid", "Liquid Glass frosted": "liquid", "matrix": "decode", "thunder": "zap", "fire": "ignite", "Lava": "melt", "aurora": "shimmer",
             "Cyberpunk": "glitch", "Synthwave": "retro", "Toxic": "bubble", "neon": "flicker", "football": "goal",
             "valorant": "spike", "cs": "plant", "fortnite": "shield", "pubg": "airdrop", "dota": "levelup",
             "gta": "wanted", "minecraft": "xp", "r3stive": "sizzle", "scorpion": "venom",

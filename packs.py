@@ -764,10 +764,10 @@ def _steps(c: _Check, v, where: str) -> List[dict]:
             st["gravity"] = c.num(d.get("gravity"), -1200, 1200, 260, f"{w}.gravity")
         elif kind == "sprite":
             st["art"] = _art(c, d.get("image") if "image" in d and not isinstance(d.get("image"), dict) else
-                             {k: d[k] for k in ("image", "frames", "sheet", "fps", "columns") if k in d}, f"{w}", required=True)
+                             {k: d[k] for k in ("image", "frames", "sheet", "fps", "columns", "loop") if k in d}, f"{w}", required=True)
             if not st["art"]:
                 continue
-            ends = ("left", "right", "top", "bottom", "message", "random-side")
+            ends = ("left", "right", "top", "bottom", "message", "center", "random-side")
             st["from"] = c.choice(d.get("from"), ends, "left", f"{w}.from")
             st["to"] = c.choice(d.get("to"), ends, "right", f"{w}.to")
             st["y"] = c.num(d.get("y"), 0, 1, 0.6, f"{w}.y")
@@ -787,6 +787,8 @@ def _steps(c: _Check, v, where: str) -> List[dict]:
             st["size"] = c.num(d.get("size"), 12, 120, 44, f"{w}.size")
             st["outline"] = c.color(d.get("outline"), "#000000", f"{w}.outline")
             st["pop"] = bool(d.get("pop", True))
+            st["font"] = str(d.get("font") or "Arial Black")[:60]
+            st["y"] = None if d.get("y") is None else c.num(d.get("y"), 0, 1, 0.5, f"{w}.y")      # given: middle of the chat at y
         out.append(st)
     return out
 
@@ -863,7 +865,7 @@ def validate(folder, app_version: Optional[str] = None, deep: bool = False) -> T
     name = c.text(raw.get("name"), "name", 40) or ({"en": pid} if pid else {})
     pack = {"id": pid, "version": str(raw.get("version") or "1.0.0")[:20], "name": name,
             "author": str(raw.get("author") or "")[:60], "folder": str(folder), "theme": None, "users": [],
-            "category": c.choice(raw.get("category"), ("downloaded", "game"), "downloaded", "category")}
+            "category": c.choice(raw.get("category"), ("downloaded", "game", "streamer"), "downloaded", "category")}
     if isinstance(raw.get("theme"), dict):
         pack["theme"] = _theme(c, raw["theme"])
     for i, u in enumerate((raw.get("users") or [])[:20] if isinstance(raw.get("users"), list) else []):
@@ -1008,7 +1010,8 @@ def app_theme(pack: dict) -> dict:
 
 def theme_list(lang: str = "en", category: Optional[str] = None) -> List[Tuple[str, dict]]:
     """(name, theme) for every pack that has a theme – the "Downloaded themes" row; category="game" gives the packs
-    that asked to sit with the game themes ("category": "game"), category="downloaded" the others."""
+    that asked to sit with the game themes ("category": "game"), "streamer" those of the "Streamer themes" row,
+    "downloaded" the others."""
     return [(label(p["name"], lang, p["id"]), app_theme(p)) for p in all_packs()
             if p["theme"] and (category is None or p.get("category", "downloaded") == category)]
 

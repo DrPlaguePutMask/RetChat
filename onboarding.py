@@ -125,6 +125,7 @@ class Welcome(QDialog):
             look = {}
         self._dir_manual = style is not None           # True once the direction should no longer follow the language
         self.style_.fade_overlay_only = False
+        self.style_.show_events, self.style_.event_kinds = True, ["donate"]     # the preview's sample donation
         self._viewers = {"twitch": 1840, "kick": 920, "youtube": 610, "aparat": 340, "onefa": 120}
         self.result: Dict = {"lang": i18n.LANG, "finished": False, "theme": None, "colors": {}, "font_size": None,
                              "look": look,
@@ -505,8 +506,52 @@ class Welcome(QDialog):
         v.addWidget(form)
         on.toggled.connect(lambda x: (tr.update(on=x), form.setEnabled(x), self._fill_progress()))
         form.setEnabled(tr["on"])
+        self._donation_card(v)
         self._later(v, T("You can add more triggers, make groups (one per game) and use other actions – block keys, "
                          "show a picture or video, shut down the PC – any time in the Triggers tab."))
+
+    @staticmethod
+    def _donation_card(v):
+        """A donation can start a trigger too – but only once the donation site is connected with its key."""
+        card = QFrame()
+        card.setObjectName("donCard")
+        card.setStyleSheet("QFrame#donCard{background:#2a2213;border:2px solid #f5b942;border-radius:10px;}"
+                           "QFrame#donCard QLabel{background:transparent;border:none;}")
+        cv = QVBoxLayout(card)
+        cv.setContentsMargins(12, 10, 12, 10)
+        cv.setSpacing(7)
+        t = QLabel("💰  " + T("A donation can start a trigger too"))
+        t.setStyleSheet("font-weight:700;font-size:14px;")
+        t.setWordWrap(True)
+        cv.addWidget(t)
+        h = QLabel(T("For example: 50,000 Toman blocks your mouse for 10 seconds. RetChat only sees donations after "
+                     "you connect your donation site, so set it up once RetChat is open:"))
+        h.setWordWrap(True)
+        h.setObjectName("muted")
+        cv.addWidget(h)
+        for n, text in enumerate((
+                "Donations tab: paste your API key from Donofa, Reymit or Sibmo and press Connect. Under each site it "
+                "says where to find the key.",
+                "Triggers tab ▸ \"+ Add trigger\" ▸ choose \"A donation\", then set the amount and what happens.",
+                "Try it with \"Send a fake donation\" in the Donations tab. Nobody has to pay."), 1):
+            r = QHBoxLayout()
+            r.setSpacing(8)
+            num = QLabel(str(n))
+            num.setProperty("noTranslate", True)
+            num.setFixedSize(22, 22)
+            num.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            num.setStyleSheet("background:#f5b942;color:#1b1608;border-radius:11px;font-weight:700;font-size:12px;")
+            r.addWidget(num, 0, Qt.AlignmentFlag.AlignTop)
+            d = QLabel(T(text))
+            d.setWordWrap(True)
+            r.addWidget(d, 1)
+            cv.addLayout(r)
+        free = QLabel(T("No key needed for Aparat rubies, Kicks, bits and Super Chats: they come with your channel's "
+                        "chat."))
+        free.setWordWrap(True)
+        free.setObjectName("muted")
+        cv.addWidget(free)
+        v.addWidget(card)
 
     def _page_channels(self, v):
         self._title(v, T("Add your channels"),
@@ -618,6 +663,9 @@ class Welcome(QDialog):
         item("🔑", "Triggers",
              "The Triggers tab: words from chat press keys, block keys, show pictures or videos… Use ▶ to test one. "
              "How bars and the on-screen countdown look: Appearance ▸ Triggers.")
+        item("💰", "Donation triggers",
+             "Donations tab: paste your key from Donofa, Reymit or Sibmo and press Connect. Then add a trigger and choose "
+             "\"A donation\" as what starts it. Until a site is connected, its donations can't start anything.")
         item("🤖", "Bot messages",
              "Bot messages (Nightbot, StreamElements…) are hidden. If your stream has another bot, right-click one "
              "of its messages ▸ \"Mark as a bot\". The list is in Appearance ▸ Bots.")
@@ -799,7 +847,17 @@ class Welcome(QDialog):
     def _fill_preview(self):
         for i in range(len(SAMPLE)):
             self.view.add_message(self._msg(i))
+        if self.page == 2:
+            self.view.add_message(self._donation_msg())
         self._fill_progress()
+
+    def _donation_msg(self) -> dict:
+        """A made-up donation, as it shows in the chat once a donation site is connected."""
+        m = self._random_msg("")
+        m.update(platform="reymit", source="reymit:demo", event="donate", parts=[], badges=[], role=["regular"],
+                 ev={"provider": "reymit", "toman": random.choice((20_000, 50_000, 100_000)),
+                     "note": T("This is a test donation")})
+        return m
 
     def _tick_viewers(self):
         for pf in self._viewers:
@@ -834,6 +892,9 @@ class Welcome(QDialog):
             return
         self._sample_i += 1
         i = self._sample_i
+        if i % 8 == 0:
+            self.view.add_message(self._donation_msg())
+            return
         typed = i % 2 == 1
         m = self._random_msg(b.word if typed else None)
         if typed:

@@ -4,8 +4,9 @@ Somebody paid for each of them, so none may be lost or swallowed by another one:
 
 * two donations that block the mouse for 10 s block it for 20 s, not for 10;
 * a donation whose trigger is cooling down waits for the cooldown – others may go before it meanwhile;
-* blocking (keys, keyboard, mouse) goes on for at most ``max_block`` seconds in a row, then there is a break of
-  ``rest`` seconds in which donations that block nothing still get their turn.
+* they run in the order they came. Only when the streamer wants breaks (``max_block`` > 0) blocking (keys, keyboard,
+  mouse) goes on for at most that many seconds in a row, then there is a break of ``rest`` seconds in which donations
+  that block nothing still get their turn.
 
 Everything one donation starts begins together.  Chat words are not in this line: they act at once, as always.
 No Qt and no real clock in here: the window calls :meth:`DonationLine.tick`, the tests bring their own time."""
@@ -45,7 +46,7 @@ class DonationLine:
                  clock: Callable[[], float] = time.time):
         """*start(turn)* does the actions; *busy(turn)*: is something of it still going on (media)?"""
         self._start, self._busy, self._clock = start, busy, clock
-        self.max_block, self.rest = 60.0, 10.0       # max_block 0 = no limit
+        self.max_block, self.rest = 0.0, 10.0        # max_block 0 = no breaks: strictly one after the other
         self.now: Optional[Turn] = None
         self.waiting: List[Turn] = []
         self._free_at = 0.0

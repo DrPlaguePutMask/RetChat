@@ -251,6 +251,229 @@
    ]
   },
   {
+   "id": "hysnixi",
+   "version": "1.0.0",
+   "min_app": "5.0",
+   "name": {
+    "en": "HysNixi",
+    "fa": "نیکسی"
+   },
+   "author": "RetChat",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 11394,
+     "sha256": "c666b767a87eddce38e0d251b9e50f668581227ca58e2d22044bd1528b187c05"
+    },
+    {
+     "name": "badge_mod.svg",
+     "size": 385,
+     "sha256": "7a6c79dae2924f465309a67226249964152e7801194125476828c885d732124c"
+    },
+    {
+     "name": "badge_sub.svg",
+     "size": 435,
+     "sha256": "43d3439b03c3ddd96fc0129b17ebab132305d0f69007b4c17792df7f46c6fd8e"
+    },
+    {
+     "name": "badge_vip.svg",
+     "size": 304,
+     "sha256": "5ef450a494070a088b498dae4aabb718dbfb683a37ef7352e2d55fc5035b42c5"
+    },
+    {
+     "name": "bar_lattice.svg",
+     "size": 436,
+     "sha256": "ee994cf037e983ad99f680f78e4951a14dd69145e2dd680a2487d8380ec075fd"
+    },
+    {
+     "name": "boom.webp",
+     "size": 131606,
+     "sha256": "bd3cb31d1e2350a75b8f1ec0b17964c51170d8fd8bbfb8e099d1dddb2cec9d62"
+    },
+    {
+     "name": "buttons.svg",
+     "size": 400,
+     "sha256": "fb39c780873577f4ab4450a7a1e676b8404e90b20e0ba73be90d1bef0a5c19a2"
+    },
+    {
+     "name": "chunk.svg",
+     "size": 355,
+     "sha256": "b0479c675fb4503ef441d0dee065ba8010e5838cfce4ecb7b4378beb22040807"
+    },
+    {
+     "name": "drop.svg",
+     "size": 298,
+     "sha256": "07ea966e7736f1044213ef48da7a7a3e94bc12037d61ed36f0109a29a3d16c99"
+    },
+    {
+     "name": "frag.webp",
+     "size": 42276,
+     "sha256": "2adecb9e7a071a9d32ccd191c8c4b816f0a2d9a1a4a00a83b67d9a406b7d5f58"
+    },
+    {
+     "name": "heart.svg",
+     "size": 407,
+     "sha256": "c095cc99646f1bd7e022e8dc8e5e432f181f1769ff9d352d0e13b40ad8cd1cfd"
+    },
+    {
+     "name": "icon.webp",
+     "size": 5282,
+     "sha256": "c5579f52d0bf56833402054eb23ff60ccfb0c40d44c1974e9f2ffff40eaa8f64"
+    },
+    {
+     "name": "jar.webp",
+     "size": 949590,
+     "sha256": "c06d61b5d520af5598f8897e4fe5e3a8e6bf8b9da2b33b5ca861c5ed4cb79906"
+    },
+    {
+     "name": "lattice.svg",
+     "size": 444,
+     "sha256": "ebe4c0deb307937e65bc66088c11df1e7c41b30b7252d7c2ade6084aa112a818"
+    },
+    {
+     "name": "logo.webp",
+     "size": 62826,
+     "sha256": "e8ee1cd4e9d090695436869dc31b39ff36bbb1f64f6bc4df9eeaf9572992c5b5"
+    },
+    {
+     "name": "love.webp",
+     "size": 376788,
+     "sha256": "6d5bee24bae8c70cfe673dce45a23955c015c0d495ff2389ba6408a426c31b11"
+    },
+    {
+     "name": "mascot_dance.webp",
+     "size": 199212,
+     "sha256": "04185665167a5108caa9668e5f60b477affc6bcdef8b3ee4032d097b98ed7331"
+    },
+    {
+     "name": "mascot_idle.webp",
+     "size": 178938,
+     "sha256": "7935383efb20b6f7a5a5f493968965b6d7d0d58b72ce41801089f5505b5d1833"
+    },
+    {
+     "name": "mascot_jump.webp",
+     "size": 88168,
+     "sha256": "963e8a81218530d71cf1ab2dc005748a6498f2862c0a050c31c9e278b0289493"
+    },
+    {
+     "name": "mascot_run.webp",
+     "size": 77876,
+     "sha256": "e25dc44f865a721e8aa67ff57ae1ced7b8eaf828dba42274a6dee86e6e04ba26"
+    },
+    {
+     "name": "mascot_sit.webp",
+     "size": 175854,
+     "sha256": "bbd88c6ca07b056aa5cd4dae7ad6273293b68a3c915c8fd5b41448933139fa45"
+    },
+    {
+     "name": "mascot_walk.webp",
+     "size": 90084,
+     "sha256": "9ffb301a946e5b6e3887f18f0683590fbf0592859d58b948af08f3c42d816015"
+    },
+    {
+     "name": "scan.svg",
+     "size": 189,
+     "sha256": "58cd0ea9c674fd67d6c220e940bc251625aeedb3659debe40a4e5a26e0042abc"
+    },
+    {
+     "name": "slice.svg",
+     "size": 662,
+     "sha256": "555947131acf28644b2a7bb19e198ee61984fe9790a2f5cf453d6f538056d37a"
+    },
+    {
+     "name": "soft.svg",
+     "size": 609,
+     "sha256": "de282b79c0886a4da813ad56f144d5dd286829c91cb5da3566b5d22d20295491"
+    }
+   ]
+  },
+  {
+   "id": "miss_dawn",
+   "version": "1.0.0",
+   "min_app": "5.0",
+   "name": {
+    "en": "Miss Dawn",
+    "fa": "میس داون"
+   },
+   "author": "RetChat",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 8210,
+     "sha256": "4bca55d0dd36849ae1ee03c9f5a2678b59f0e260270377a0bc053db68c1a117d"
+    },
+    {
+     "name": "badge_crown.svg",
+     "size": 458,
+     "sha256": "3525f5b5e32885b8bda2c8502fe79a0e018b5697ab4d29888331110e0b04bf53"
+    },
+    {
+     "name": "badge_rose.svg",
+     "size": 624,
+     "sha256": "700cede2a847bd3e6742bcb267307247a9fd708e0d7970d57e7a58cff8974865"
+    },
+    {
+     "name": "bokeh.svg",
+     "size": 332,
+     "sha256": "c304e6d73bfa26c2e5ec6d790e7f2283db8c6a0e55c2b545ca2da5e403fbf510"
+    },
+    {
+     "name": "butterfly_fly.webp",
+     "size": 59514,
+     "sha256": "e4608873cc2aab37a62028a4ed2579819e75979a79660f7326ef146a145410f6"
+    },
+    {
+     "name": "butterfly_rest.webp",
+     "size": 158374,
+     "sha256": "ee75abc8f7881cf2affadc593ba4d6b7396affd09745c2961a00341ae3bc0a71"
+    },
+    {
+     "name": "dawn.webp",
+     "size": 1637132,
+     "sha256": "7a4da4c82221648e1299a28498013847e4bd422070540769e1df249c4fbb0f40"
+    },
+    {
+     "name": "flow.svg",
+     "size": 10278,
+     "sha256": "66203e049292bc9ef7a91bdd9f96ddd10798fbc9d2dea8157db05317af7773f4"
+    },
+    {
+     "name": "gem.svg",
+     "size": 520,
+     "sha256": "436f6826f85075e4f87f07410c34df3dfbc7ab6c3021a1ec39f51f9fe46f2dd3"
+    },
+    {
+     "name": "icon.webp",
+     "size": 6576,
+     "sha256": "8eba8930bad42e2cf6bfbf81e1678f8d6ad40871d6c9786c47d74159b34fd645"
+    },
+    {
+     "name": "petal.svg",
+     "size": 400,
+     "sha256": "448b23d97016773aedeb3317cf926391d849643267dff96c959f4fc3fe106555"
+    },
+    {
+     "name": "silk.svg",
+     "size": 535,
+     "sha256": "a032e69f016687d71a778ccbfb17153023ac4d10bb8d4383a2cde30968fb2a4b"
+    },
+    {
+     "name": "silk_flow.webp",
+     "size": 1577866,
+     "sha256": "28a50dbcc6f821cd99ad5fcadb12047526009a0037e77b68232b893461b5d860"
+    },
+    {
+     "name": "strand.webp",
+     "size": 225812,
+     "sha256": "7fce5bc9ade47ee82c435d0d203ca1e97d062d55c8394bcd985aed2376f89bbb"
+    }
+   ]
+  },
+  {
    "id": "ninja_dojo",
    "version": "1.2.0",
    "min_app": "4.6",

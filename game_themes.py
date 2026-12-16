@@ -1264,6 +1264,23 @@ def _ic_synthwave(p, w, h):                      # sunset over a neon grid
     p.drawLine(QPointF(0, 13.1), QPointF(w, 13.1))
 
 
+def _ic_glass(p, w, h):                          # a clear glass pill with a bright rim over colours
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 226, 120, 190))
+    p.drawEllipse(QPointF(7, 17.5), 4.2, 4.2)
+    pill = QPainterPath()
+    pill.addRoundedRect(QRectF(4, 7.6, 16, 9), 4.5, 4.5)
+    p.fillPath(pill, QColor(255, 255, 255, 80))
+    g = QLinearGradient(4, 7.6, 20, 16.6)
+    for at, al in ((0.0, 255), (0.45, 70), (1.0, 235)):
+        g.setColorAt(at, QColor(255, 255, 255, al))
+    p.setPen(QPen(QBrush(g), 1.2))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPath(pill)
+    p.setPen(QPen(QColor(255, 255, 255, 230), 1.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawLine(QPointF(7.5, 12.1), QPointF(13.5, 12.1))
+
+
 def _ic_toxic(p, w, h):                          # hazard trefoil in lime
     cx, cy = 12.0, 12.4
     g = QRadialGradient(QPointF(cx, cy), 11)
@@ -1294,6 +1311,8 @@ _FX_ICON = {
     "Aurora": (_ic_aurora, _lin_bg("#0a1830", "#03070b"), "#7cffcb"),
     "Cyberpunk": (_ic_cyberpunk, _lin_bg("#fff36b", "#e6d200"), "#ff2a6d"),
     "Synthwave": (_ic_synthwave, _lin_bg("#2d0a52", "#7a1a6a"), "#ff7edb"),
+    "Liquid Glass": (_ic_glass, _lin_bg("#ff9a8b", "#5b7cfa", False), "#ffffff"),
+    "Liquid Glass frosted": (_ic_glass, _lin_bg("#3a2a6e", "#0a1a3a", False), "#b8c4dc"),
     "Toxic": (_ic_toxic, _radial_bg("#102208", "#020500"), "#b6ff00"),
 }
 

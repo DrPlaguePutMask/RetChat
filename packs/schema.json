@@ -55,7 +55,8 @@
   "category": {
    "enum": [
     "downloaded",
-    "game"
+    "game",
+    "streamer"
    ]
   }
  },
@@ -650,6 +651,13 @@
          "minItems": 2,
          "maxItems": 2
         },
+        "full": {
+         "enum": [
+          true,
+          false,
+          "bar"
+         ]
+        },
         "extra": {
          "type": "number",
          "minimum": 0,
@@ -1183,6 +1191,7 @@
         "xp",
         "sizzle",
         "venom",
+        "liquid",
         "shine",
         "sparkle",
         "confetti",
@@ -1192,6 +1201,8 @@
         "drizzle",
         "slash",
         "jelly",
+        "loaded",
+        "gleam",
         "squirt"
        ],
        "description": "the animation when a bar fills up (and its small one on each step forward)"

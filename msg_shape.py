@@ -5,7 +5,7 @@ A *spec* is a plain JSON dict (so the OBS page gets the very same thing):
 
     {"box": {"corners": {"ts": ["square", 0], "te": ["cut", 6], "be": ["cut", 12], "bs": ["round", 14]},
              "slant": 0, "pad": [12, 7] | None, "path": [["0","0"], ["w-6","0"], …] | None},
-     "tab": {"corners": {"ts": ["round", 10], "te": ["cut", 9]}, "pad": [10, 4] | None, "extra": 0, "path": None},
+     "tab": {"corners": {"ts": ["round", 10], "te": ["cut", 9]}, "pad": [10, 4] | None, "extra": 0, "full": False, "path": None},
      "avatar": {"shape": "circle", "size": 1.0, "ring": 1}, "gap": None, "compact_radius": None,
      "accent": None | {"side": "start", "width": 3, "color": "#ff4655"},
      "frame": None | {"image": "frame.png", "slice": [12, 12, 12, 12]}}
@@ -130,6 +130,8 @@ def parse(d, radius: float, warn: list, color_check=None, image_check=None, wher
             "tab": {"corners": _corners(tab.get("corners"), min(radius, 12.0), ("ts", "te"), f"{where}.tab.corners", warn),
                     "pad": _pair(tab.get("padding"), 0, 30, f"{where}.tab.padding", warn),
                     "extra": _num(tab.get("extra"), 0, 60, 0.0, f"{where}.tab.extra", warn),
+                    "full": tab.get("full") is True or tab.get("full") == "bar",   # the name is the header of one card (no separate tab)
+                    "bar": tab.get("full") == "bar",       # … and that header keeps the tab's own colour and texture
                     "path": _path(tab.get("path"), f"{where}.tab.path", warn)},
             "avatar": {"shape": av.get("shape") if av.get("shape") in AVATARS else "circle",
                        "size": _num(av.get("size"), 0.5, 2.0, 1.0, f"{where}.avatar.size", warn),
@@ -223,7 +225,7 @@ def tab_pts(spec: dict, tw: float, th: float, t: float = 0.0, rtl: bool = False)
         return _formula_pts(tb["path"], tw, th, t, rtl)
     c = dict(tb["corners"])
     c["be"] = c["bs"] = ["square", 0.0]
-    return _rect_pts(c, tw, th + 1)
+    return _rect_pts(c, tw, th - 1 if tb.get("full") else th + 1)      # one card: header and box only touch
 
 
 def box_pts(spec: dict, w: float, hb: float, tw: Optional[float], t: float = 0.0, rtl: bool = False):
@@ -235,6 +237,11 @@ def box_pts(spec: dict, w: float, hb: float, tw: Optional[float], t: float = 0.0
     if tw is not None:
         c["ts"] = ["square", 0.0]
     return _rect_pts(c, w, hb, limit_te=(w - tw) if tw is not None else None)
+
+
+def card_pts(spec: dict, w: float, h: float):
+    """tab.full: header and message box as one outline."""
+    return _rect_pts({**spec["box"]["corners"], **{k: spec["tab"]["corners"][k] for k in ("ts", "te")}}, w, h)
 
 
 def _slant(pts, slant: float, oy: float, h: float):
@@ -276,6 +283,8 @@ def paths(spec: dict, x: float, y: float, w: float, h: float, tw: float, th: flo
     body_path = poly(bp, 0.0, th - 1, w)
     tab = QRectF(x + w - tw if rtl else x, y, tw, th)
     body = QRectF(x, y + th - 1, w, hb)
+    if spec["tab"].get("full") and not spec["tab"].get("path") and not spec["box"].get("path"):
+        return tab, body, poly(_slant(card_pts(spec, w, h), sl, 0.0, h), 0.0, 0.0, w), tab_path, body_path
     return tab, body, tab_path.united(body_path), tab_path, body_path
 
 
