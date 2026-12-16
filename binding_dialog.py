@@ -671,6 +671,7 @@ class BindingDialog(_ScrollDialog):
         root.addWidget(self.bar)
 
         self._cardify(root)
+        root.addStretch()                             # spare height goes under the cards, not into them
         btns = self.buttons
         btns.addStretch()
         cancel = QPushButton("Cancel")
@@ -707,6 +708,19 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.don_min)
         r.addStretch()
         v.addLayout(r)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Message says"))
+        self.don_word = QLineEdit()
+        self.don_word.setProperty("noTranslate", True)
+        self.don_word.setPlaceholderText(T("anything – or a word, e.g. jump"))
+        self.don_word.setToolTip(T("Only donations whose message says this start the trigger. Empty: every donation does."))
+        self.don_word.textChanged.connect(lambda s: self.don_match.setEnabled(bool(s.strip())))
+        r.addWidget(self.don_word, 2)
+        self.don_match = QComboBox()
+        for k, t in MATCH_MODES.items():
+            self.don_match.addItem(t, k)
+        r.addWidget(self.don_match, 3)
+        v.addLayout(r)
         self.don_hint = QLabel()
         self.don_hint.setProperty("noTranslate", True)
         self.don_hint.setWordWrap(True)
@@ -742,9 +756,7 @@ class BindingDialog(_ScrollDialog):
             hint = T("From the chat of your connected channels.")
         self.don_hint.setText(hint)
         if hasattr(self, "_min_w") and self.isVisible():
-            import theme
-            theme.fit_number_boxes(self)
-            self._fit_screen()
+            QTimer.singleShot(0, self._fit)           # once the hidden / shown parts have been laid out
 
     def _build_media(self, root):
         """Settings for the "Show a picture / GIF / video" action."""
@@ -836,6 +848,9 @@ class BindingDialog(_ScrollDialog):
         self.source.setCurrentIndex(max(0, self.source.findData(b.source)))
         self.don_from.setCurrentIndex(max(0, self.don_from.findData(b.donate_from)))
         self.don_min.setValue(b.min_amount)
+        self.don_word.setText(b.donate_word)
+        self.don_match.setCurrentIndex(max(0, self.don_match.findData(b.match)))
+        self.don_match.setEnabled(bool(b.donate_word))
         i = self.match.findData(b.match)
         self.match.setCurrentIndex(max(0, i))
         self.key.setText(b.key)
@@ -989,7 +1004,8 @@ class BindingDialog(_ScrollDialog):
             allowed_roles={r for r, cb in self.role_cb.items() if cb.isChecked()} or set(ROLES),
             threshold=self.threshold.value(),
             weights={r: sp.value() for r, sp in self.weight.items()},
-            match=self.match.currentData(), cooldown=self.cooldown.value(),
+            donate_word=self.don_word.text().strip() if don else "",
+            match=(self.don_match if don else self.match).currentData(), cooldown=self.cooldown.value(),
             unique_users=self.unique.isChecked(), hold_ms=self.hold.value(),
             repeat=self.repeat.value(), enabled=getattr(self, "_enabled", True),
             group=self.group.currentText().strip() or "General",

@@ -121,6 +121,7 @@ class Binding:
     source: str = "word"           # what starts it, see SOURCES
     donate_from: str = "toman"     # source "donate": which donations, see DONATE_FROM
     min_amount: int = 0            # … and the smallest one that counts (0 = any), in that kind's own unit
+    donate_word: str = ""          # … and what the donor's message must say, see `match` ("" = anything)
 
     # runtime state (not saved)
     acc: int = field(default=0, init=False, repr=False)
@@ -133,18 +134,18 @@ class Binding:
         self._users.clear()
 
     def title(self) -> str:
-        """The trigger's name in the list, on its bar and in the log: its word, or "💰 Donation from 50,000 Toman"."""
+        """The trigger's name in the list, on its bar and in the log: its word, or "💰 Donation from 50,000 Toman: jump"."""
         if self.source != "donate":
             return self.word
         from i18n import T
         _label, short, unit = DONATE_FROM.get(self.donate_from, DONATE_FROM["toman"])
         s = "💰 " + T(short)
-        if not unit or self.min_amount <= 0:
-            return s
-        return T("{what} from {n}").format(what=s, n=f"{self.min_amount:,} {T(unit)}")
+        if unit and self.min_amount > 0:
+            s = T("{what} from {n}").format(what=s, n=f"{self.min_amount:,} {T(unit)}")
+        return s + (f": ⁨{self.donate_word}⁩" if self.donate_word else "")      # isolated: it can be in either direction
 
-    def why_not_donation(self, don: tuple) -> str:
-        """"" when the donation (kind, amount) counts for this trigger, else why it doesn't (for the test log)."""
+    def why_not_donation(self, don: tuple, norm_text: str = "") -> str:
+        """"" when the donation (kind, amount) with this message counts for this trigger, else why it doesn't (for the test log)."""
         kind, amount = don
         if self.donate_from != "any" and kind != self.donate_from:
             return f"it waits for '{self.donate_from}', this is '{kind}'"
@@ -153,12 +154,16 @@ class Binding:
                 return "the amount isn't known in this unit"
             if amount < self.min_amount:
                 return f"{amount:,} is under its minimum of {self.min_amount:,}"
+        if self.donate_word and not self._says(self.donate_word, norm_text):
+            return "the donor's message doesn't say its word" if norm_text else "the donation has no message"
         return ""
 
     def matches(self, norm_text: str) -> bool:
-        if self.source != "word":
-            return False
-        w = normalize(self.word)
+        return self.source == "word" and self._says(self.word, norm_text)
+
+    def _says(self, word: str, norm_text: str) -> bool:
+        """Does the text say *word*, the way `match` asks for?"""
+        w = normalize(word)
         if not w or not norm_text:
             return False
         if self.match == "exact":
@@ -208,7 +213,8 @@ class Binding:
                 "media_path": self.media_path, "media_size": self.media_size, "media_pos": self.media_pos,
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
                 "media_obs": self.media_obs,
-                "source": self.source, "donate_from": self.donate_from, "min_amount": self.min_amount}
+                "source": self.source, "donate_from": self.donate_from, "min_amount": self.min_amount,
+                "donate_word": self.donate_word}
 
     @staticmethod
     def from_dict(d: dict) -> "Binding":
@@ -239,6 +245,7 @@ class Binding:
             source=d.get("source") if d.get("source") in SOURCES else "word",
             donate_from=d.get("donate_from") if d.get("donate_from") in DONATE_FROM else "toman",
             min_amount=max(0, min(MAX_AMOUNT, int(d.get("min_amount") or 0))),
+            donate_word=str(d.get("donate_word") or "").strip(),
         )
 
 
@@ -352,10 +359,11 @@ class BindingManager:
         name = (msg.get("username") or "").strip().lower()
         user = f"{msg.get('platform')}:{name}"
         fired, why = [], msg.setdefault("_why", [])
+        says = normalize((msg.get("ev") or {}).get("note") or "")
         for b in self.bindings:
             if b.source != "donate":
                 continue
-            no = ("it is switched off (or its group is)" if not self.is_active(b) else b.why_not_donation(don)
+            no = ("it is switched off (or its group is)" if not self.is_active(b) else b.why_not_donation(don, says)
                   or ("it is cooling down" if b.cooling() else "")
                   or ("this donor already counted this round" if b.unique_users and name and user in b._users else ""))
             if no:

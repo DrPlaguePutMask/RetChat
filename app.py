@@ -1379,10 +1379,10 @@ class MainWindow(QMainWindow):
                 self.log_activity(f"✗ {DONATION_SITES[site]}: " + T(text).format(**args), error=True)
         self.donation_panel.refresh(site)
 
-    def test_donation(self, site: str, amount: int):
+    def test_donation(self, site: str, amount: int, note: str = ""):
         self.log_activity(T("Test donation in 3 s – switch to your game now"))
         QTimer.singleShot(3000, lambda: self.on_message(
-            self.donations.test_msg(site, amount, T("Test"), T("This is a test donation"))))
+            self.donations.test_msg(site, amount, T("Test"), note)))
 
     LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("motion", "🎬", "Motion"),
                      ("bots", "🤖", "Bots"), ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("obs", "📺", "OBS"),

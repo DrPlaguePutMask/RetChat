@@ -214,7 +214,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Group** | Which group the trigger belongs to. Type a new name to create a group. |
 | **What starts it** | **A word in chat** or **A donation**. |
 | **A word in chat** | The word, plus how it must match: whole message, contains the word, contains the text anywhere, or starts with the word. Persian and Arabic letter variants (ی/ي, ک/ك) are treated as the same. |
-| **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit, Sibmo and Aparat itself), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Smallest amount** (not for Super Chats, which come in many currencies). Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
+| **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit, Sibmo and Aparat itself), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Smallest amount** (not for Super Chats, which come in many currencies). **Message says** (optional): only donations whose message has this word count, e.g. `jump` – so different words in a donation can do different things. Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
 | **…then** | What happens when the trigger fires (see *Actions* below). |
 | **Key** | For *Press a key*: the key, key combination or mouse button. Click **⏺ Record** and press it, or type it (e.g. `Ctrl+F1`, `Space`, `MouseLeft`). For *Block keys*: one or more keys separated by commas (e.g. `W, A, S, D` or `MouseLeft`). |
 | **Hold for / Repeat** | For *Press a key*: how long the key is held (games often need 50–150 ms) and how many times it's pressed. |
@@ -252,7 +252,7 @@ The **Donations** tab connects the sites your viewers donate on. Their donations
 | **Sibmo** | Your API key (needs an active Sibmo plan) – **or** no key: Sibmo's alert tool open in OBS on the same PC | Checked every 5 seconds, or instant with the alert tool |
 
 - Put your key in and the site is switched on. The mark next to its name says **Connected** or **Not connected**; the line under it says why.
-- **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site.
+- **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site. Its **Message** is for trying a trigger's word.
 - Donations in dollars or crypto count with the Toman value the site gives them; the card shows both.
 - Donations made before RetChat started never fire, and a donation never counts twice.
 

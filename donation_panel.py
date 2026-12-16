@@ -241,6 +241,13 @@ class DonationPanel(QWidget):
         self.test_amount.setSuffix(" Toman")
         r.addWidget(self.test_amount, 1)
         lay.addLayout(r)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Message"))
+        self.test_note = QLineEdit(T("This is a test donation"))
+        self.test_note.setMaxLength(300)
+        self.test_note.setToolTip("Type a trigger's word here to try a donation trigger that needs one")
+        r.addWidget(self.test_note, 1)
+        lay.addLayout(r)
         h = QLabel("Shows a donation card and starts your triggers like a real one (only \"Shut down the PC\" is "
                    "skipped). Nothing is sent to the site, and the site doesn't have to be on.")
         h.setWordWrap(True)
@@ -252,7 +259,7 @@ class DonationPanel(QWidget):
         p, n = self.test_site.currentData(), self.test_amount.value()
         self.test_btn.setEnabled(False)
         QTimer.singleShot(3000, lambda: self.test_btn.setEnabled(True))
-        self.on_test(p, n)
+        self.on_test(p, n, self.test_note.text().strip())
 
     # ── log (test versions) ──
     def _log_card(self) -> QWidget:

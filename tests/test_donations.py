@@ -205,6 +205,26 @@ class Triggers(unittest.TestCase):
         self.assertEqual(bm.process(event("aparat", toman=5)), [b])
         self.assertEqual(bm.process(event("aparat", toman=5)), [])
 
+    def test_word_in_the_message(self):
+        say = lambda bm, note, **k: bool(bm.process(event("donofa", provider="donofa", toman=60000, note=note, **k)))
+        bm, b = self.bm(min_amount=50000, donate_word="Jump", match="word")
+        self.assertEqual([say(bm, t) for t in ("please JUMP now!", "jumping", "hello", "")], [True, False, False, False])
+        self.assertFalse(bm.process(event("donofa", provider="donofa", toman=100, note="jump")))     # too small
+        self.assertFalse(bm.process({"platform": "kick", "username": "u", "text": "jump", "role": ["regular"]}))   # chat
+        self.assertEqual(b.title(), "💰 Donation from 50,000 Toman: \u2068Jump\u2069")
+        self.assertEqual(Binding.from_dict(b.to_dict()).to_dict(), b.to_dict())
+        bm, b = self.bm(donate_word="بپر", match="exact")
+        self.assertEqual([say(bm, t) for t in ("بپر", " بپر ", "بپر لطفا")], [True, True, False])
+        bm, b = self.bm(donate_word="كيك ١", match="contains")              # Arabic letters and digits
+        self.assertTrue(say(bm, "سلام کیک ۱ بده"))
+        # two triggers, two words: only the right one
+        bm, b = self.bm(donate_word="jump", match="word")
+        c = Binding(word="", key="b", source="donate", donate_word="shoot", match="word")
+        bm.bindings.append(c)
+        self.assertEqual(bm.process(event("sibmo", provider="sibmo", toman=5, note="shoot him")), [c])
+        bm, b = self.bm(donate_from="kicks", donate_word="jump", match="word")
+        self.assertTrue(bm.process(event("kick", kicks=5, amount="5 Kicks", note="jump")))
+
     def test_word_triggers_as_before(self):
         old = {"word": "shot", "key": "MouseLeft", "threshold": 100, "match": "exact",
                "weights": {"moderator": 100, "subscription": 75, "vip": 50, "regular": 25}}
