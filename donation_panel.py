@@ -147,18 +147,6 @@ class DonationPanel(QWidget):
         r.addWidget(eye)
         lay.addWidget(key_row)
         w["key"], w["key_row"] = key, key_row
-        if p == "reymit":
-            r = QHBoxLayout()
-            r.addWidget(QLabel("Reymit sends amounts in"))
-            w["unit"] = QComboBox()
-            w["unit"].addItem("Toman", "toman")
-            w["unit"].addItem("Rial", "rial")
-            w["unit"].setCurrentIndex(w["unit"].findData(c["unit"]))
-            w["unit"].setToolTip("Compare \"Last donation\" below with your Reymit panel: if it is 10 times too big, "
-                                 "choose Rial; if it is 10 times too small, choose Toman.")
-            r.addWidget(w["unit"])
-            r.addStretch()
-            lay.addLayout(r)
         hint = QLabel()
         hint.setProperty("noTranslate", True)
         hint.setWordWrap(True)
@@ -178,9 +166,8 @@ class DonationPanel(QWidget):
         self.rows[p] = w
         on.toggled.connect(lambda v: self._change(p))
         key.editingFinished.connect(lambda: self._change(p))
-        for k in ("mode", "unit"):
-            if k in w:
-                w[k].currentIndexChanged.connect(lambda _=0: self._change(p))
+        if "mode" in w:
+            w["mode"].currentIndexChanged.connect(lambda _=0: self._change(p))
         return fr
 
     def _change(self, p: str):
@@ -193,9 +180,8 @@ class DonationPanel(QWidget):
             w["on"].setChecked(True)
             w["on"].blockSignals(False)
         new = {"on": w["on"].isChecked(), "key": k}
-        for f in ("mode", "unit"):
-            if f in w:
-                new[f] = w[f].currentData()
+        if "mode" in w:
+            new["mode"] = w["mode"].currentData()
         if not self.don.set(p, **new):
             QMessageBox.warning(self, "RetChat", T("The key could not be saved safely. It works until RetChat closes; "
                                                    "enter it again next time."))
@@ -331,7 +317,6 @@ class DonationPanel(QWidget):
             sites.append(f"{NAMES[p]}: {'on' if c['on'] else 'off'}, {st[0]}, "
                          f"{'key entered' if c['key'] else 'no key'}"
                          + (f", mode: {c['mode']}" if p == "sibmo" else "")
-                         + (f", unit: {c['unit']}" if p == "reymit" else "")
                          + f" – {st[1].format(**st[2])}")
         log = self.don.log
         return log.clean("\n".join([self.log_header, time.strftime("Saved %Y-%m-%d %H:%M:%S %z"), *sites, "",

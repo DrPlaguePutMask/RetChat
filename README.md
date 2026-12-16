@@ -247,12 +247,13 @@ The **Donations** tab connects the sites your viewers donate on. Their donations
 
 | Site | What you need | How fast |
 |---|---|---|
-| **Donofa** | Your API key | Instant. If the instant connection or one of Donofa's two addresses fails, RetChat uses the other ways by itself. |
-| **Reymit** | Your API Token (Reymit panel ▸ Settings ▸ Miscellaneous). Compare **Last donation** with your panel and pick **Toman** or **Rial**. | Checked every 10 seconds |
+| **Donofa** | Your API key | Checked every 5 seconds, and instant when Donofa's live connection reports it. If one of Donofa's two addresses fails, RetChat uses the other by itself. |
+| **Reymit** | Your API Token (Reymit panel ▸ Settings ▸ Miscellaneous). | Checked every 10 seconds |
 | **Sibmo** | Your API key (needs an active Sibmo plan) – **or** no key: Sibmo's alert tool open in OBS on the same PC | Checked every 5 seconds, or instant with the alert tool |
 
 - Put your key in and the site is switched on. The mark next to its name says **Connected** or **Not connected**; the line under it says why.
 - **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site.
+- Donations in dollars or crypto count with the Toman value the site gives them; the card shows both.
 - Donations made before RetChat started never fire, and a donation never counts twice.
 
 ### Appearance tab

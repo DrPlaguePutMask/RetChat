@@ -3,8 +3,8 @@
     python tests/test_donations.py -v
 
 A fake server on this PC plays Donofa, Reymit and Sibmo: every address in donations.py is pointed at it, so the real
-sites are never contacted.  Donofa's and Sibmo's payloads follow their public docs; Reymit's are GUESSES (its docs
-don't show the answer)."""
+sites are never contacted.  Donofa's and Reymit's payloads have the shape of real answers (December 2026) with made-up
+people; Sibmo's follow its public docs."""
 import asyncio
 import json
 import os
@@ -34,17 +34,27 @@ dn.resolve_proxy = lambda spec: None                      # never through this P
 KEY = "0f3e2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6"
 
 
-def donofa(i=501, amount=500000, name="Ali", **kw):       # donofa.com/docs, "donate.created"
+def donofa(i=501, amount=500000, name="Ali", **kw):       # /api/v2/donates, and "donate.created"
     return {"id": i, "type": "IRT", "currency": "IRT", "amount": amount, "name": name, "message": "Keep going!",
-            "phone": "+989121234567", "email": "ali@example.com", "ip": "203.0.113.10", "visible": True,
-            "status": "paid", "meta": {}, "details": {}, "addons": {"voice": False, "tts": False}, "is_visible": True,
-            "created_at": "2026-08-30T10:20:00.000000Z", **kw}
+            "phone": "+989121234567", "email": "ali@example.com", "ip": "203.0.113.10",
+            "visible": {"list": True, "live": True, "name": True, "message": True}, "status": "pending",
+            "meta": {"bank": "SAMAN", "amount": 1101200, "cardPan": "6219-****-1234", "referenceId": "225446589573"},
+            "details": {"irt": amount, "usd": 0.3447657661384855, "credited": {"amount": amount, "currency": "IRT"}},
+            "addons": {"tts": False, "voice": False, "tts_model": None}, "is_visible": 1,
+            "created_at": "2026-08-30T10:20:00.000000Z", "withdrawable_at": "2026-09-03T20:30:00.000000Z", **kw}
 
 
-def donofa_v1(i=501, amount=500000, name="Ali", **kw):    # docs, /api/v1/donates/last
+def donofa_v1(i=501, amount=500000, name="Ali", **kw):    # /api/v1/donates/last
     return {"id": i, "name": name, "email": "ali@example.com", "phone": "+989121234567", "description": "Keep going!",
-            "type": "IRT", "amount": amount, "currency": "IRT", "meta": {}, "status": 1, "is_visible": True,
-            "is_blocked": False, "created_at": "2026-08-30T10:20:00.000000Z", **kw}
+            "type": "IRT", "amount": amount, "currency": "IRT", "meta": {}, "status": 2, "is_visible": 1,
+            "is_blocked": 0, "created_at": "2026-08-30T10:20:00.000000Z", **kw}
+
+
+def reymit(i="1", amount=100000, name="Ali", toman=None, cur="Toman", t=1797306986.8392, **kw):    # last-donates
+    return {"id": i, "user_id": "streamer", "authority": "A0000000", "ref_id": "7786869", "time": t, "amount": amount,
+            "currency": cur, "currency_name": "تومان", "currency_symbol": "ت", "toman_amount": toman or amount,
+            "name": name, "description": "سلام", "censored_name": "", "censored_description": "",
+            "phone": "09121234567", "email": "", "for_goal": "", **kw}
 
 
 def sibmo(name="علی", toman="50000", usd=None, t="1796284800", note="موفق باشی"):      # sibmo.ir/learn/api
@@ -67,13 +77,21 @@ class Parsers(unittest.TestCase):
         m = dn.to_msg(d)
         for private in ("+989121234567", "ali@example.com", "203.0.113.10"):
             self.assertNotIn(private, json.dumps(m))
-        for bad in (donofa(status="pending"), donofa(status="refunded"), donofa_v1(status=2), donofa_v1(status=3),
-                    donofa_v1(is_blocked=True), donofa(amount=None), donofa(amount=0), donofa(amount="inf"), None, [], "x"):
+        for good in (donofa(status="paid"), donofa_v1(), donofa_v1(status=1), donofa(visible=True)):     # pending = paid,
+            self.assertEqual(dn.parse_donofa(good).toman, 500000)                 # but its money can't be withdrawn yet
+        for bad in (donofa(status="refunded"), donofa_v1(status=3), donofa_v1(is_blocked=1), donofa(amount=None),
+                    donofa(amount=0), donofa(amount="inf"), None, [], "x"):
             self.assertIsNone(dn.parse_donofa(bad))
-        h = dn.parse_donofa(donofa(is_visible=False))
+        h = dn.parse_donofa(donofa(visible={"list": True, "live": True, "name": False, "message": False}))
         self.assertEqual((h.name, h.note, h.toman), ("", "", 500000))
-        usd = dn.parse_donofa(donofa(currency="USD", amount=5))
-        self.assertEqual((usd.toman, usd.other), (None, "5.00 USD"))
+        h = dn.parse_donofa(donofa(visible={"list": False, "live": True, "name": True, "message": True}, is_visible=0))
+        self.assertEqual(h.name, "Ali")                    # only hidden from Donofa's own list
+        usd = dn.parse_donofa(donofa(type="international", currency="USD", amount=5, details={"irt": 1478220, "usd": 5}))
+        self.assertEqual((usd.toman, usd.other), (1478220, "5 USD"))
+        c = dn.parse_donofa(donofa(type="crypto", currency="usdtbep20", amount=1, details={"irt": 290114}))
+        self.assertEqual((c.toman, c.other), (290114, "1 USDT"))
+        c = dn.parse_donofa(donofa_v1(type="crypto", currency="usdtbep20", amount=1))
+        self.assertEqual((c.toman, c.other), (None, "1 USDT"))       # v1 doesn't say what it is worth
 
     def test_donofa_list_and_push_are_the_same_donation(self):
         a, b = dn.parse_donofa(donofa()), dn.parse_donofa_list({"status": True, "donates": [donofa_v1()]})[0]
@@ -105,23 +123,22 @@ class Parsers(unittest.TestCase):
                 "name": "x", "amount": "30", "currency": kind}}))
         self.assertIsNone(dn.parse_sibmo_live({"type": "connection", "message": "Donation page connected"}))
 
-    def test_reymit_guesses(self):
-        rows = [{"id": 2, "name": "Sara", "amount": 100000, "message": "hi", "created_at": "2026-12-16T10:00:00Z"},
-                {"id": 1, "name": "Ali", "amount": 50000, "message": "", "created_at": "2026-12-16T09:00:00Z"}]
-        for body in (rows, {"data": rows}, {"success": True, "result": {"donates": rows}}):
-            self.assertEqual([(d.name, d.toman, d.id) for d in dn.parse_reymit_list(body)],
-                             [("Sara", 100000, "2"), ("Ali", 50000, "1")])
-        self.assertEqual(dn.parse_reymit_list(rows, "rial")[0].toman, 10000)
-        self.assertEqual(dn.parse_reymit_list([{"price_x": 1, "Price": "۵۰٬۰۰۰ تومان", "donor": {"name": "رضا"}}])[0].toman, 50000)
-        self.assertEqual(dn.parse_reymit_list([{"toman": 7000}], "rial")[0].toman, 7000)     # the name says the unit
-        self.assertEqual(dn.parse_reymit_list([{"amount": 5, "status": "pending"}]), [])
-        self.assertEqual(dn.parse_reymit_list({"donates": []}), [])
-        # "5 minutes ago" changes between two looks: it must not make an old donation look new
-        a = dn.parse_reymit_list([{"name": "A", "amount": 5, "date": "۵ دقیقه پیش"}])[0]
-        b = dn.parse_reymit_list([{"name": "A", "amount": 5, "date": "۶ دقیقه پیش"}])[0]
-        self.assertEqual(a.keys(), b.keys())
+    def test_reymit(self):
+        a, b = dn.parse_reymit_list({"ok": True, "data": {"donates": [
+            reymit("2", 19, "Sara", 5456800, "USDT_BSC"), reymit("1", 89000, "Ali")]}})
+        self.assertEqual((a.name, a.toman, a.other, a.id), ("Sara", 5456800, "19 USDT", "2"))     # never "19 Toman"
+        self.assertEqual((b.toman, b.other, b.note, b.ts), (89000, "", "سلام", 1797306986.8392))
+        m = dn.to_msg(a)
+        self.assertNotIn("09121234567", json.dumps(m))
+        from events import plain
+        self.assertIn("19 USDT (5,456,800 Toman)", plain(m))
+        c = dn.parse_reymit(reymit(censored_description="سلام ***", censored_name="A***"))
+        self.assertEqual((c.name, c.note), ("A***", "سلام ***"))       # what Reymit's word filter left
+        self.assertEqual(dn.parse_reymit_list({"ok": True, "data": {"donates": []}}), [])
+        with self.assertRaises(dn.KeyRejected):
+            dn.parse_reymit_list({"ok": False, "message": "no"})
         with self.assertRaises(dn.FormatError) as e:
-            dn.parse_reymit_list({"list": [{"foo": 1, "bar": 2}]})
+            dn.parse_reymit_list({"ok": True, "data": {"list": [{"foo": 1}]}})
         self.assertIn("foo", e.exception.args[0])
 
     def test_key_cleaning(self):
@@ -246,13 +263,13 @@ class Storage(unittest.TestCase):
     def test_keys_are_encrypted_and_survive(self):
         f = Path(TMP) / "store.json"
         s = dn.Store(f)
-        s.sites["reymit"].update(on=True, key=KEY, unit="rial")
+        s.sites["reymit"].update(on=True, key=KEY)
         self.assertTrue(s.save())
         self.assertNotIn(KEY, f.read_text(encoding="utf-8"))
         self.assertTrue(s.is_new("sibmo", ["k"]))
         s.save()
         t = dn.Store(f)
-        self.assertEqual((t.sites["reymit"]["key"], t.sites["reymit"]["unit"], t.lost_key), (KEY, "rial", False))
+        self.assertEqual((t.sites["reymit"]["key"], t.sites["reymit"]["on"], t.lost_key), (KEY, True, False))
         self.assertFalse(t.is_new("sibmo", ["k"]))
         d = json.loads(f.read_text(encoding="utf-8"))
         d["sites"]["reymit"]["key"] = "AAAA"               # copied from another PC
@@ -273,7 +290,7 @@ class Storage(unittest.TestCase):
         s = f.read_text(encoding="utf-8")
         for secret in (KEY, "9121234567", "ali@example.com", "203.0.113.10", "abcdef", "x@y.com", "Alireza"):
             self.assertNotIn(secret, s)
-        for useful in ("500000", "Al… (7 letters)", "2026-08-30T10:20:00", "… 6 more", "(KEY)", '"status": "paid"'):
+        for useful in ("500000", "Al… (7 letters)", "2026-08-30T10:20:00", "… 6 more", "(KEY)", '"status": "pending"', "0.3447657661384855"):
             self.assertIn(useful, s)
         self.assertIn("donate.created", dn.DonationLog(f, True).lines[0])     # still there after a restart
         off = dn.DonationLog(Path(TMP) / "off.txt", False)
@@ -390,7 +407,7 @@ class Clients(unittest.IsolatedAsyncioTestCase):
 
     def go(self, p, **cfg):
         self.log.hide(KEY)
-        c = dn.SiteClient(p, {"on": True, "key": KEY, "mode": "key", "unit": "toman", **cfg}, dn.Store(self.file),
+        c = dn.SiteClient(p, {"on": True, "key": KEY, "mode": "key", **cfg}, dn.Store(self.file),
                           self.got.append, lambda p_, s, t, a: (self.lasts if s == "last" else self.states).append(
                 (s, t.format(**a)) if s != "last" else a), self.log)
         t = asyncio.create_task(c.run())
@@ -401,13 +418,13 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         return [m["username"] for m in self.got]
 
     async def test_donofa_instant_and_list_count_once(self):
-        self.a.rows = [donofa_v1(1, name="old")]
+        self.a.rows = [donofa(1, name="old")]
         c, _ = self.go("donofa")
         await until(lambda: c._based and c._ws_up)
         self.assertEqual(self.a.hits[0][1]["Authorization"], f"Api {KEY}")
         await self.a.push(donofa(2, name="new", created_at="2026-08-30T10:30:00.000000Z"))
         await until(lambda: self.got)
-        self.a.rows.insert(0, donofa_v1(2, name="new", created_at="2026-08-30T10:30:00.000000Z"))
+        self.a.rows.insert(0, donofa(2, name="new", created_at="2026-08-30T10:30:00.000000Z"))
         await self.a.push(donofa(2, name="new", created_at="2026-08-30T10:30:00.000000Z"))
         n = len(self.a.hits)
         await until(lambda: len(self.a.hits) >= n + 2)
@@ -415,26 +432,38 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("live", "Connected – donations arrive instantly"), self.states)
         self.assertIn("already counted", "\n".join(self.log.lines))
 
+    async def test_donofa_silent_instant_connection(self):
+        """Seen with a real key: connected, subscribed – and not a word about new donations."""
+        dn.POLL_WHEN_LIVE = 30
+        self.a.rows = [donofa(1, name="old")]
+        c, _ = self.go("donofa")
+        await until(lambda: c._based and c._ws_up)
+        for i in (2, 3):
+            self.a.rows.insert(0, donofa(i, name=f"n{i}", created_at=f"2026-08-30T10:3{i}:00.000000Z"))
+            await until(lambda: len(self.got) == i - 1, 2)         # not only every 30 s
+        self.assertIn(("live", "Connected – checked every 0.1 s"), self.states)
+        self.assertNotIn(("live", "Connected – donations arrive instantly"), self.states)
+
     async def test_donofa_missed_while_the_instant_connection_was_down(self):
-        self.a.rows = [donofa_v1(1, name="old")]
+        self.a.rows = [donofa(1, name="old")]
         c, _ = self.go("donofa")
         await until(lambda: c._based and c._ws_up)
         self.a.push_on = False
         await self.a.drop()
-        self.a.rows.insert(0, donofa_v1(2, name="missed", created_at="2026-08-30T10:30:00.000000Z"))
+        self.a.rows.insert(0, donofa(2, name="missed", created_at="2026-08-30T10:30:00.000000Z"))
         await until(lambda: self.got)
         self.assertEqual(self.names(), ["missed"])
-        await until(lambda: self.states[-1] == ("live", "Connected – checked every 0.1 s"))
+        self.assertEqual(self.states[-1], ("live", "Connected – checked every 0.1 s"))
 
     async def test_second_address_when_the_first_fails(self):
         self.a.push_on = False
         self.a.code, self.a.raw = 502, "<html>bad gateway</html>"
-        self.b.rows = [donofa_v1(1, name="old")]
+        self.b.rows = [donofa(1, name="old")]
         c, _ = self.go("donofa")
         await until(lambda: c._based)
         self.assertEqual(self.states[-1][0], "live")
         before = len(self.a.hits)
-        self.b.rows = [donofa_v1(2, name="n2", created_at="2026-08-30T10:30:00.000000Z")] + self.b.rows
+        self.b.rows = [donofa(2, name="n2", created_at="2026-08-30T10:30:00.000000Z")] + self.b.rows
         await until(lambda: self.got)
         self.assertEqual(len(self.a.hits), before)         # the address that works is asked first from now on
         self.b.code = 500                                   # now both fail
@@ -470,7 +499,7 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         self.a.push_on = False
         self.go("donofa")
         await until(lambda: self.states and self.states[-1][0] == "error")
-        self.assertIn("doesn't accept this key", self.states[-1][1])
+        self.assertEqual(self.states[-1][1], "Donofa refused this key: Invalid API key")       # the site's own words
         self.assertTrue(self.b.hits)                       # the other address was asked too
 
     async def test_sibmo_key(self):
@@ -511,13 +540,15 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         self.assertIn("foo", self.states[-1][1])
 
     async def test_reymit(self):
-        self.a.rows = [{"name": "old", "amount": 10}]
-        c, _ = self.go("reymit", unit="rial")
+        self.a.rows = [reymit("1", name="old")]
+        c, _ = self.go("reymit")
         await until(lambda: c._based)
         self.assertEqual(self.a.hits[0][0], f"/user/{KEY}/donates/last-donates")
-        self.a.rows = [{"name": "new", "amount": 500000}, {"name": "new", "amount": 500000}, *self.a.rows]
-        await until(lambda: len(self.got) == 2)            # two equal ones without id or time: both are real
-        self.assertEqual(self.got[0]["ev"]["toman"], 50000)
+        self.a.rows = [reymit("3", 19, "coin", 5456800, "USDT_BSC", 1797307100.5), reymit("2", 100000, "new", t=1797307000.1),
+                       *self.a.rows]
+        await until(lambda: len(self.got) == 2)
+        self.assertEqual(self.names(), ["new", "coin"])
+        self.assertEqual(self.got[1]["ev"], {"provider": "reymit", "toman": 5456800, "amount": "19 USDT", "note": "سلام"})
 
     async def test_sibmo_alert_tool(self):
         c, _ = self.go("sibmo", mode="tool", key="")

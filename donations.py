@@ -2,10 +2,11 @@
 
 Each site has a small parser (its answer → :class:`Donation`) and a client that runs in the ChatHub's loop:
 
-    Donofa   instant over its WebSocket; the donation list is the safety net (and the fallback).
+    Donofa   the list of donations, every few seconds, and its WebSocket for instant ones.  The WebSocket can be
+             connected and still say nothing (seen with a real key), so it is only trusted once it has delivered.
              Two API addresses (api.donofa.ir / api.donofa.com): when one fails the other is tried.
-    Reymit   the list of the last 50 donations, every few seconds.  Its docs don't show the answer, so the parser
-             accepts the usual field names and the streamer says whether amounts are Toman or Rial.
+    Reymit   the list of the last 50 donations, every few seconds (its docs don't show the answer: the fields here
+             are from a real one, December 2026).
     Sibmo    the list of the last 50 donations (API key), or – without a key – Sibmo's alert tool, which connects
              to this PC (ws://localhost:8083) and reports donations the moment they are shown.
 
@@ -51,8 +52,8 @@ DONOFA_WS = "wss://ws.donofa.com/app/AF5Ed2JK?protocol=7&client=js&version=8.5.0
 SIBMO_PORT = 8083                  # fixed by Sibmo's alert tool
 SIBMO_ORIGINS = ("sibmo.ir",)      # pages that may report donations to this PC (the alert tool's own site)
 
-POLL = {"donofa": 10.0, "reymit": 10.0, "sibmo": 5.0}      # seconds between two looks at the list
-POLL_WHEN_LIVE = 60.0              # Donofa: how often the list is still checked while the instant connection works
+POLL = {"donofa": 5.0, "reymit": 10.0, "sibmo": 5.0}      # seconds between two looks at the list
+POLL_WHEN_LIVE = 30.0              # Donofa: how often the list is still checked once the instant connection has delivered
 RETRY_MAX = 120.0
 OLD_AFTER = 600                    # an unseen donation this much older than the newest known one is an old one
 KEEP_SEEN = 600                    # remembered donations per site
@@ -142,24 +143,34 @@ def _usd(n: Optional[float]) -> str:
     return f"{n:,.2f} USD" if n else ""
 
 
-def parse_donofa(d) -> Optional[Donation]:
-    """One donation: from ``donate.created``, or an item of ``/api/v1/donates/last``.
+def _money(n: Optional[float], currency: str) -> str:
+    """19, "USDT_BSC" → "19 USDT" (which network the coin came through doesn't matter here)."""
+    cur = re.sub(r"^(usdt|usdc).*", r"\1", currency.strip(), flags=re.I).upper()
+    return f"{n:,.2f}".rstrip("0").rstrip(".") + f" {cur[:12]}" if n else ""
 
-    Read in the docs: the field names, "paid" / 1 = paid.  Inferred: IRT = Toman (the docs only use the code).
-    The donor's phone, e-mail and IP that Donofa also sends are dropped here."""
+
+def parse_donofa(d) -> Optional[Donation]:
+    """One donation: an item of ``/api/v2/donates`` or ``donate.created`` (the same shape), or of v1's list.
+
+    "pending" (v1: 2) is a PAID donation whose money can't be withdrawn yet – every new donation starts like that –
+    and "paid" (1) one that can; only the others, such as refunded (3), don't count.  IRT is Toman, and
+    ``details.irt`` is the Toman value of crypto and dollar donations (all seen in real answers, December 2026).
+    The donor's phone, e-mail, IP and card that Donofa also sends are dropped here."""
     if not isinstance(d, dict):
         return None
-    if str(d.get("status", "paid")).lower() not in ("paid", "1", "true") or d.get("is_blocked") is True:
+    if str(d.get("status", "paid")).lower() not in ("paid", "pending", "1", "2") or d.get("is_blocked") in (True, 1):
         return None
     n = num(d.get("amount"))
     if n is None:
         return None
-    cur = str(d.get("currency") or d.get("type") or "IRT").upper()
-    toman = int(n) if cur in ("IRT", "TOMAN") else int(n) // 10 if cur == "IRR" else None
-    hidden = d.get("is_visible") is False or d.get("visible") is False      # counts, but who / what stays private
-    return Donation("donofa", "" if hidden else text(d.get("name"), 60), toman or None,
-                    "" if toman else f"{n:,.2f} {text(cur, 8)}",
-                    "" if hidden else text(d.get("message") or d.get("description"), 500),
+    cur = text(d.get("currency") or d.get("type") or "IRT", 12).upper()
+    details = d.get("details") if isinstance(d.get("details"), dict) else {}
+    irt = num(details.get("irt")) or (n if cur == "IRT" else None)
+    see = d.get("visible") if isinstance(d.get("visible"), dict) else {}      # what may be shown on the stream
+    show = lambda what: see.get("live", True) and see.get(what, True)
+    return Donation("donofa", text(d.get("name"), 60) if show("name") else "", int(irt) if irt else None,
+                    "" if cur == "IRT" else _money(n, cur),
+                    text(d.get("message") or d.get("description"), 500) if show("message") else "",
                     text(d.get("id"), 80), when(d.get("created_at")))
 
 
@@ -204,16 +215,6 @@ def parse_sibmo_live(m) -> Optional[Donation]:
                     text(d.get("message"), 500), "", when(d.get("timestamp") or m.get("timestamp")))
 
 
-# Reymit's docs list the address but show no answer, so EVERYTHING about the fields below is inferred.
-_R_AMOUNT = ("amount_toman", "toman", "amount_rial", "rial", "amount", "price", "value", "donate_amount", "money", "total")
-_R_NAME = ("name", "donator_name", "donor_name", "donator", "donor", "sender", "from", "nickname", "username",
-           "display_name", "full_name", "user")
-_R_NOTE = ("message", "description", "comment", "text", "note", "msg", "body")
-_R_ID = ("id", "_id", "donate_id", "donation_id", "uuid")
-_R_TIME = ("created_at", "createdat", "paid_at", "timestamp", "unixtime", "datetime", "date", "time")
-_R_UNPAID = ("pending", "unpaid", "failed", "canceled", "cancelled", "refunded", "rejected")
-
-
 def _find_list(body, amount_fields) -> List[dict]:
     """The donation list in an answer: the first list (up to 4 levels deep) whose items have an amount."""
     empty, fields = False, set()
@@ -244,34 +245,26 @@ def _find_list(body, amount_fields) -> List[dict]:
     raise FormatError(", ".join(sorted(fields))[:200])
 
 
-def parse_reymit_list(body, unit: str = "toman") -> List[Donation]:
-    rows = _find_list(body, _R_AMOUNT)
-    low = [{str(k).lower(): v for k, v in r.items()} for r in rows]
-    id_field = next((f for f in _R_ID if all(r.get(f) not in (None, "") for r in low)
-                     and len({str(r[f]) for r in low}) == len(low)), None)     # an id only if it is different everywhere
-    out = []
-    for r in low:
-        if str(r.get("status", "")).lower() in _R_UNPAID:
-            continue
-        f = next((f for f in _R_AMOUNT if num(r.get(f)) is not None), None)
-        if f is None:
-            continue
-        n = num(r[f])
-        rial = "rial" in f or ("toman" not in f and unit == "rial")
-        who = next((r[k] for k in _R_NAME if r.get(k)), "")
-        if isinstance(who, dict):
-            who = next((who[k] for k in _R_NAME if isinstance(who.get(k), str) and who[k]), "")
-        raw_t = next((r[k] for k in _R_TIME if r.get(k)), None)
-        ts = when(raw_t)
-        # a date we can't read (Persian calendar) still tells donations apart; "5 minutes ago" must not: it changes
-        extra = text(raw_t, 40) if ts is None and re.search(
-            r"\d{2,4}[-/.]\d{1,2}[-/.]\d{1,2}", str(raw_t or "").translate(_DIGITS)) else ""
-        out.append(Donation("reymit", text(who, 60), max(1, int(n) // 10) if rial else max(1, int(n)), "",
-                            text(next((r[k] for k in _R_NOTE if r.get(k)), ""), 500),
-                            text(r[id_field], 80) if id_field else "", ts, extra))
-    if rows and not out and not any(str(r.get("status", "")).lower() in _R_UNPAID for r in low):
-        raise FormatError(", ".join(sorted({str(k) for r in rows[:3] for k in r}))[:200])
-    return out
+def parse_reymit(d) -> Optional[Donation]:
+    """One item of ``last-donates``.  ``toman_amount`` is the Toman value in every currency; ``amount`` is in the
+    donation's own one (19 USDT …).  ``censored_*`` is filled when Reymit's word filter changed the text: show that."""
+    if not isinstance(d, dict):
+        return None
+    toman, own = num(d.get("toman_amount")), num(d.get("amount"))
+    cur = text(d.get("currency") or "Toman", 12)
+    is_toman = cur.lower() == "toman"
+    toman = toman or (own if is_toman else None)
+    if toman is None and own is None:
+        return None
+    return Donation("reymit", text(d.get("censored_name") or d.get("name"), 60), int(toman) if toman else None,
+                    "" if is_toman else _money(own, cur), text(d.get("censored_description") or d.get("description"), 500),
+                    text(d.get("id"), 80), when(d.get("time")))
+
+
+def parse_reymit_list(body) -> List[Donation]:
+    if isinstance(body, dict) and body.get("ok") is False:                    # inferred: what a wrong token gets
+        raise KeyRejected(text(body.get("message") or body.get("error"), 150))
+    return [p for p in map(parse_reymit, _find_list(body, ("toman_amount", "amount"))) if p]
 
 
 def to_msg(d: Donation, test: bool = False) -> dict:
@@ -290,13 +283,14 @@ def to_msg(d: Donation, test: bool = False) -> dict:
             "test": test}
 
 
-def sample(provider: str, amount: int, name: str, note: str, unit: str = "toman", live: bool = False) -> Donation:
+def sample(provider: str, amount: int, name: str, note: str, live: bool = False) -> Donation:
     """A fake donation that goes through the site's own parser (the "Test" button)."""
     now = int(time.time())
     if provider == "donofa":
         return parse_donofa({"id": f"test-{now}", "type": "IRT", "currency": "IRT", "amount": amount, "name": name,
                              "message": note, "phone": "+980000000000", "email": "test@example.com", "ip": "203.0.113.10",
-                             "visible": True, "status": "paid", "is_visible": True,
+                             "visible": {"list": True, "live": True, "name": True, "message": True},
+                             "status": "pending", "details": {"irt": amount}, "is_visible": 1,
                              "created_at": datetime.now(timezone.utc).isoformat()})
     if provider == "sibmo" and live:
         return parse_sibmo_live({"type": "donation", "subType": "تومان", "timestamp": now * 1000, "data": {
@@ -305,8 +299,8 @@ def sample(provider: str, amount: int, name: str, note: str, unit: str = "toman"
     if provider == "sibmo":
         return parse_sibmo({"name": name, "amount": str(amount), "amount_toman": str(amount), "amount_usd": None,
                             "display_amount": str(amount), "currency": "TOMAN", "description": note, "unixtime": str(now)})
-    return parse_reymit_list({"donates": [{"id": f"test-{now}", "name": name, "message": note, "created_at": now,
-                                           "amount": amount * (10 if unit == "rial" else 1)}]}, unit)[0]
+    return parse_reymit({"id": f"test-{now}", "name": name, "description": note, "time": now + 0.5, "amount": amount,
+                         "currency": "Toman", "toman_amount": amount, "censored_name": "", "censored_description": ""})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -319,9 +313,9 @@ _WORDS = re.compile(r"name|user|donator|donor|sender|from|message|description|co
 _PLAIN = re.compile(r"[\w\-:.+/ ]{0,40}", re.A)
 _IN_TEXT = (
     (re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.]+"), "(e-mail hidden)"),
-    (re.compile(r"(?<!\d)(?:\+98|0098|0)?9\d{9}(?!\d)"), "(phone hidden)"),
+    (re.compile(r"(?<![\d.])(?:\+98|0098|0)?9\d{9}(?!\d)"), "(phone hidden)"),
     (re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])"), "(IP hidden)"),
-    (re.compile(r"(?<!\d)\d{16}(?!\d)"), "(card hidden)"),
+    (re.compile(r"(?<![\d.])\d{16}(?!\d)"), "(card hidden)"),
 )
 
 
@@ -551,12 +545,12 @@ def _dpapi(data: bytes, protect: bool) -> Optional[bytes]:
 
 
 class Store:
-    """{"sites": {donofa: {on, key, mode, unit}}, "seen": {donofa: [hashes]}} – keys encrypted."""
+    """{"sites": {donofa: {on, key, mode}}, "seen": {donofa: [hashes]}} – keys encrypted."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self._lock = threading.RLock()
-        self.sites = {p: {"on": False, "key": "", "mode": "key", "unit": "toman"} for p in PROVIDERS}
+        self.sites = {p: {"on": False, "key": "", "mode": "key"} for p in PROVIDERS}
         self.seen: Dict[str, deque] = {p: deque(maxlen=KEEP_SEEN) for p in PROVIDERS}
         self.lost_key = False                        # a saved key could not be read (other PC / Windows user)
         try:
@@ -570,7 +564,6 @@ class Store:
             c = self.sites[p]
             c["on"] = bool(s.get("on"))
             c["mode"] = "tool" if p == "sibmo" and s.get("mode") == "tool" else "key"
-            c["unit"] = "rial" if s.get("unit") == "rial" else "toman"
             if s.get("key"):
                 try:
                     c["key"] = (_dpapi(base64.b64decode(s["key"]), False) or b"").decode("utf-8")
@@ -609,7 +602,7 @@ class Store:
 # ══════════════════════════════════════════════════════════════════════════════
 
 class KeyRejected(Exception):
-    pass
+    """``args[0]`` = the site's own words about it ("" = none)."""
 
 
 class Busy(Exception):
@@ -648,6 +641,7 @@ class SiteClient:
         self._newest: Optional[float] = None
         self._based = False                          # the first list has been marked as seen
         self._ws_up = False
+        self._ws_works = False                       # it has really delivered a donation
         self._rest = ("connecting", "Connecting…", {})
         self._wake: Optional[asyncio.Event] = None
 
@@ -681,7 +675,7 @@ class SiteClient:
         if s is None or s.closed:
             s = self._sessions[route] = aiohttp.ClientSession(
                 connector=make_tcp_connector(route), headers={"User-Agent": UA, "Accept": "application/json"},
-                timeout=aiohttp.ClientTimeout(total=15, sock_connect=10), cookie_jar=aiohttp.DummyCookieJar())
+                timeout=aiohttp.ClientTimeout(total=10, sock_connect=6), cookie_jar=aiohttp.DummyCookieJar())
         return s
 
     @staticmethod
@@ -692,7 +686,7 @@ class SiteClient:
     # ── asking for the list ──
     def _request(self) -> tuple:
         if self.p == "donofa":
-            return "/api/v1/donates/last", {"Authorization": f"Api {self.key}"}
+            return "/api/v2/donates?page=1&per_page=20", {"Authorization": f"Api {self.key}"}
         if self.p == "sibmo":
             return "/api/?endpoint=recent_donations", {"X-API-Key": self.key}
         return f"/user/{quote(self.key, safe='')}/donates/last-donates", {}
@@ -704,7 +698,7 @@ class SiteClient:
         if self._good in ways:
             ways.remove(self._good)
             ways.insert(0, self._good)
-        failed, refused = {}, set()
+        failed, refused, said = {}, set(), ""
         for way in ways:
             route, host = way
             if host in refused:
@@ -745,9 +739,11 @@ class SiteClient:
                 raise Busy(min(RETRY_MAX, max(15.0, wait or 30.0)))
             if code in (401, 403) or (code == 404 and self.p == "reymit"):   # Reymit's key is part of the address
                 refused.add(host)
+                if isinstance(body, dict):           # e.g. Donofa: "this key doesn't have the permission …"
+                    said = text(body.get("message") or body.get("error"), 150)
             failed[name] = f"HTTP {code}" if code != 200 else "not a list of donations"
         if refused:                                  # an address that answered "wrong key" knows better than a dead one
-            raise KeyRejected()
+            raise KeyRejected(said)
         raise Unreachable(list(failed.items()))
 
     def _parse(self, body) -> List[Donation]:
@@ -755,7 +751,7 @@ class SiteClient:
             return parse_donofa_list(body)
         if self.p == "sibmo":
             return parse_sibmo_list(body)
-        return parse_reymit_list(body, self.cfg.get("unit") or "toman")
+        return parse_reymit_list(body)
 
     def _take_list(self, ds: List[Donation]):
         """The first list only marks what is there; after that, the ones not seen before are new."""
@@ -787,6 +783,9 @@ class SiteClient:
             if known and d.ts and d.ts < known - OLD_AFTER:
                 self.log.add(self.p, "• an unseen but old donation is skipped")
                 continue
+            if self._ws_up:
+                self._ws_works = False
+                self.log.add(self.p, "• the instant connection didn't tell us about this one, the list did")
             self._new(d)
 
     def _new(self, d: Donation):
@@ -808,10 +807,11 @@ class SiteClient:
                 self._take_list(self._parse(await self._ask()))
                 fails = 0
                 self._rest = ("live", "Connected – checked every {n} s", {"n": f"{every:g}"})
-                wait = POLL_WHEN_LIVE if self._ws_up else every
-            except KeyRejected:
-                self._rest = ("error", "{site} doesn't accept this key. Check that you copied all of it.",
-                              {"site": NAMES[self.p]})
+                wait = POLL_WHEN_LIVE if self._ws_up and self._ws_works else every
+            except KeyRejected as exc:
+                said = self.log.clean(exc.args[0]) if exc.args else ""
+                self._rest = ("error", "{site} refused this key: {why}", {"site": NAMES[self.p], "why": said}) if said else \
+                    ("error", "{site} doesn't accept this key. Check that you copied all of it.", {"site": NAMES[self.p]})
                 wait = 300.0
             except Busy as exc:
                 wait = exc.args[0]
@@ -837,7 +837,7 @@ class SiteClient:
     def _tell(self):
         """One state out of the two ways Donofa reaches us (the list and the instant connection)."""
         state, txt, args = self._rest
-        if self._ws_up and state == "live":
+        if self._ws_up and self._ws_works and state == "live":
             self.say("live", "Connected – donations arrive instantly")
         elif self._ws_up and "Can't reach" in txt:
             self.say("live", "Connected – donations arrive instantly (the donation list can't be checked)")
@@ -900,6 +900,7 @@ class SiteClient:
             self.log.add(self.p, "← error:", d)
         elif name == "donate.created":
             self.log.add(self.p, "← donate.created:", d)
+            self._ws_works = True
             don = parse_donofa(d)
             if don is None:
                 self.log.add(self.p, "• not counted: not paid, blocked or without an amount")
@@ -1120,7 +1121,7 @@ class Donations:
     def test_msg(self, p: str, amount: int, name: str, note: str) -> dict:
         c = self.cfg(p)
         self.log.add(p, f"▶ test donation of {amount:,} Toman from the app (not from the site)")
-        return to_msg(sample(p, amount, name, note, c["unit"], c["mode"] == "tool"), test=True)
+        return to_msg(sample(p, amount, name, note, c["mode"] == "tool"), test=True)
 
 
 class _Run:
