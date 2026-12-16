@@ -102,6 +102,39 @@ class KeyCaptureDialog(QDialog):
 BAR_SIZES = ((0.7, "Small"), (1.0, "Normal"), (1.4, "Large"), (2.0, "Huge"))
 
 
+class WrapLabel(QLabel):
+    """A wrapped text that always has exactly the height its words need at its width.
+
+    Qt works that out through its layouts ("height for width") and gets it wrong when texts change or parts are shown
+    and hidden: the rows around it were then squeezed and their letters cut off.  This one tells Qt a fixed height."""
+
+    def __init__(self, text: str = ""):
+        super().__init__(text)
+        self.setWordWrap(True)
+        self._fit()
+
+    def hasHeightForWidth(self) -> bool:
+        return False
+
+    def _fit(self):
+        h = super().heightForWidth(max(40, self.width()))
+        if h > 0 and (h != self.minimumHeight() or h != self.maximumHeight()):
+            self.setFixedHeight(h)
+
+    def setText(self, text: str):
+        super().setText(text)
+        self._fit()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+
 def _sub_head(icon: str, text: str) -> QWidget:
     """A small heading inside a card (e.g. the Progress bar card's "Show" and "Colour" parts)."""
     w = QWidget()
@@ -196,8 +229,7 @@ class BarSettings(QWidget):
         r.addStretch()
         v.addLayout(r)
 
-        self.mixed_hint = QLabel("“mixed” = the triggers differ – left as they are unless you change it.")
-        self.mixed_hint.setWordWrap(True)
+        self.mixed_hint = WrapLabel("“mixed” = the triggers differ – left as they are unless you change it.")
         self.mixed_hint.setStyleSheet("color:#8b90a5;font-size:11px")
         self.mixed_hint.hide()
         v.addWidget(self.mixed_hint)
@@ -324,6 +356,16 @@ class _ScrollDialog(QDialog):
         outer.addLayout(self.buttons)
         return root
 
+    def _needs(self) -> int:
+        """The height the contents need."""
+        for w in self._body.findChildren(QWidget):    # no box may be made lower than its text needs
+            if isinstance(w, (QLineEdit, QComboBox, QAbstractSpinBox, QPushButton, QCheckBox)) \
+                    and not isinstance(w.parentWidget(), (QComboBox, QAbstractSpinBox)) \
+                    and w.minimumHeight() != w.maximumHeight() and w.minimumHeight() < w.sizeHint().height():
+                w.setMinimumHeight(w.sizeHint().height())
+        self._body.layout().activate()
+        return self._body.layout().totalSizeHint().height()
+
     def _screen_rect(self):
         scr = self.screen() if self.isVisible() else None
         if scr is None and self.parentWidget() is not None:
@@ -345,7 +387,7 @@ class _ScrollDialog(QDialog):
             h = it.heightForWidth(max(self.width(), self._min_w)) if it.hasHeightForWidth() else it.sizeHint().height()
             extra_h += h + lay.spacing()
         want_w = max(self._min_w, self._body.minimumSizeHint().width() + bar + m.left() + m.right() + 4)
-        want_h = self._body.sizeHint().height() + extra_h + 2
+        want_h = self._needs() + extra_h + 2
         max_w = max(320, av.width() - 40)
         max_h = max(240, av.height() - 60)          # leave room for the title bar
         w, h = min(want_w, max_w), min(want_h, max_h)
@@ -416,9 +458,8 @@ class GroupDialog(_ScrollDialog):
 
         lay = card("📊", "Progress bar – for all triggers in this group")
         n = len(members)
-        note = QLabel(T("Changes here apply to the {n} trigger(s) in this group, and to new ones added to it.").format(n=n))
+        note = WrapLabel(T("Changes here apply to the {n} trigger(s) in this group, and to new ones added to it.").format(n=n))
         note.setProperty("noTranslate", True)
-        note.setWordWrap(True)
         note.setStyleSheet("color:#8b90a5")
         lay.addWidget(note)
         self.bar = BarSettings(group_mode=True)
@@ -692,9 +733,8 @@ class BindingDialog(_ScrollDialog):
             top.setContentsMargins(18, 14, 18, 0)
             top.addWidget(self.sample)
             self.layout().insertLayout(0, top)
-        self.same_note = QLabel()                     # under the settings, right above Cancel / Save
+        self.same_note = WrapLabel()                     # under the settings, right above Cancel / Save
         self.same_note.setProperty("noTranslate", True)
-        self.same_note.setWordWrap(True)
         self.same_note.setStyleSheet("color:#f59e0b;font-size:12px;padding:0 18px")
         self.same_note.hide()
         self.layout().insertWidget(self.layout().count() - 1, self.same_note)
@@ -791,8 +831,7 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.test_btn)
         root.addLayout(r)
         self._build_media(root)
-        self.action_hint = QLabel("")
-        self.action_hint.setWordWrap(True)
+        self.action_hint = WrapLabel("")
         self.action_hint.setObjectName("muted")
         root.addWidget(self.action_hint)
 
@@ -886,9 +925,8 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.don_more)
         r.addStretch()
         v.addLayout(r)
-        self.don_next = QLabel()                      # "From 100,000 Toman on, … starts instead."
+        self.don_next = WrapLabel()                      # "From 100,000 Toman on, … starts instead."
         self.don_next.setProperty("noTranslate", True)
-        self.don_next.setWordWrap(True)
         self.don_next.setObjectName("muted")
         self.don_next.hide()
         v.addWidget(self.don_next)
@@ -901,7 +939,9 @@ class BindingDialog(_ScrollDialog):
         self.don_word_on.setToolTip("Off: every donation of this amount starts the trigger, whatever its message says")
         self.don_word_on.toggled.connect(self._on_word_box)
         v.addWidget(self.don_word_on)
-        r = QHBoxLayout()
+        self.don_word_row = QWidget()                 # only there while the box above is ticked
+        r = QHBoxLayout(self.don_word_row)
+        r.setContentsMargins(0, 0, 0, 0)
         r.addSpacing(22)
         self.don_word = QLineEdit()
         self.don_word.setProperty("noTranslate", True)
@@ -911,7 +951,7 @@ class BindingDialog(_ScrollDialog):
         for k, t in MATCH_MODES.items():
             self.don_match.addItem(t, k)
         r.addWidget(self.don_match, 3)
-        v.addLayout(r)
+        v.addWidget(self.don_word_row)
         r = QHBoxLayout()
         r.addWidget(QLabel("Title on the bar"))
         self.don_name = QLineEdit()
@@ -920,9 +960,8 @@ class BindingDialog(_ScrollDialog):
         self.don_name.setToolTip(T("Your own title for this trigger's bar. Empty: RetChat writes one from the settings."))
         r.addWidget(self.don_name, 1)
         v.addLayout(r)
-        self.don_hint = QLabel()
+        self.don_hint = WrapLabel()
         self.don_hint.setProperty("noTranslate", True)
-        self.don_hint.setWordWrap(True)
         self.don_hint.setObjectName("muted")
         v.addWidget(self.don_hint)
         self.don_go = QPushButton("Go to Donations  →")
@@ -935,9 +974,9 @@ class BindingDialog(_ScrollDialog):
         root.addWidget(self.don_box)
 
     def _on_word_box(self, on: bool):
-        self.don_word.setEnabled(on)
-        self.don_match.setEnabled(on)
+        self.don_word_row.setVisible(on)
         self.don_word.setStyleSheet("")
+        self._fit_soon.start(0)
         if on and self.isVisible():
             self.don_word.setFocus()
 
