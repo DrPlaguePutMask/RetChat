@@ -31,6 +31,9 @@ your report, keep you updated, and credit you in the release notes if you like.
   file's SHA-256 before starting it.
 - RetChat **sends no data anywhere** of its own: it reads public chat and checks GitHub for updates and new theme
   packs (see *Privacy* in the README).
+- **Donation site keys** (Donofa, Reymit, Sibmo) are sent only to their own site, encrypted for your Windows user in
+  `%USERPROFILE%\.retchat2_donations.json`, and never written to logs, exports or backups. A way to read one from
+  anywhere else counts as a security problem.
 - **Theme packs are data only** – JSON, pictures and maths formulas read by RetChat's own parser. Nothing in a pack
   can run code; SVGs with scripts or links are refused, and every downloaded file is checked against its checksum.
   A way around these rules counts as a security problem.

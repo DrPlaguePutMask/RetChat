@@ -475,13 +475,24 @@ class BaseConnector:
 
         *ev* holds the details (reward, amount, months, count, target, viewers, note, color) or a ready
         ``text``. The same event is sometimes sent twice (two Kick channels): repeats within 30 s are dropped."""
-        key = (kind, (user or "").lower(), str(ev.get("reward") or ev.get("amount") or ev.get("text") or "")[:60])
         now = time.time()
+        who = (user or "").lower()
+        key = (kind, who, str(ev.get("reward") or ev.get("amount") or ev.get("text") or "")[:60])
+        if kind == "donate" and not ev.get("text"):      # two real donations in a row must both count
+            if ev.get("toman") and not ev.get("gift"):
+                key = (kind, who, f"toman {ev['toman']}")
+            elif ev.get("rubies") or ev.get("amount"):
+                key = (kind, who, f"{ev.get('rubies') or ev.get('amount')} {eid or ''}")
         recent = getattr(self, "_recent_events", None)
         if recent is None:
             recent = self._recent_events = {}
         if now - recent.get(key, 0) < 30:
             return
+        if kind == "donate" and self.platform == "aparat":
+            # Aparat can tell of one donation in two ways (live status + chat), and one of them may lack the amount
+            near = [k[2] for k, t in recent.items() if k[:2] == key[:2] and now - t < 30]
+            if near and (not key[2] or "" in near):
+                return
         recent[key] = now
         if len(recent) > 300:
             for k in [k for k, t in recent.items() if now - t > 60]:
@@ -737,6 +748,7 @@ class TwitchConnector(BaseConnector):
         if tags.get("bits"):                        # cheer: an event with the message as its note
             note = re.sub(_CHEER_RE, "", text).strip()
             self.emit_event("donate", user, eid=tags.get("id"), amount=f"{tags['bits']} bits", note=note,
+                            bits=int(tags["bits"]) if tags["bits"].isdigit() else None,
                             color=tags.get("color") or None)
             return
         if tags.get("custom-reward-id") or tags.get("msg-id") == "highlighted-message":
@@ -975,6 +987,7 @@ class KickConnector(BaseConnector):
             self.emit_event("donate", (data.get("sender") or {}).get("username") or "",
                             eid=data.get("gift_transaction_id"), gift=g.get("name") or "",
                             amount=f"{int(g.get('amount') or 0):,} Kicks" if g.get("amount") else "",
+                            kicks=int(g.get("amount") or 0) or None,
                             note=data.get("message") or "")
         elif name in ("StreamHostedEvent", "StreamHostEvent"):
             u = data.get("user") or {}

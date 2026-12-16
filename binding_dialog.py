@@ -9,7 +9,8 @@ from PyQt6.QtWidgets import (QAbstractSpinBox, QApplication, QWidget, QCheckBox,
                              QSpinBox, QVBoxLayout)
 
 from i18n import T, translate_tree
-from bindings import ACTIONS, BAR_FIELDS, DEFAULT_WEIGHTS, MATCH_MODES, ROLE_LABELS, ROLES, Binding
+from bindings import (ACTIONS, BAR_FIELDS, DEFAULT_WEIGHTS, DONATE_FROM, MATCH_MODES, MAX_AMOUNT, ROLE_LABELS, ROLES,
+                      SOURCES, Binding)
 from input_block import split_keys
 from media_view import MEDIA_FILTER, POSITIONS, media_kind
 from input_sender import VK_NAMES, parse_key, pretty_key
@@ -488,7 +489,7 @@ class BindingDialog(_ScrollDialog):
         l.setObjectName("h2")
         lay.addWidget(l)
 
-    CARD_ICONS = {"Group": "📁", "When chat says…": "💬", "…then": "⚡", "Who counts, and how much": "👥",
+    CARD_ICONS = {"Group": "📁", "What starts it": "💬", "…then": "⚡", "Who counts, and how much": "👥",
                   "Progress bar": "📊"}
 
     def _cardify(self, root: QVBoxLayout):
@@ -497,6 +498,7 @@ class BindingDialog(_ScrollDialog):
         while root.count():
             items.append(root.takeAt(0))
         card = None
+        self._card_titles = {}                        # heading → its label (the last card's changes with the source)
         for it in items:
             w = it.widget()
             if isinstance(w, QFrame) and w.frameShape() == QFrame.Shape.HLine:
@@ -517,6 +519,8 @@ class BindingDialog(_ScrollDialog):
                 head.addWidget(ic)
                 t = QLabel(T(w.text()))
                 t.setStyleSheet("font-weight:700;font-size:13px;color:#e6e8ef")
+                t.setProperty("noTranslate", True)
+                self._card_titles[w.text()] = t
                 head.addWidget(t, 1)
                 card.addLayout(head)
                 root.addWidget(fr)
@@ -543,8 +547,15 @@ class BindingDialog(_ScrollDialog):
         gr.addWidget(self.group, 1)
         root.addLayout(gr)
 
-        self._section(root, "When chat says…")
-        r = QHBoxLayout()
+        self._section(root, "What starts it")
+        self.source = QComboBox()
+        for k, v in SOURCES.items():
+            self.source.addItem(v, k)
+        self.source.currentIndexChanged.connect(self._on_source)
+        root.addWidget(self.source)
+        self.word_row = QWidget()
+        r = QHBoxLayout(self.word_row)
+        r.setContentsMargins(0, 0, 0, 0)
         self.word = QLineEdit()
         self.word.setPlaceholderText("e.g.  gg   or   سلام")
         r.addWidget(self.word, 2)
@@ -552,7 +563,8 @@ class BindingDialog(_ScrollDialog):
         for k, v in MATCH_MODES.items():
             self.match.addItem(v, k)
         r.addWidget(self.match, 3)
-        root.addLayout(r)
+        root.addWidget(self.word_row)
+        self._build_donation(root)
 
         self._section(root, "…then")
         self.action = QComboBox()
@@ -614,7 +626,9 @@ class BindingDialog(_ScrollDialog):
         root.addWidget(line)
 
         self._section(root, "Who counts, and how much")
-        grid = QGridLayout()
+        self.role_box = QWidget()
+        grid = QGridLayout(self.role_box)
+        grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(14)
         grid.addWidget(QLabel("Role"), 0, 0)
         hdr = QLabel("Points per message")
@@ -629,10 +643,12 @@ class BindingDialog(_ScrollDialog):
             self.role_cb[role], self.weight[role] = cb, sp
             grid.addWidget(cb, i, 0)
             grid.addWidget(sp, i, 1)
-        root.addLayout(grid)
+        root.addWidget(self.role_box)
 
         r = QHBoxLayout()
-        r.addWidget(QLabel("Fire when points reach"))
+        self.thr_lbl = QLabel("Fire when points reach")
+        self.thr_lbl.setProperty("noTranslate", True)     # set by _on_source, like the next check box
+        r.addWidget(self.thr_lbl)
         self.threshold = QSpinBox()
         self.threshold.setRange(1, 100_000_000)
         r.addWidget(self.threshold)
@@ -647,7 +663,8 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.cooldown)
         r.addStretch()
         root.addLayout(r)
-        self.unique = QCheckBox("Each viewer counts only once per round (stops one person spamming)")
+        self.unique = QCheckBox()
+        self.unique.setProperty("noTranslate", True)
         root.addWidget(self.unique)
         self._section(root, "Progress bar")
         self.bar = BarSettings()
@@ -664,6 +681,82 @@ class BindingDialog(_ScrollDialog):
         ok.clicked.connect(self._accept)
         btns.addWidget(cancel)
         btns.addWidget(ok)
+
+    def _build_donation(self, root):
+        """Settings for "A donation" as the start: which ones, and from which amount."""
+        self.don_box = QWidget()
+        v = QVBoxLayout(self.don_box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Which"))
+        self.don_from = QComboBox()
+        for k, (text, _short, _unit) in DONATE_FROM.items():
+            self.don_from.addItem(text, k)
+        self.don_from.currentIndexChanged.connect(self._on_source)
+        r.addWidget(self.don_from, 1)
+        v.addLayout(r)
+        r = QHBoxLayout()
+        self.don_min_lbl = QLabel("Smallest amount")
+        r.addWidget(self.don_min_lbl)
+        self.don_min = QSpinBox()
+        self.don_min.setRange(0, MAX_AMOUNT)
+        self.don_min.setGroupSeparatorShown(True)
+        self.don_min.setSpecialValueText("Any amount")
+        self.don_min.setToolTip("Smaller donations don't count for this trigger")
+        r.addWidget(self.don_min)
+        r.addStretch()
+        v.addLayout(r)
+        r = QHBoxLayout()
+        self.don_hint = QLabel()
+        self.don_hint.setProperty("noTranslate", True)
+        self.don_hint.setWordWrap(True)
+        self.don_hint.setObjectName("muted")
+        r.addWidget(self.don_hint, 1)
+        self.don_sites = QPushButton("Donation sites…")
+        self.don_sites.setAutoDefault(False)
+        self.don_sites.setToolTip("Connect Donofa, Reymit and Sibmo")
+        self.don_sites.clicked.connect(self._open_sites)
+        r.addWidget(self.don_sites)
+        v.addLayout(r)
+        root.addWidget(self.don_box)
+
+    def _open_sites(self):
+        self.parent().open_donations(self)
+        self._on_source()
+
+    def _on_source(self, *_):
+        don = self.source.currentData() == "donate"
+        self.word_row.setVisible(not don)
+        self.don_box.setVisible(don)
+        self.role_box.setVisible(not don)
+        self._card_titles["Who counts, and how much"].setText(T("How many" if don else "Who counts, and how much"))
+        self.thr_lbl.setText(T("Fire after this many donations" if don else "Fire when points reach"))
+        self.unique.setText(T("Each donor counts only once per round" if don else
+                              "Each viewer counts only once per round (stops one person spamming)"))
+        kind = self.don_from.currentData()
+        unit = DONATE_FROM[kind][2]
+        self.don_min.setVisible(bool(unit))
+        self.don_min_lbl.setVisible(bool(unit))
+        self.don_min.setSuffix(" " + T(unit) if unit else "")
+        self.don_min.setSingleStep(10_000 if kind == "toman" else 10)
+        sites = getattr(self.parent(), "donation_sites_on", None)
+        self.don_sites.setVisible(kind in ("toman", "any") and sites is not None)
+        on = sites() if sites else []
+        if kind == "superchat":
+            hint = T("Super Chats come in many currencies, so every one of them counts.")
+        elif kind in ("toman", "any") and sites is not None and not on:
+            hint = T("No donation site is switched on yet – only donations on Aparat itself count.") if kind == "toman" \
+                else T("No donation site is switched on yet.")
+        elif kind in ("toman", "any") and on:
+            hint = T("Switched on: {sites}").format(sites=", ".join(on))
+        else:
+            hint = T("From the chat of your connected channels.")
+        self.don_hint.setText(hint)
+        if hasattr(self, "_min_w") and self.isVisible():
+            import theme
+            theme.fit_number_boxes(self)
+            self._fit_screen()
 
     def _build_media(self, root):
         """Settings for the "Show a picture / GIF / video" action."""
@@ -752,6 +845,9 @@ class BindingDialog(_ScrollDialog):
             self.group.addItem(b.group)
         self.group.setCurrentText(b.group)
         self.word.setText(b.word)
+        self.source.setCurrentIndex(max(0, self.source.findData(b.source)))
+        self.don_from.setCurrentIndex(max(0, self.don_from.findData(b.donate_from)))
+        self.don_min.setValue(b.min_amount)
         i = self.match.findData(b.match)
         self.match.setCurrentIndex(max(0, i))
         self.key.setText(b.key)
@@ -776,6 +872,7 @@ class BindingDialog(_ScrollDialog):
         self.unique.setChecked(b.unique_users)
         self._enabled = b.enabled
         self.bar.load([b])
+        self._on_source()
 
     def _act(self) -> str:
         return self.action.currentData() or "press"
@@ -874,7 +971,8 @@ class BindingDialog(_ScrollDialog):
         tick()
 
     def _accept(self):
-        if not self.word.text().strip():
+        don = self.source.currentData() == "donate"
+        if not don and not self.word.text().strip():
             self.word.setFocus()
             self.word.setStyleSheet("border-color:#ef4444;")
             return
@@ -890,15 +988,17 @@ class BindingDialog(_ScrollDialog):
                 self.media_err.setText(T("⚠  Tick 'On my screen' and/or 'On stream'"))
                 self.media_err.setVisible(True)
                 return
-        if not any(cb.isChecked() for cb in self.role_cb.values()):
+        if not don and not any(cb.isChecked() for cb in self.role_cb.values()):
             self.key_err.setText(T("⚠  Allow at least one role"))
             return
         self.accept()
 
     def binding(self) -> Binding:
+        don = self.source.currentData() == "donate"
         return Binding(
-            word=self.word.text().strip(), key=self.key.text().strip(),
-            allowed_roles={r for r, cb in self.role_cb.items() if cb.isChecked()},
+            word="" if don else self.word.text().strip(), key=self.key.text().strip(),
+            source=self.source.currentData(), donate_from=self.don_from.currentData(), min_amount=self.don_min.value(),
+            allowed_roles={r for r, cb in self.role_cb.items() if cb.isChecked()} or set(ROLES),
             threshold=self.threshold.value(),
             weights={r: sp.value() for r, sp in self.weight.items()},
             match=self.match.currentData(), cooldown=self.cooldown.value(),

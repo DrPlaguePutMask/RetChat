@@ -36,6 +36,10 @@ python -m pip install -r requirements-build.txt
 python -m PyInstaller RetChat2.spec --noconfirm
 ```
 
+To give someone a **test version** with the donation log (*Donation sites ▸ Log for testing*), set
+`$env:RETCHAT_TEST_BUILD = "1"` first; the exe then has `_test` in its name. From source: `$env:RETCHAT_TEST = "1"`.
+Tests for donations (made-up payloads, no real site is contacted): `python tests/test_donations.py`.
+
 The exe appears in `dist/`. Official releases are built by GitHub Actions from a version tag
 (`.github/workflows/release.yml`) – please don't attach your own builds to issues as "fixed versions".
 

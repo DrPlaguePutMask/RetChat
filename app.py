@@ -51,6 +51,7 @@ from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
 from obs_server import ObsServer
 from progress import GlowBar, ProgressStrip
+from donations import NAMES as DONATION_SITES, DonationLog, Donations
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 from games_ui import GamesController
@@ -304,6 +305,10 @@ def resource(rel: str) -> str:
     return os.path.join(base, rel)
 
 
+# A test version (built with RETCHAT_TEST_BUILD=1, or started with RETCHAT_TEST=1) shows the donation log.
+TEST_BUILD = bool(os.environ.get("RETCHAT_TEST")) or os.path.exists(resource("test_build.txt"))
+
+
 def app_logo() -> str:
     """The app icon: the new logo/app.png (or app.ico), else the old logo/app.jpg; '' when none."""
     for rel in ("logo/app.png", "logo/app.ico", "logo/app.jpg"):
@@ -370,6 +375,7 @@ class Bridge(QObject):
     packs_found = pyqtSignal(object, bool, str)  # new / updated packs on GitHub, manual check?, error
     packs_done = pyqtSignal(object, str)         # names of installed packs, error
     packs_progress = pyqtSignal(str)
+    donation_status = pyqtSignal(str, str, str, object)   # site, state, text, what goes into the text
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -841,7 +847,7 @@ class BindingRow(QFrame):
         self.en.setToolTip("Enable / disable this trigger")
         self.en.toggled.connect(lambda on: on_toggle(self, on))
         top.addWidget(self.en)
-        self.word = label(b.word, "wordChip")
+        self.word = label(b.title(), "wordChip")
         top.addWidget(self.word)
         top.addWidget(label("→", muted=True))
         self.key = label(b.action_text(), "keyChip")
@@ -871,7 +877,7 @@ class BindingRow(QFrame):
 
     def refresh(self):
         b = self.b
-        self.word.setText(b.word)
+        self.word.setText(b.title())
         self.key.setText(b.action_text())
         self.bar.set_color(getattr(self, "theme_color", None) or b.color if b.color_theme else b.color)
         self.bar.set_progress(b.acc, b.threshold)
@@ -959,7 +965,7 @@ class OverlayWindow(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"{APP_NAME} {VERSION}")
+        self.setWindowTitle(f"{APP_NAME} {VERSION}" + (" – test" if TEST_BUILD else ""))
         self.resize(1240, 780)
         self.setMinimumSize(900, 560)
 
@@ -970,6 +976,15 @@ class MainWindow(QMainWindow):
         self.bridge.proxy_result.connect(self.on_proxy_result)
         self.bridge.obs_result.connect(self.on_obs_result)
         self.hub = ChatHub(self.bridge.message.emit, self.bridge.status.emit)
+        # donation sites (donations.py): keys and remembered donations are in their own file, never in the settings
+        self.donation_states: Dict[str, tuple] = {}      # site → (state, text, args)
+        self.donation_lasts: Dict[str, dict] = {}        # site → its newest donation
+        self._donation_windows: list = []
+        self._recent_donors: deque = deque(maxlen=30)    # (time, name) – a bot repeating them is no second donation
+        self.bridge.donation_status.connect(self.on_donation_status)
+        self.donations = Donations(self.hub.loop, SETTINGS.with_name(".retchat2_donations.json"),
+                                   self.bridge.message.emit, self.bridge.donation_status.emit,
+                                   DonationLog(SETTINGS.with_name(".retchat2_donation_log.txt"), TEST_BUILD))
         self.sender = isend.InputSender(self.bridge.key_result.emit)
         self.blocker = InputBlocker(self.bridge.block_state.emit)
         self.bridge.block_state.connect(self._on_block_state)
@@ -1020,6 +1035,9 @@ class MainWindow(QMainWindow):
         self._build()
         self.view.on_mark_bot = self.mark_bot
         self.load_settings()
+        self.donations.start()
+        if self.donations.store.lost_key:
+            self.log_activity(T("✗ A donation site's key could not be read on this PC – enter it again"), error=True)
         if self.check_updates:
             QTimer.singleShot(4000, self.start_update_check)    # quietly look for a newer RetChat
         self._upd_timer = QTimer(self)                  # RetChat often runs for days: look again every 6 hours
@@ -1235,6 +1253,7 @@ class MainWindow(QMainWindow):
         r.addWidget(button("Connect all", self.connect_all, "primary"))
         r.addWidget(button("Disconnect all", self.disconnect_all))
         v.addLayout(r)
+        v.addWidget(self._donation_button())
         return w
 
     def _tab_triggers(self) -> QWidget:
@@ -1251,7 +1270,8 @@ class MainWindow(QMainWindow):
 
         # a clear way to add a trigger, right under the on/off switch
         add = button("+  Add trigger", lambda: self.add_binding(), "primary",
-                     "A trigger presses a key (or blocks one, shows a picture …) when chat types a word enough times")
+                     "A trigger presses a key (or blocks one, shows a picture …) when chat types a word enough times "
+                     "or someone donates")
         add.setMinimumHeight(38)
         v.addWidget(add)
         r = QHBoxLayout()
@@ -1338,6 +1358,70 @@ class MainWindow(QMainWindow):
         v.addWidget(card, 1)
         self._refresh_master()
         return w
+
+    # ── donation sites ────────────────────────────────────────────────────────
+    def _donation_button(self) -> QPushButton:
+        b = button("", lambda: self.open_donations(), tip="Connect Donofa, Reymit and Sibmo: their donations show in "
+                                                          "the chat and can start triggers")
+        b.setProperty("noTranslate", True)
+        b.setToolTip(T(b.toolTip()))
+        self.__dict__.setdefault("_donation_btns", []).append(b)
+        self._refresh_donation_btns()
+        return b
+
+    def _refresh_donation_btns(self):
+        on = self.donation_sites_on()
+        bad = [p for p in DONATION_SITES if self.donations.is_on(p) and self.donation_states.get(p, ("",))[0] == "error"]
+        live = [p for p in DONATION_SITES if self.donations.is_on(p) and self.donation_states.get(p, ("",))[0] == "live"]
+        text = "💰  " + T("Donation sites")
+        if on:
+            text += "  ·  " + (T("{n} not working").format(n=len(bad)) if bad else
+                               T("{n} of {m} connected").format(n=len(live), m=len(on)))
+        for b in getattr(self, "_donation_btns", []):
+            b.setText(text)
+            b.setStyleSheet("color:#ff8a8a" if bad else "")
+
+    def donation_sites_on(self) -> List[str]:
+        return [name for p, name in DONATION_SITES.items() if self.donations.is_on(p)]
+
+    def open_donations(self, over: Optional[QWidget] = None):
+        """The "Donation sites" window; *over* = the trigger editor it was opened from (which must stay in front)."""
+        from donation_dialog import DonationDialog
+        if over is None and self._donation_windows:
+            self._donation_windows[0].raise_()
+            self._donation_windows[0].activateWindow()
+            return
+        d = DonationDialog(self.donations, self.donation_states, self.donation_lasts, self.test_donation, over or self,
+                           show_log=TEST_BUILD, log_header=f"RetChat {VERSION} test version – donation log")
+        self._donation_windows.append(d)
+
+        def closed(_=0):
+            if d in self._donation_windows:
+                self._donation_windows.remove(d)
+            self._refresh_donation_btns()
+            d.deleteLater()
+        d.finished.connect(closed)
+        if over is not None:
+            d.exec()
+        else:
+            d.show()
+
+    def on_donation_status(self, site: str, state: str, text: str, args):
+        if state == "last":
+            self.donation_lasts[site] = args
+        else:
+            old = self.donation_states.get(site, ("", "", {}))
+            self.donation_states[site] = (state, text, args)
+            if state == "error" and old[:2] != (state, text):
+                self.log_activity(f"✗ {DONATION_SITES[site]}: " + T(text).format(**args), error=True)
+        for d in self._donation_windows:
+            d.refresh(site)
+        self._refresh_donation_btns()
+
+    def test_donation(self, site: str, amount: int):
+        self.log_activity(T("Test donation in 3 s – switch to your game now"))
+        QTimer.singleShot(3000, lambda: self.on_message(
+            self.donations.test_msg(site, amount, T("Test"), T("This is a test donation"))))
 
     LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("motion", "🎬", "Motion"),
                      ("bots", "🤖", "Bots"), ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("obs", "📺", "OBS"),
@@ -2612,10 +2696,17 @@ class MainWindow(QMainWindow):
                 self._refresh_viewers()
             return
         row = self.rows.get(msg.get("source", ""))
-        if row is None or row.state == "stopped":
+        site = (msg.get("ev") or {}).get("provider")      # a donation site has no channel row
+        if site:
+            if not self.donations.is_on(site) and not msg.get("test"):
+                return                              # switched off a moment ago
+            if msg.get("username"):
+                self._recent_donors.append((time.time(), msg["username"].lower()))
+        elif row is None or row.state == "stopped":
             return                                  # late message from a stopped channel
-        row.count += 1
-        if row.state != "live":
+        else:
+            row.count += 1
+        if row is not None and row.state != "live":
             row.set_state("live", row.text if row.text.startswith("Connected") else "Connected")
         if not msg.get("history"):
             self._rate.append(time.time())
@@ -2626,10 +2717,14 @@ class MainWindow(QMainWindow):
             msg["bot"] = (is_bot(msg, self._bots)
                           and not (name_keys(msg) & self._not_bots))
             kind = announce_kind(msg.get("text", "")) if msg["bot"] and self.style_.events_from_bots else None
+            if kind == "donate" and self._bot_repeats(msg):
+                kind = None                         # its card is already there, from the donation site itself
             if kind:                                # "Thanks for the follow @x" from KickBot → an event card
                 events_from_bot(msg, kind)
         self.games.on_message(msg)                      # votes / raffle entries / mod game commands
-        fired = (self.bm.process(msg) if self.triggers_on and not msg.get("event") else [])
+        fired = self.bm.process(msg) if self.triggers_on else []      # words, and donations (no other event)
+        if msg.get("event") == "donate":
+            self._log_donation(msg)
         self.messages.append(msg)
         self.view.add_message(msg)
         if self.overlay:
@@ -2647,13 +2742,36 @@ class MainWindow(QMainWindow):
                 self.overlay.progress.celebrate(b)
             if self.obs_cb.isChecked():
                 self.obs.publish("celebrate", {"id": str(id(b))})
-            who = msg.get("username", "?")
-            if self.triggers_on:
+            who = msg.get("username") or "?"
+            if msg.get("test") and b.action == "shutdown":
+                self.log_activity(T("Shut down triggers can't be tested (it would shut down the PC)"))
+            elif self.triggers_on:
                 self.run_action(b)
                 self.log_activity(T("🔑 '{word}' reached {n} → {key}  (last: {who})").format(
-                    word=b.word, n=b.threshold, key=b.action_text(), who=who))
+                    word=b.title(), n=b.threshold, key=b.action_text(), who=who))
             else:
-                self.log_activity(T("⏸ '{word}' reached {n} but triggers are paused").format(word=b.word, n=b.threshold))
+                self.log_activity(T("⏸ '{word}' reached {n} but triggers are paused").format(word=b.title(), n=b.threshold))
+
+    def _bot_repeats(self, msg: dict) -> bool:
+        """A bot announces a donation that a donation site reported in the last two minutes."""
+        low, now = (msg.get("text") or "").lower(), time.time()
+        return any(now - t < 120 and len(n) >= 2 and n in low for t, n in self._recent_donors)
+
+    def _log_donation(self, msg: dict):
+        """The test log: what a donation did with the triggers."""
+        log, why = self.donations.log, msg.pop("_why", [])
+        if not log.enabled or msg.get("history"):
+            return
+        ev = msg.get("ev") or {}
+        worth = " ".join(f"{k}={ev[k]}" for k in ("toman", "amount", "rubies", "kicks", "bits") if ev.get(k))
+        head = f"donation from {msg.get('platform')}" + (f" ({worth})" if worth else "")
+        if not self.triggers_on:
+            log.add("app", head + " – triggers are paused")
+        elif not why:
+            log.add("app", head + (" – there is no donation trigger" if not ev.get("text") else
+                                   " – a bot's message, never starts a trigger"))
+        for name, what in why:
+            log.add("app", f"{head} – trigger '{name}': {what}")
 
     def _viewer_totals(self) -> Dict[str, int]:
         """Viewers per site of every connected channel (channels of the same site added up).
@@ -3268,7 +3386,7 @@ class MainWindow(QMainWindow):
         if d.exec():
             i = self.bm.bindings.index(row.b)
             nb = d.binding()
-            nb.acc = row.b.acc if nb.threshold == row.b.threshold else 0
+            nb.acc = row.b.acc if (nb.threshold, nb.source) == (row.b.threshold, row.b.source) else 0
             if nb.group not in self.bm.groups:
                 self.bm.groups[nb.group] = {"active": not self.exclusive_groups, "collapsed": False}
             self.bm.bindings[i] = nb
@@ -3277,7 +3395,7 @@ class MainWindow(QMainWindow):
 
     def delete_binding(self, row: BindingRow):
         if QMessageBox.question(self, T("Delete trigger"),
-                                T("Delete the trigger '{word}' → {key}?").format(word=row.b.word, key=row.b.action_text())) \
+                                T("Delete the trigger '{word}' → {key}?").format(word=row.b.title(), key=row.b.action_text())) \
                 == QMessageBox.StandardButton.Yes:
             self.drop_pending([row.b])
             self.bm.bindings.remove(row.b)
@@ -3311,7 +3429,7 @@ class MainWindow(QMainWindow):
             elif a == "block_mouse":
                 self.blocker.block_mouse(b.duration)
             elif a == "shutdown":
-                self._schedule_shutdown(int(max(10, b.duration)), b.word, str(id(b)))
+                self._schedule_shutdown(int(max(10, b.duration)), b.title(), str(id(b)))
             elif a == "media":
                 self._show_media(b)
             else:
@@ -3863,6 +3981,7 @@ class MainWindow(QMainWindow):
             return
         self.save_settings()
         if isend.relaunch_as_admin():
+            self.donations.stop_all()
             self.hub.shutdown()
             QApplication.quit()
 
@@ -4125,6 +4244,7 @@ class MainWindow(QMainWindow):
             w.close()
         if self.overlay:
             self.overlay.close()
+        self.donations.stop_all()
         self.hub.shutdown()
         super().closeEvent(e)
 

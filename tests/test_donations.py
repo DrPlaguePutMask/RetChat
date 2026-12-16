@@ -1,0 +1,504 @@
+"""Donation triggers and donation sites, with made-up payloads only.
+
+    python tests/test_donations.py -v
+
+A fake server on this PC plays Donofa, Reymit and Sibmo: every address in donations.py is pointed at it, so the real
+sites are never contacted.  Donofa's and Sibmo's payloads follow their public docs; Reymit's are GUESSES (its docs
+don't show the answer)."""
+import asyncio
+import json
+import os
+import socket
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+TMP = tempfile.mkdtemp(prefix="retchat-test-")
+os.environ["USERPROFILE"] = os.environ["LOCALAPPDATA"] = TMP
+os.environ["RETCHAT_BACKUP_DIR"] = str(Path(TMP) / "Backups")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import aiohttp                                           # noqa: E402
+from aiohttp import web                                  # noqa: E402
+
+import donations as dn                                   # noqa: E402
+from bindings import Binding, BindingManager             # noqa: E402
+
+dn.HOSTS = {p: ["http://127.0.0.1:1"] for p in dn.PROVIDERS}       # nothing real, even if a test forgets to set it
+dn.DONOFA_WS = "ws://127.0.0.1:1/"
+dn.resolve_proxy = lambda spec: None                      # never through this PC's proxy
+KEY = "0f3e2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6"
+
+
+def donofa(i=501, amount=500000, name="Ali", **kw):       # donofa.com/docs, "donate.created"
+    return {"id": i, "type": "IRT", "currency": "IRT", "amount": amount, "name": name, "message": "Keep going!",
+            "phone": "+989121234567", "email": "ali@example.com", "ip": "203.0.113.10", "visible": True,
+            "status": "paid", "meta": {}, "details": {}, "addons": {"voice": False, "tts": False}, "is_visible": True,
+            "created_at": "2026-08-30T10:20:00.000000Z", **kw}
+
+
+def donofa_v1(i=501, amount=500000, name="Ali", **kw):    # docs, /api/v1/donates/last
+    return {"id": i, "name": name, "email": "ali@example.com", "phone": "+989121234567", "description": "Keep going!",
+            "type": "IRT", "amount": amount, "currency": "IRT", "meta": {}, "status": 1, "is_visible": True,
+            "is_blocked": False, "created_at": "2026-08-30T10:20:00.000000Z", **kw}
+
+
+def sibmo(name="علی", toman="50000", usd=None, t="1796284800", note="موفق باشی"):      # sibmo.ir/learn/api
+    return {"name": name, "amount": toman, "amount_toman": toman, "amount_usd": usd, "display_amount": usd or toman,
+            "currency": "USD" if usd else "TOMAN", "description": note, "year": "2026", "month": "12", "day": "03",
+            "unixtime": t}
+
+
+def sibmo_live(name="علی", amount="50000", cur="TOMAN", toman="50000", usd=None, ts=None, label="تومان"):
+    ts = ts or int(time.time() * 1000)
+    return {"type": "donation", "subType": label, "timestamp": ts, "data": {
+        "name": name, "amount": amount, "currency": label, "currency_code": cur, "display_amount": amount,
+        "amount_toman": toman, "amount_usd": usd, "message": "موفق باشی", "type": "manual_donation", "timestamp": ts}}
+
+
+class Parsers(unittest.TestCase):
+    def test_donofa(self):
+        d = dn.parse_donofa(donofa())
+        self.assertEqual((d.name, d.toman, d.note, d.id), ("Ali", 500000, "Keep going!", "501"))
+        m = dn.to_msg(d)
+        for private in ("+989121234567", "ali@example.com", "203.0.113.10"):
+            self.assertNotIn(private, json.dumps(m))
+        for bad in (donofa(status="pending"), donofa(status="refunded"), donofa_v1(status=2), donofa_v1(status=3),
+                    donofa_v1(is_blocked=True), donofa(amount=None), donofa(amount=0), donofa(amount="inf"), None, [], "x"):
+            self.assertIsNone(dn.parse_donofa(bad))
+        h = dn.parse_donofa(donofa(is_visible=False))
+        self.assertEqual((h.name, h.note, h.toman), ("", "", 500000))
+        usd = dn.parse_donofa(donofa(currency="USD", amount=5))
+        self.assertEqual((usd.toman, usd.other), (None, "5.00 USD"))
+
+    def test_donofa_list_and_push_are_the_same_donation(self):
+        a, b = dn.parse_donofa(donofa()), dn.parse_donofa_list({"status": True, "donates": [donofa_v1()]})[0]
+        self.assertTrue(set(a.keys()) & set(b.keys()))
+        c = dn.parse_donofa(donofa_v1(i=9001))             # even if the two used different ids
+        self.assertTrue(set(a.keys()) & set(c.keys()))
+
+    def test_sibmo(self):
+        a, b = dn.parse_sibmo_list({"status": "success", "data": [
+            sibmo(), sibmo("سارا", "6000000", "50.00", "1796284860", "استریم عالی بود")]})
+        self.assertEqual((a.name, a.toman, a.other, a.ts), ("علی", 50000, "", 1796284800))
+        self.assertEqual((b.toman, b.other), (6000000, "50.00 USD"))
+        self.assertEqual(dn.parse_sibmo_list({"status": "success", "data": []}), [])
+        with self.assertRaises(dn.FormatError):
+            dn.parse_sibmo_list({"status": "success", "data": None})
+
+    def test_sibmo_live(self):
+        a = dn.parse_sibmo_live(sibmo_live(ts=1796284860000))
+        self.assertEqual((a.toman, a.other, a.ts), (50000, "", 1796284860))
+        b = dn.parse_sibmo_live(sibmo_live("سارا", "50.00", "USD", "6000000", "50.00", label="دلار"))
+        self.assertEqual((b.toman, b.other), (6000000, "50.00 USD"))
+        c = dn.parse_sibmo_live(sibmo_live("سارا", "50.00", "USD", None, "50.00", label="دلار"))
+        self.assertEqual((c.toman, c.other), (None, "50.00 USD"))        # dollars never become Toman by mistake
+        old = sibmo_live()
+        del old["data"]["currency_code"]                                  # older overlays only send the Persian label
+        self.assertEqual(dn.parse_sibmo_live(old).toman, 50000)
+        for kind in ("Follow", "Subscription", "Ruby", "Raid"):
+            self.assertIsNone(dn.parse_sibmo_live({"type": "donation", "subType": kind, "data": {
+                "name": "x", "amount": "30", "currency": kind}}))
+        self.assertIsNone(dn.parse_sibmo_live({"type": "connection", "message": "Donation page connected"}))
+
+    def test_reymit_guesses(self):
+        rows = [{"id": 2, "name": "Sara", "amount": 100000, "message": "hi", "created_at": "2026-12-16T10:00:00Z"},
+                {"id": 1, "name": "Ali", "amount": 50000, "message": "", "created_at": "2026-12-16T09:00:00Z"}]
+        for body in (rows, {"data": rows}, {"success": True, "result": {"donates": rows}}):
+            self.assertEqual([(d.name, d.toman, d.id) for d in dn.parse_reymit_list(body)],
+                             [("Sara", 100000, "2"), ("Ali", 50000, "1")])
+        self.assertEqual(dn.parse_reymit_list(rows, "rial")[0].toman, 10000)
+        self.assertEqual(dn.parse_reymit_list([{"price_x": 1, "Price": "۵۰٬۰۰۰ تومان", "donor": {"name": "رضا"}}])[0].toman, 50000)
+        self.assertEqual(dn.parse_reymit_list([{"toman": 7000}], "rial")[0].toman, 7000)     # the name says the unit
+        self.assertEqual(dn.parse_reymit_list([{"amount": 5, "status": "pending"}]), [])
+        self.assertEqual(dn.parse_reymit_list({"donates": []}), [])
+        # "5 minutes ago" changes between two looks: it must not make an old donation look new
+        a = dn.parse_reymit_list([{"name": "A", "amount": 5, "date": "۵ دقیقه پیش"}])[0]
+        b = dn.parse_reymit_list([{"name": "A", "amount": 5, "date": "۶ دقیقه پیش"}])[0]
+        self.assertEqual(a.keys(), b.keys())
+        with self.assertRaises(dn.FormatError) as e:
+            dn.parse_reymit_list({"list": [{"foo": 1, "bar": 2}]})
+        self.assertIn("foo", e.exception.args[0])
+
+    def test_key_cleaning(self):
+        self.assertEqual(dn.clean_key("reymit", " https://api.reymit.ir/user/AbC-123/donates/last-donates "), "AbC-123")
+        self.assertEqual(dn.clean_key("donofa", f"Authorization: Api {KEY}"), KEY)
+        self.assertEqual(dn.clean_key("sibmo", "https://sibmo.ir/api/?endpoint=user_info&api_key=k1"), "k1")
+        self.assertEqual(dn.clean_key("sibmo", "apiXYZ"), "apiXYZ")
+
+
+def event(platform, name="Ali", **ev):
+    return {"event": "donate", "platform": platform, "username": name, "ev": ev, "text": ev.get("note", "")}
+
+
+class Triggers(unittest.TestCase):
+    def bm(self, **kw):
+        bm = BindingManager()
+        bm.bindings = [Binding(word="", key="a", source="donate", **kw)]
+        bm.ensure_groups()
+        return bm, bm.bindings[0]
+
+    def test_amounts(self):
+        bm, b = self.bm(min_amount=50000)
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=49999)), [])
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=50000)), [b])
+        self.assertEqual(bm.process(event("aparat", toman=70000)), [b])
+        self.assertEqual(bm.process(event("sibmo", provider="sibmo", amount="50.00 USD")), [])
+        self.assertEqual(bm.process(event("aparat", rubies=60000)), [])
+        bm, b = self.bm()
+        self.assertEqual(bm.process(event("sibmo", provider="sibmo", amount="50.00 USD")), [b])
+
+    def test_other_kinds(self):
+        for kind, msg in (("ruby", event("aparat", rubies=30)), ("kicks", event("kick", kicks=30, amount="30 Kicks")),
+                          ("bits", event("twitch", bits=30, amount="30 bits"))):
+            bm, b = self.bm(donate_from=kind, min_amount=30)
+            self.assertEqual(bm.process(msg), [b], kind)
+            self.assertEqual(bm.process(event("donofa", provider="donofa", toman=10 ** 6)), [], kind)
+            bm, b = self.bm(donate_from=kind, min_amount=31)
+            self.assertEqual(bm.process(msg), [], kind)
+        bm, b = self.bm(donate_from="superchat", min_amount=5)
+        self.assertEqual(bm.process(event("youtube", amount="$5.00")), [b])
+        bm, b = self.bm(donate_from="any", min_amount=10 ** 9)
+        self.assertEqual(bm.process(event("youtube", amount="$5.00")), [b])
+
+    def test_never(self):
+        bm, b = self.bm(donate_from="any")
+        self.assertEqual(bm.process({**event("donofa", provider="donofa", toman=5), "history": True}), [])
+        self.assertEqual(bm.process(event("kick", text="@ali tipped 5$")), [])          # a bot's words
+        self.assertEqual(bm.process(event("twitch", text="Ali earned a new bits badge")), [])
+        self.assertEqual(bm.process({**event("kick"), "event": "follow"}), [])
+        self.assertEqual(bm.process({"platform": "kick", "username": "x", "text": "donation"}), [])
+        bm.groups["General"]["active"] = False
+        self.assertEqual(bm.process(event("aparat", rubies=30)), [])
+
+    def test_threshold_cooldown_unique(self):
+        bm, b = self.bm(threshold=3, unique_users=True)
+        d = lambda n: bm.process(event("donofa", n, provider="donofa", toman=5))
+        self.assertEqual([d("a"), d("a"), d("A"), d("b")], [[], [], [], []])
+        self.assertEqual(b.acc, 2)
+        self.assertEqual(d("c"), [b])
+        self.assertEqual((b.acc, b.fired_count), (0, 1))
+        self.assertEqual([d(""), d("")], [[], []])         # no name: can't be told apart, both count
+        self.assertEqual(b.acc, 2)
+        bm, b = self.bm(cooldown=60)
+        self.assertEqual(bm.process(event("aparat", toman=5)), [b])
+        self.assertEqual(bm.process(event("aparat", toman=5)), [])
+
+    def test_word_triggers_as_before(self):
+        old = {"word": "shot", "key": "MouseLeft", "threshold": 100, "match": "exact",
+               "weights": {"moderator": 100, "subscription": 75, "vip": 50, "regular": 25}}
+        b = Binding.from_dict(old)
+        self.assertEqual((b.source, b.title(), b.bar_label()), ("word", "shot", "shot    0 / 100"))
+        bm = BindingManager()
+        bm.bindings = [b]
+        bm.ensure_groups()
+        say = lambda t, **k: bm.process({"platform": "kick", "username": "u", "text": t, "role": ["regular"], **k})
+        self.assertEqual([say("shot"), say("nope"), say("SHOT"), say("shot"), say("shot")], [[], [], [], [], [b]])
+        self.assertEqual(bm.process({**event("donofa", provider="donofa", toman=5, note="shot"), "text": "shot"}), [])
+        self.assertEqual(b.acc, 0)
+        again = Binding.from_dict(json.loads(json.dumps(b.to_dict())))
+        self.assertEqual(again.to_dict(), b.to_dict())
+        for k, v in old.items():
+            self.assertEqual(b.to_dict()[k], v)
+        d = Binding(word="", key="a", source="donate", donate_from="kicks", min_amount=7)
+        self.assertEqual(Binding.from_dict(d.to_dict()).to_dict(), d.to_dict())
+        self.assertEqual(Binding.from_dict({"source": "??", "donate_from": 3}).source, "word")
+
+
+class SiteEvents(unittest.TestCase):
+    """emit_event: a repeat of one donation is dropped, two real ones are not."""
+    def con(self, platform):
+        from connectors import AparatConnector, KickConnector, Target, TwitchConnector
+        got = []
+        cls = {"aparat": AparatConnector, "kick": KickConnector, "twitch": TwitchConnector}[platform]
+        return cls(Target(platform, "x"), got.append, lambda *a: None), got
+
+    def test_aparat(self):
+        c, got = self.con("aparat")
+        c.emit_event("donate", "ali", toman=5000)
+        c.emit_event("donate", "ali", eid="g", toman=5000)     # the same one, from the chat
+        c.emit_event("donate", "ali", eid="g")                 # … without its amount
+        self.assertEqual(len(got), 1)
+        c.emit_event("donate", "ali", toman=9000)
+        self.assertEqual(len(got), 2)
+        c.emit_event("donate", "sara", eid="1", rubies=30)
+        c.emit_event("donate", "sara", toman=3000, gift="Ruby")    # the chat line of that ruby
+        self.assertEqual(len(got), 3)
+        c.emit_event("donate", "sara", eid="2", rubies=30)
+        self.assertEqual(len(got), 4)
+
+    def test_kick_twitch(self):
+        c, got = self.con("kick")
+        for i in ("a", "a", "b"):
+            c._kick_event("KicksGifted", {"sender": {"username": "ali"}, "gift_transaction_id": i, "gift": {"name": "Hype", "amount": 500}})
+        self.assertEqual([m["ev"]["kicks"] for m in got], [500, 500])
+        c, got = self.con("twitch")
+        for i in ("a", "a", "b"):
+            c._on_privmsg(f"@bits=100;id={i};display-name=Ali :ali!ali@x PRIVMSG #x :Cheer100 hi")
+        self.assertEqual([m["ev"]["bits"] for m in got], [100, 100])
+
+
+class Storage(unittest.TestCase):
+    def test_keys_are_encrypted_and_survive(self):
+        f = Path(TMP) / "store.json"
+        s = dn.Store(f)
+        s.sites["reymit"].update(on=True, key=KEY, unit="rial")
+        self.assertTrue(s.save())
+        self.assertNotIn(KEY, f.read_text(encoding="utf-8"))
+        self.assertTrue(s.is_new("sibmo", ["k"]))
+        s.save()
+        t = dn.Store(f)
+        self.assertEqual((t.sites["reymit"]["key"], t.sites["reymit"]["unit"], t.lost_key), (KEY, "rial", False))
+        self.assertFalse(t.is_new("sibmo", ["k"]))
+        d = json.loads(f.read_text(encoding="utf-8"))
+        d["sites"]["reymit"]["key"] = "AAAA"               # copied from another PC
+        f.write_text(json.dumps(d), encoding="utf-8")
+        u = dn.Store(f)
+        self.assertEqual((u.sites["reymit"]["key"], u.lost_key), ("", True))
+        f.write_text("not json", encoding="utf-8")
+        self.assertFalse(dn.Store(f).sites["reymit"]["on"])
+
+    def test_log_is_safe_to_send(self):
+        f = Path(TMP) / "log.txt"
+        log = dn.DonationLog(f, True)
+        log.hide(KEY)
+        log.add("donofa", "← donate.created:", donofa(message=f"my number is 09121234567 and {KEY}", name="Alireza"))
+        log.add("reymit", "← 200:", {"user": {"token": "abcdef", "mobile": 9121234567, "nick": "x@y.com"},
+                                     "list": [{"a": 1}] * 9, "url": f"https://x.ir/{KEY}?t=1"})
+        log.add("reymit", f"→ GET https://api.reymit.ir/user/{KEY}/donates/last-donates")
+        s = f.read_text(encoding="utf-8")
+        for secret in (KEY, "9121234567", "ali@example.com", "203.0.113.10", "abcdef", "x@y.com", "Alireza"):
+            self.assertNotIn(secret, s)
+        for useful in ("500000", "Al… (7 letters)", "2026-08-30T10:20:00", "… 6 more", "(KEY)", '"status": "paid"'):
+            self.assertIn(useful, s)
+        self.assertIn("donate.created", dn.DonationLog(f, True).lines[0])     # still there after a restart
+        off = dn.DonationLog(Path(TMP) / "off.txt", False)
+        off.add("donofa", "x")
+        self.assertFalse(off.lines or (Path(TMP) / "off.txt").exists())
+
+
+class FakeSites:
+    """One local server that answers like the three sites."""
+    def __init__(self):
+        self.rows, self.code, self.hits, self.ws, self.push_on, self.raw = [], 200, [], set(), True, None
+
+    async def start(self):
+        app = web.Application()
+        app.router.add_get("/ws", self._ws)
+        app.router.add_get("/{p:.*}", self._list)
+        self.runner = web.AppRunner(app, shutdown_timeout=0.1)
+        await self.runner.setup()
+        site = web.TCPSite(self.runner, "127.0.0.1", 0)
+        await site.start()
+        self.port = site._server.sockets[0].getsockname()[1]
+        self.url = f"http://127.0.0.1:{self.port}"
+
+    async def _list(self, r):
+        self.hits.append((r.path_qs, dict(r.headers)))
+        if self.raw is not None:
+            return web.Response(status=self.code, text=self.raw, content_type="text/html")
+        return web.json_response({"status": self.code == 200, "data": self.rows} if self.code == 200 else
+                                 {"error": "Invalid API key"}, status=self.code)
+
+    async def _ws(self, r):
+        if not self.push_on:
+            return web.Response(status=503)
+        ws = web.WebSocketResponse()
+        await ws.prepare(r)
+        await ws.send_str(json.dumps({"event": "pusher:connection_established", "data": '{"socket_id":"1.1"}'}))
+        async for m in ws:
+            d = json.loads(m.data)
+            if d["event"] == "pusher:subscribe":
+                self.channel = d["data"]["channel"]
+                await ws.send_str(json.dumps({"event": "pusher_internal:subscription_succeeded", "data": "{}",
+                                              "channel": self.channel}))
+                self.ws.add(ws)
+        self.ws.discard(ws)
+        return ws
+
+    async def push(self, d):
+        for ws in self.ws:
+            await ws.send_str(json.dumps({"event": "donate.created", "channel": self.channel, "data": json.dumps(d)}))
+
+    async def drop(self):
+        for ws in list(self.ws):
+            await ws.close()
+
+
+async def until(cond, secs=6.0):
+    end = time.time() + secs
+    while not cond():
+        if time.time() > end:
+            raise AssertionError("timed out waiting")
+        await asyncio.sleep(0.02)
+
+
+class Clients(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.a, self.b = FakeSites(), FakeSites()
+        await self.a.start()
+        await self.b.start()
+        self.old = (dn.HOSTS, dn.DONOFA_WS, dn.POLL, dn.POLL_WHEN_LIVE, dn.SIBMO_PORT)
+        dn.HOSTS = {"donofa": [self.a.url, self.b.url], "reymit": [self.a.url], "sibmo": [self.a.url]}
+        dn.DONOFA_WS = f"ws://127.0.0.1:{self.a.port}/ws"
+        dn.POLL, dn.POLL_WHEN_LIVE = {p: 0.1 for p in dn.PROVIDERS}, 0.4
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            dn.SIBMO_PORT = s.getsockname()[1]
+        self.got, self.states, self.lasts = [], [], []
+        self.tasks = []
+        self.file = Path(TMP) / f"{self.id()}.json"
+        self.log = dn.DonationLog(None, True)
+
+    async def asyncTearDown(self):
+        for t in self.tasks:
+            t.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        await self.a.runner.cleanup()
+        await self.b.runner.cleanup()
+        dn.HOSTS, dn.DONOFA_WS, dn.POLL, dn.POLL_WHEN_LIVE, dn.SIBMO_PORT = self.old
+        self.assertNotIn(KEY, "\n".join(self.log.lines) + repr(self.states))
+
+    def go(self, p, **cfg):
+        self.log.hide(KEY)
+        c = dn.SiteClient(p, {"on": True, "key": KEY, "mode": "key", "unit": "toman", **cfg}, dn.Store(self.file),
+                          self.got.append, lambda p_, s, t, a: (self.lasts if s == "last" else self.states).append(
+                (s, t.format(**a)) if s != "last" else a), self.log)
+        t = asyncio.create_task(c.run())
+        self.tasks.append(t)
+        return c, t
+
+    def names(self):
+        return [m["username"] for m in self.got]
+
+    async def test_donofa_instant_and_list_count_once(self):
+        self.a.rows = [donofa_v1(1, name="old")]
+        c, _ = self.go("donofa")
+        await until(lambda: c._based and c._ws_up)
+        self.assertEqual(self.a.hits[0][1]["Authorization"], f"Api {KEY}")
+        await self.a.push(donofa(2, name="new", created_at="2026-08-30T10:30:00.000000Z"))
+        await until(lambda: self.got)
+        self.a.rows.insert(0, donofa_v1(2, name="new", created_at="2026-08-30T10:30:00.000000Z"))
+        await self.a.push(donofa(2, name="new", created_at="2026-08-30T10:30:00.000000Z"))
+        n = len(self.a.hits)
+        await until(lambda: len(self.a.hits) >= n + 2)
+        self.assertEqual(self.names(), ["new"])
+        self.assertIn(("live", "Connected – donations arrive instantly"), self.states)
+        self.assertIn("already counted", "\n".join(self.log.lines))
+
+    async def test_donofa_missed_while_the_instant_connection_was_down(self):
+        self.a.rows = [donofa_v1(1, name="old")]
+        c, _ = self.go("donofa")
+        await until(lambda: c._based and c._ws_up)
+        self.a.push_on = False
+        await self.a.drop()
+        self.a.rows.insert(0, donofa_v1(2, name="missed", created_at="2026-08-30T10:30:00.000000Z"))
+        await until(lambda: self.got)
+        self.assertEqual(self.names(), ["missed"])
+        await until(lambda: self.states[-1] == ("live", "Connected – checked every 0.1 s"))
+
+    async def test_second_address_when_the_first_fails(self):
+        self.a.push_on = False
+        self.a.code, self.a.raw = 502, "<html>bad gateway</html>"
+        self.b.rows = [donofa_v1(1, name="old")]
+        c, _ = self.go("donofa")
+        await until(lambda: c._based)
+        self.assertEqual(self.states[-1][0], "live")
+        before = len(self.a.hits)
+        self.b.rows = [donofa_v1(2, name="n2", created_at="2026-08-30T10:30:00.000000Z")] + self.b.rows
+        await until(lambda: self.got)
+        self.assertEqual(len(self.a.hits), before)         # the address that works is asked first from now on
+        self.b.code = 500                                   # now both fail
+        await until(lambda: self.states[-1][0] == "error")
+        self.assertIn("Can't reach Donofa", self.states[-1][1])
+        self.assertIn(str(self.a.port), self.states[-1][1])
+        self.assertIn(str(self.b.port), self.states[-1][1])
+        self.a.code, self.a.raw = 200, None                # the first one is back
+        self.a.rows = self.b.rows
+        await until(lambda: self.states[-1][0] == "live", 10)
+        self.assertEqual(self.names(), ["n2"])
+
+    async def test_wrong_key(self):
+        self.a.code = self.b.code = 401
+        self.a.push_on = False
+        self.go("donofa")
+        await until(lambda: self.states and self.states[-1][0] == "error")
+        self.assertIn("doesn't accept this key", self.states[-1][1])
+        self.assertTrue(self.b.hits)                       # the other address was asked too
+
+    async def test_sibmo_key(self):
+        self.a.rows = [sibmo("old")]
+        c, _ = self.go("sibmo")
+        await until(lambda: c._based)
+        self.assertEqual(self.a.hits[0][0], "/api/?endpoint=recent_donations")
+        self.assertEqual(self.a.hits[0][1]["X-API-Key"], KEY)
+        self.a.rows = [sibmo("n1", t="1796284900"), sibmo("n2", t="1796284910")] + self.a.rows
+        await until(lambda: len(self.got) == 2)
+        # a deleted newer one brings an older, never seen donation back into the list: it must not fire
+        self.a.rows = self.a.rows[1:] + [sibmo("ancient", t="1796200000")]
+        n = len(self.a.hits)
+        await until(lambda: len(self.a.hits) > n + 2)
+        self.assertEqual(self.names(), ["n1", "n2"])
+        self.assertEqual(self.got[0]["ev"], {"provider": "sibmo", "toman": 50000, "note": "موفق باشی"})
+
+    async def test_restart_never_replays(self):
+        self.a.rows = [sibmo("old")]
+        c, t = self.go("sibmo")
+        await until(lambda: c._based)
+        t.cancel()
+        self.a.rows = [sibmo("while closed", t="1796284900")] + self.a.rows
+        c, _ = self.go("sibmo")
+        await until(lambda: c._based)
+        n = len(self.a.hits)
+        await until(lambda: len(self.a.hits) > n + 2)
+        self.assertEqual(self.got, [])
+
+    async def test_busy_and_unreadable(self):
+        self.a.code = 429
+        c, _ = self.go("sibmo")
+        await until(lambda: self.states and "asks to wait" in self.states[-1][1])
+        self.assertEqual(len(self.a.hits), 1)
+        self.a.code, self.a.rows = 200, [{"foo": 1}]
+        self.go("reymit")
+        await until(lambda: "can't read its donations" in self.states[-1][1])
+        self.assertIn("foo", self.states[-1][1])
+
+    async def test_reymit(self):
+        self.a.rows = [{"name": "old", "amount": 10}]
+        c, _ = self.go("reymit", unit="rial")
+        await until(lambda: c._based)
+        self.assertEqual(self.a.hits[0][0], f"/user/{KEY}/donates/last-donates")
+        self.a.rows = [{"name": "new", "amount": 500000}, {"name": "new", "amount": 500000}, *self.a.rows]
+        await until(lambda: len(self.got) == 2)            # two equal ones without id or time: both are real
+        self.assertEqual(self.got[0]["ev"]["toman"], 50000)
+
+    async def test_sibmo_alert_tool(self):
+        c, _ = self.go("sibmo", mode="tool", key="")
+        await until(lambda: self.states and "Waiting" in self.states[-1][1])
+        url = f"http://127.0.0.1:{dn.SIBMO_PORT}/"
+        async with aiohttp.ClientSession() as s:
+            for bad in ("https://evil.example", "null", "https://notsibmo.ir", "https://sibmo.ir.evil.com"):
+                with self.assertRaises(aiohttp.WSServerHandshakeError):
+                    await s.ws_connect(url, headers={"Origin": bad})
+            async with s.ws_connect(url, headers={"Origin": "https://sibmo.ir"}) as ws:
+                await ws.send_str(json.dumps({"type": "connection", "message": "Donation page connected"}))
+                live = sibmo_live("علی")
+                await ws.send_str("garbage")
+                await ws.send_str(json.dumps(live))
+                self.assertEqual(json.loads((await ws.receive(3)).data)["type"], "ack")
+                await ws.send_str(json.dumps(live))        # shown again
+                await ws.send_str(json.dumps(sibmo_live("قدیمی", ts=1600000000000)))
+                await ws.send_str(json.dumps({"type": "donation", "subType": "Follow", "data": {"name": "f"}}))
+                await ws.send_str(json.dumps(sibmo_live("سارا")))
+                await until(lambda: len(self.got) == 2)
+                self.assertEqual(self.states[-1][0], "live")
+            await until(lambda: "Waiting" in self.states[-1][1])
+        self.assertEqual(self.names(), ["علی", "سارا"])
+
+
+if __name__ == "__main__":
+    unittest.main()

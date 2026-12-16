@@ -1,4 +1,4 @@
-"""Chat-word → key bindings with role-weighted point thresholds."""
+"""Triggers: a word in chat (role-weighted points) or a donation → an action."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Dict, List, Set
+from typing import Dict, List, Optional, Set
 
 ROLES = ("moderator", "subscription", "vip", "regular")
 ROLE_LABELS = {"moderator": "Moderator", "subscription": "Subscriber",
@@ -31,6 +31,47 @@ MATCH_MODES = {
     "contains": "Message contains the text anywhere",
     "starts":   "Message starts with the word",
 }
+
+# What starts a trigger: a word in chat, or a donation (4.8)
+SOURCES = {
+    "word":   "A word in chat",
+    "donate": "A donation",
+}
+# "A donation": which ones count. (label, short name on the bar, unit of the smallest amount – "" = no amount)
+DONATE_FROM = {
+    "toman":     ("Donations in Toman (Donofa, Reymit, Sibmo, Aparat)", "Donation", "Toman"),
+    "ruby":      ("Aparat rubies", "Rubies", "rubies"),
+    "kicks":     ("Kicks on Kick", "Kicks", "Kicks"),
+    "bits":      ("Bits on Twitch", "Bits", "bits"),
+    "superchat": ("Super Chats on YouTube", "Super Chat", ""),
+    "any":       ("Any of these", "Any donation", ""),
+}
+MAX_AMOUNT = 1_000_000_000
+
+
+def donation_of(msg: dict) -> Optional[tuple]:
+    """(kind, amount) of a donation event – kind as in DONATE_FROM, amount None when the site gave none that can be
+    compared (another currency).  None when *msg* isn't a donation a trigger may count: a bot's "thanks for the
+    donation" message repeats one that already came from the site itself, so those never count."""
+    if msg.get("event") != "donate":
+        return None
+    ev = msg.get("ev") or {}
+    if str(ev.get("gift") or "").lower() == "ruby":        # Aparat's chat line of a ruby: the count isn't in it
+        return "ruby", None
+    for kind, key in (("ruby", "rubies"), ("kicks", "kicks"), ("bits", "bits"), ("toman", "toman")):
+        if ev.get(key):
+            return kind, int(ev[key])
+    if ev.get("text"):                             # a ready sentence: a bot's words, or Twitch's bits badge news
+        return None
+    plat = msg.get("platform")
+    if plat == "youtube":
+        return "superchat", None
+    if ev.get("provider") or plat == "aparat":
+        return ("ruby" if ev.get("gift") else "toman"), None
+    if plat == "kick":
+        return "kicks", None
+    return None
+
 
 _ARABIC_TO_PERSIAN = str.maketrans({
     "ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه", "ۀ": "ه", "أ": "ا", "إ": "ا", "آ": "ا",
@@ -77,6 +118,9 @@ class Binding:
     media_volume: int = 80         # video sound, %
     media_screen: bool = True      # show on this PC's screen
     media_obs: bool = True         # show on the OBS "Rain + media" page
+    source: str = "word"           # what starts it, see SOURCES
+    donate_from: str = "toman"     # source "donate": which donations, see DONATE_FROM
+    min_amount: int = 0            # … and the smallest one that counts (0 = any), in that kind's own unit
 
     # runtime state (not saved)
     acc: int = field(default=0, init=False, repr=False)
@@ -88,7 +132,32 @@ class Binding:
         self.acc = 0
         self._users.clear()
 
+    def title(self) -> str:
+        """The trigger's name in the list, on its bar and in the log: its word, or "💰 Donation from 50,000 Toman"."""
+        if self.source != "donate":
+            return self.word
+        from i18n import T
+        _label, short, unit = DONATE_FROM.get(self.donate_from, DONATE_FROM["toman"])
+        s = "💰 " + T(short)
+        if not unit or self.min_amount <= 0:
+            return s
+        return T("{what} from {n}").format(what=s, n=f"{self.min_amount:,} {T(unit)}")
+
+    def why_not_donation(self, don: tuple) -> str:
+        """"" when the donation (kind, amount) counts for this trigger, else why it doesn't (for the test log)."""
+        kind, amount = don
+        if self.donate_from != "any" and kind != self.donate_from:
+            return f"it waits for '{self.donate_from}', this is '{kind}'"
+        if self.donate_from != "any" and DONATE_FROM[self.donate_from][2] and self.min_amount > 0:
+            if amount is None:
+                return "the amount isn't known in this unit"
+            if amount < self.min_amount:
+                return f"{amount:,} is under its minimum of {self.min_amount:,}"
+        return ""
+
     def matches(self, norm_text: str) -> bool:
+        if self.source != "word":
+            return False
         w = normalize(self.word)
         if not w or not norm_text:
             return False
@@ -104,7 +173,7 @@ class Binding:
     def bar_label(self) -> str:
         """Text on the progress bar, e.g. 'shot  →  MouseLeft    3 / 10' (key optional)."""
         cd = self.cooling()
-        name = f"{self.word}  →  {self.action_text()}" if self.show_key else self.word
+        name = f"{self.title()}  →  {self.action_text()}" if self.show_key else self.title()
         from i18n import T
         return f"{name}    " + (T("cooldown {s}s").format(s=f"{cd:.0f}") if cd else f"{self.acc} / {self.threshold}")
 
@@ -138,7 +207,8 @@ class Binding:
                 "color": self.color, "color_theme": self.color_theme, "bar_scale": self.bar_scale, "action": self.action, "duration": self.duration,
                 "media_path": self.media_path, "media_size": self.media_size, "media_pos": self.media_pos,
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
-                "media_obs": self.media_obs}
+                "media_obs": self.media_obs,
+                "source": self.source, "donate_from": self.donate_from, "min_amount": self.min_amount}
 
     @staticmethod
     def from_dict(d: dict) -> "Binding":
@@ -166,6 +236,9 @@ class Binding:
             media_volume=max(0, min(100, int(d.get("media_volume", 80)))),
             media_screen=bool(d.get("media_screen", True)),
             media_obs=bool(d.get("media_obs", True)),
+            source=d.get("source") if d.get("source") in SOURCES else "word",
+            donate_from=d.get("donate_from") if d.get("donate_from") in DONATE_FROM else "toman",
+            min_amount=max(0, min(MAX_AMOUNT, int(d.get("min_amount") or 0))),
         )
 
 
@@ -235,6 +308,8 @@ class BindingManager:
         """Add points for *msg*; return bindings whose threshold was reached."""
         if msg.get("history"):
             return []                              # never fire on old chat backlog
+        if msg.get("event"):
+            return self._process_donation(msg)     # the only event that starts triggers
         if msg.get("bot") and not self.count_bots:
             return []                              # e.g. RestreamBot relaying the same message
         text = normalize(msg.get("text", ""))
@@ -256,11 +331,39 @@ class BindingManager:
                     continue
                 b._users.add(user)
             b.acc += max(int(b.weights.get(r, 1)) for r in valid)
-            msg["_trigger"] = True
-            msg.setdefault("_trigger_color", b.color)
-            if b.acc >= b.threshold:
-                b.reset()
-                b.last_fire = time.time()
-                b.fired_count += 1
-                fired.append(b)
+            self._counted(b, msg, fired)
+        return fired
+
+    @staticmethod
+    def _counted(b: Binding, msg: dict, fired: List[Binding]):
+        msg["_trigger"] = True
+        msg.setdefault("_trigger_color", b.color)
+        if b.acc >= b.threshold:
+            b.reset()
+            b.last_fire = time.time()
+            b.fired_count += 1
+            fired.append(b)
+
+    def _process_donation(self, msg: dict) -> List[Binding]:
+        """Each donation counts as 1 for every trigger it fits. Reasons go to ``msg["_why"]`` (the test log)."""
+        don = donation_of(msg)
+        if don is None:
+            return []
+        name = (msg.get("username") or "").strip().lower()
+        user = f"{msg.get('platform')}:{name}"
+        fired, why = [], msg.setdefault("_why", [])
+        for b in self.bindings:
+            if b.source != "donate":
+                continue
+            no = ("it is switched off (or its group is)" if not self.is_active(b) else b.why_not_donation(don)
+                  or ("it is cooling down" if b.cooling() else "")
+                  or ("this donor already counted this round" if b.unique_users and name and user in b._users else ""))
+            if no:
+                why.append((b.title(), no))
+                continue
+            if b.unique_users and name:            # donors without a name can't be told apart: they always count
+                b._users.add(user)
+            b.acc += 1
+            self._counted(b, msg, fired)
+            why.append((b.title(), "fired" if b in fired else f"counted ({b.acc}/{b.threshold})"))
         return fired
