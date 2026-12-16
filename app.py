@@ -598,6 +598,70 @@ class AutoHideLabel(QLabel):
         self.setVisible(bool(text))
 
 
+class ElideLabel(QLabel):
+    """A one-line label that ends in "…" when there is no room, instead of pushing its neighbours out of view."""
+
+    def __init__(self, text="", obj=None, least: int = 44):
+        super().__init__()
+        self._full, self._least = "", least
+        if obj:
+            self.setObjectName(obj)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+
+    def setText(self, text: str):
+        self._full = text
+        super().setText(text)
+        self.updateGeometry()
+        self._fit()
+
+    def fullText(self) -> str:
+        return self._full
+
+    def _room(self) -> int:                              # what the style sheet's padding and border take
+        return max(0, super().sizeHint().width() - self.fontMetrics().horizontalAdvance(super().text())) + 1
+
+    def _fit(self):
+        super().setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight,
+                                                      max(10, self.width() - self._room())))
+
+    def sizeHint(self) -> QSize:
+        s = super().sizeHint()
+        return QSize(self.fontMetrics().horizontalAdvance(self._full) + self._room() + 2, s.height())
+
+    def minimumSizeHint(self) -> QSize:
+        s = self.sizeHint()
+        return QSize(min(self._least, s.width()), s.height())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+
+def move_buttons(on_move, up: bool, down: bool) -> QWidget:
+    """Small ▲ ▼ on top of each other: *on_move*(-1 / +1)."""
+    from PyQt6.QtWidgets import QToolButton
+    w = QWidget()
+    v = QVBoxLayout(w)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(1)
+    for text, step, on, tip in (("▲", -1, up, "Move up (its bar moves up too)"),
+                                ("▼", 1, down, "Move down (its bar moves down too)")):
+        b = QToolButton()
+        b.setText(text)
+        b.setProperty("noTranslate", True)
+        b.setToolTip(T(tip))
+        b.setEnabled(on)
+        b.setFixedSize(20, 17)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setStyleSheet("QToolButton{color:#aab0c4;font-size:9px;border:none;border-radius:4px;background:#232838}"
+                        "QToolButton:hover{background:#7c5cff;color:white}"
+                        "QToolButton:disabled{color:#3a4158;background:transparent}")
+        b.clicked.connect(lambda _=False, s=step: on_move(s))
+        v.addWidget(b)
+    return w
+
+
 ACTION_COLORS = {"test": "#4ade80", "edit": "#7cc4ff", "delete": "#ff6b7a", "add": "#c4b5fd"}
 
 
@@ -805,13 +869,15 @@ class GroupHeader(QFrame):
     """Group title row: collapse arrow, Active checkbox, counts, add / rename / delete."""
 
     def __init__(self, name: str, info: dict, count: int, on_active, on_collapse, on_add,
-                 on_rename, on_delete):
+                 on_rename, on_delete, move=None):
         super().__init__()
         self.setObjectName("groupHead")
         self.setProperty("active", bool(info.get("active", True)))
         lay = QHBoxLayout(self)
         lay.setContentsMargins(6, 5, 6, 5)
         lay.setSpacing(6)
+        if move:                                        # (on_move, can go up, can go down) – with several groups
+            lay.addWidget(move_buttons(*move))
         lay.addWidget(button("▸" if info.get("collapsed") else "▾", lambda: on_collapse(name), "ghost",
                              "Show / hide this group's triggers"))
         self.active = QCheckBox(name)
@@ -833,7 +899,7 @@ class GroupHeader(QFrame):
 
 
 class BindingRow(QFrame):
-    def __init__(self, b: Binding, on_edit, on_test, on_delete, on_toggle):
+    def __init__(self, b: Binding, on_edit, on_test, on_delete, on_toggle, move=None):
         super().__init__()
         self.setObjectName("row")
         self.b = b
@@ -842,15 +908,17 @@ class BindingRow(QFrame):
         v.setSpacing(6)
         top = QHBoxLayout()
         top.setSpacing(8)
+        if move:
+            top.addWidget(move_buttons(*move))
         self.en = QCheckBox()
         self.en.setChecked(b.enabled)
         self.en.setToolTip("Enable / disable this trigger")
         self.en.toggled.connect(lambda on: on_toggle(self, on))
         top.addWidget(self.en)
-        self.word = label(b.title(), "wordChip")
+        self.word = ElideLabel(b.title(), "wordChip")
         top.addWidget(self.word)
         top.addWidget(label("→", muted=True))
-        self.key = label(b.action_text(), "keyChip")
+        self.key = ElideLabel(b.action_text(), "keyChip")
         top.addWidget(self.key)
         top.addStretch()
         top.setSpacing(2)
@@ -877,8 +945,11 @@ class BindingRow(QFrame):
 
     def refresh(self):
         b = self.b
-        self.word.setText(b.title())
-        self.key.setText(b.action_text())
+        for lb, text in ((self.word, b.title()), (self.key, b.action_text())):
+            if lb.fullText() != text:
+                lb.setText(text)
+        self.word.setToolTip(b.title() + (f"\n{b.auto_title()}" if b.source == "donate" and b.name else ""))
+        self.key.setToolTip(b.action_text())
         self.bar.set_color(getattr(self, "theme_color", None) or b.color if b.color_theme else b.color)
         self.bar.set_progress(b.acc, b.threshold)
         cd = b.cooling()
@@ -1124,7 +1195,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._tab_triggers(), "Triggers")
         self.tabs.addTab(self._tab_look(), "Appearance")
         self.tabs.addTab(self.games.tab, "Games")
-        self.tabs.addTab(self._tab_donations(), "Donations")     # last: the saved tab number of older versions stays right
+        self.donation_tab = self.tabs.addTab(self._tab_donations(), "Donations")     # last: the saved tab number of older versions stays right
         sv.addWidget(self.tabs, 1)
         split.addWidget(side)
 
@@ -1366,8 +1437,24 @@ class MainWindow(QMainWindow):
                                             log_header=f"RetChat {VERSION} test version – donation log")
         return self._scroll(self.donation_panel)
 
-    def donation_sites_on(self) -> List[str]:
-        return [name for p, name in DONATION_SITES.items() if self.donations.is_on(p)]
+    def donation_overview(self) -> List[tuple]:
+        """(site, state, why not) of every donation site that is in use or has a key – for the trigger editor."""
+        out = []
+        for p, name in DONATION_SITES.items():
+            on = self.donations.is_on(p)
+            if on or self.donations.cfg(p)["key"]:
+                st, text, args = self.donation_states.get(p, ("connecting", "Connecting…", {})) if on else ("stopped", "", {})
+                out.append((name, st, T(text).format(**args) if text else ""))
+        return out
+
+    def connect_known_donations(self):
+        """A donation trigger is being made, but no site is connected: connect the ones that have a key."""
+        if any(self.donations.is_on(p) for p in DONATION_SITES):
+            return
+        for p in DONATION_SITES:
+            if self.donations.cfg(p)["key"] and self.donations.cfg(p)["mode"] == "key":
+                self.donations.set(p, on=True)
+                self.donation_panel.refresh(p)
 
     def on_donation_status(self, site: str, state: str, text: str, args):
         if state == "last":
@@ -3196,7 +3283,7 @@ class MainWindow(QMainWindow):
         is set to show there."""
         if not self.triggers_on:
             return []
-        return [b for b in self.bm.bindings if self.bm.is_active(b) and shows_on(b, where)]
+        return [b for b in self.bm.ordered() if self.bm.is_active(b) and shows_on(b, where)]
 
     def refresh_bars(self):
         self.progress.rebuild(self.visible_bars("app"))
@@ -3216,15 +3303,21 @@ class MainWindow(QMainWindow):
 
         pal_ = bar_look.theme_palette(self.style_)
         vis_ = self.visible_bars("app") or self.visible_bars("obs")
+        names = list(self.bm.groups)
         for name, info in self.bm.groups.items():
             members = [b for b in self.bm.bindings if b.group == name]
+            g_i = names.index(name)
             add(GroupHeader(name, info, len(members), self.set_group_active, self.toggle_group_collapsed,
-                            self.add_binding, self.edit_group, self.delete_group))
+                            self.add_binding, self.edit_group, self.delete_group,
+                            (lambda s, n=name: self._moved(self.bm.move_group(n, s)), g_i > 0, g_i < len(names) - 1)
+                            if len(names) > 1 else None))
             if info.get("collapsed"):
                 continue
-            for b in members:
+            for k_, b in enumerate(members):
                 r = BindingRow(b, self.edit_binding, self.test_binding, self.delete_binding,
-                               self.enable_binding)
+                               self.enable_binding,
+                               (lambda s, x=b: self._moved(self.bm.move(x, s)), k_ > 0, k_ < len(members) - 1)
+                               if len(members) > 1 else None)
                 r.group_active = bool(info.get("active", True))
                 r.theme_color = pal_[(vis_.index(b) if b in vis_ else 0) % len(pal_)]   # its bar's theme colour
                 r.refresh()
@@ -3239,6 +3332,11 @@ class MainWindow(QMainWindow):
                 add(hint)
         self.empty_bind.setVisible(not self.bm.bindings)
         self.refresh_bars()
+
+    def _moved(self, ok: bool):
+        if ok:
+            QTimer.singleShot(0, self.rebuild_bindings)   # don't delete the button inside its own click
+            QTimer.singleShot(0, self.save_settings)
 
     # ── groups ────────────────────────────────────────────────────────────────
     def set_group_active(self, name: str, on: bool):
@@ -3329,30 +3427,55 @@ class MainWindow(QMainWindow):
                 return g
         return next(iter(self.bm.groups), "General")
 
+    def _open_editor(self, b: Optional[Binding], old: Optional[Binding], group: str = "") -> Optional[Binding]:
+        """The trigger editor for a new trigger (*old* None) or for *old*; *b*: what it starts with.  → the saved
+        trigger, or None.  "Go to Donations" keeps the unfinished trigger as a draft (see resume_draft)."""
+        self._draft = None
+        self.donation_panel.show_back(None)
+        d = BindingDialog(b, self.sender, self, groups=list(self.bm.groups), group=group, run_action=self.run_action,
+                          defaults=(self.bm.groups.get(group) or {}).get("bar"), new=old is None,
+                          others=[x for x in self.bm.bindings if x is not old])
+        ok, nb = bool(d.exec()), d.binding()
+        go = d.goto_donations
+        d.deleteLater()
+        if go:
+            self._draft = (nb, old)
+            self.donation_panel.show_back(self.resume_draft)
+            self.tabs.setCurrentIndex(self.donation_tab)
+            return None
+        return nb if ok else None
+
+    def resume_draft(self):
+        """Back from the Donations tab to the trigger that was being made."""
+        draft = getattr(self, "_draft", None)
+        if not draft:
+            return
+        b, old = draft
+        if old is not None and not any(x is old for x in self.bm.bindings):
+            old = None                                # it was deleted meanwhile: this becomes a new one
+        self.tabs.setCurrentIndex(1)
+        self._keep_trigger(self._open_editor(b, old, b.group), old)
+
+    def _keep_trigger(self, nb: Optional[Binding], old: Optional[Binding]):
+        if nb is None:
+            return
+        if nb.group not in self.bm.groups:              # typed a new group name
+            self.bm.groups[nb.group] = {"active": not self.exclusive_groups, "collapsed": False}
+        at = next((i for i, x in enumerate(self.bm.bindings) if x is old), None)
+        if at is None:
+            self.bm.bindings.append(nb)
+        else:
+            nb.acc = old.acc if (nb.threshold, nb.source) == (old.threshold, old.source) else 0
+            self.bm.bindings[at] = nb
+        self.rebuild_bindings()
+        self.save_settings()
+
     def add_binding(self, group: Optional[str] = None):
         self.bm.ensure_groups()
-        g_ = group or self._default_group()
-        d = BindingDialog(None, self.sender, self, groups=list(self.bm.groups), group=g_, run_action=self.run_action,
-                          defaults=(self.bm.groups.get(g_) or {}).get("bar"))
-        if d.exec():
-            nb = d.binding()
-            if nb.group not in self.bm.groups:          # typed a new group name
-                self.bm.groups[nb.group] = {"active": not self.exclusive_groups, "collapsed": False}
-            self.bm.bindings.append(nb)
-            self.rebuild_bindings()
-            self.save_settings()
+        self._keep_trigger(self._open_editor(None, None, group or self._default_group()), None)
 
     def edit_binding(self, row: BindingRow):
-        d = BindingDialog(row.b, self.sender, self, groups=list(self.bm.groups), run_action=self.run_action)
-        if d.exec():
-            i = self.bm.bindings.index(row.b)
-            nb = d.binding()
-            nb.acc = row.b.acc if (nb.threshold, nb.source) == (row.b.threshold, row.b.source) else 0
-            if nb.group not in self.bm.groups:
-                self.bm.groups[nb.group] = {"active": not self.exclusive_groups, "collapsed": False}
-            self.bm.bindings[i] = nb
-            self.rebuild_bindings()
-            self.save_settings()
+        self._keep_trigger(self._open_editor(row.b, row.b), row.b)
 
     def delete_binding(self, row: BindingRow):
         if QMessageBox.question(self, T("Delete trigger"),

@@ -200,7 +200,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Bot messages count toward triggers** | Off by default, so a word relayed by a bot (e.g. RestreamBot) isn't counted twice. |
 | **Only one group active at a time** | Turning one group on turns the others off (handy for switching games). |
 | **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **Add** a trigger to this group · **Edit** (pencil: rename, and set the progress bar for all the group's triggers at once – where it shows, size, key, colour; settings the triggers don't share show as *mixed* and stay as they are unless you change them; new triggers in the group start with these settings) · **Delete**. |
-| **Trigger row** | **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
+| **Trigger row** | **▲ ▼** move the trigger – and its bar – up or down in its group (with several groups, the group header has them too) · **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
 | **+ Add trigger** | Opens the trigger editor, where you choose with two buttons what starts it: a word in chat or a donation. |
 | **+ New group** | Creates a group, e.g. *CS GO* or *Valorant*. |
 | **Reset points** | Sets every trigger's points back to 0. |
@@ -211,12 +211,13 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 | Field | What it does |
 |---|---|
+| **Sample** | On top: the trigger's bar and a message that starts it, as they will look in your chat – it changes while you edit. |
 | **Group** | Which group the trigger belongs to. Type a new name to create a group. |
 | **What starts it** | Two buttons: **💬 A word in chat** or **💰 A donation**. |
 | **A word in chat** | The word, plus how it must match: whole message, contains the word, contains the text anywhere, or starts with the word. Persian and Arabic letter variants (ی/ي, ک/ك) are treated as the same. |
-| **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit and Sibmo), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Smallest amount** (not for Super Chats, which come in many currencies). **Message says** (optional): only donations whose message has this word count, e.g. `jump` – so different words in a donation can do different things. Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
+| **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit and Sibmo), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Donation amount**: this amount *or more* starts it (not for Super Chats, which come in many currencies). Tick **Only when the donor's message says** to ask for a word too, e.g. `jump` – so different words in a donation can do different things. **Title on the bar**: your own title instead of the automatic one. Under it you see whether a donation site is connected; sites that have a key are connected by themselves, and **Go to Donations** takes you to the keys and back to your trigger. Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
 | **…then** | What happens when the trigger fires (see *Actions* below). |
-| **Key** | For *Press a key*: the key, key combination or mouse button. Click **⏺ Record** and press it, or type it (e.g. `Ctrl+F1`, `Space`, `MouseLeft`). For *Block keys*: one or more keys separated by commas (e.g. `W, A, S, D` or `MouseLeft`). |
+| **Key** | For *Press a key*: the key, key combination or mouse button. Click **⏺ Record** and press it, or type it (e.g. `Ctrl+F1`, `Space`, `MouseLeft`). Keys that can't be recorded, such as `Esc`, `Alt+F4` or `Win`, are under **Special keys ▾**. For *Block keys*: one or more keys separated by commas (e.g. `W, A, S, D` or `MouseLeft`). |
 | **Hold for / Repeat** | For *Press a key*: how long the key is held (games often need 50–150 ms) and how many times it's pressed. |
 | **For / Show for / Shut down after** | For blocking: how many seconds the block lasts. For media: how long it shows (**until it ends** = play a GIF / video once; a picture stays 5 s). For *Shut down*: the delay before Windows shuts down (at least 10 s). |
 | **Media settings** | For *Show a picture / GIF / video*: the file (**Browse…**), **Size** (% of the screen), **Position** (center, top, bottom, corners or whole screen), **Sound** (video volume), and where it shows: **On my screen** and/or **On stream** (the OBS *Rain + media* page). |
@@ -227,6 +228,8 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Each viewer counts only once per round** | Stops one person from filling the bar by spamming. |
 | **Progress bar ▸ Show** | **Show a progress bar**, and where: **App window**, **Overlay** and/or **OBS** – each on its own. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. **Show the key on the bar** (off by default) shows `shot → MouseLeft` instead of just `shot`. |
 | **Progress bar ▸ Colour** | **Use the theme's colour** (on by default): the bar takes its colour from the chat theme and changes with it. Off: the bar uses **Own colour** (also used for the glow) – in the theme's bar look when *Bars follow the chat theme* is on. |
+
+> If you already have a trigger for exactly the same word or donation, a small note above **Save** says so. You can keep both – for example one that presses a key and one that blocks the mouse – and both start.
 
 **Actions (…then)**
 

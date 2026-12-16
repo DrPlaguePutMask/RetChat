@@ -52,6 +52,15 @@ class DonationPanel(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 12, 6, 0)
         root.setSpacing(8)
+        self.back = QPushButton("←  Back to your trigger")
+        self.back.setObjectName("primary")
+        self.back.setAutoDefault(False)
+        self.back.setMinimumHeight(38)
+        self.back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.back.clicked.connect(lambda: self._on_back and self._on_back())
+        self._on_back = None
+        self.back.hide()
+        root.addWidget(self.back)
         intro = QLabel("Put your key here for each site you use. Donations then show in the chat and can start "
                        "triggers. Keys are encrypted on this PC; they are never in exported settings or backups.")
         intro.setWordWrap(True)
@@ -80,6 +89,11 @@ class DonationPanel(QWidget):
             self._log_timer = QTimer(self)
             self._log_timer.timeout.connect(self._show_log)
             self._log_timer.start(500)
+
+    def show_back(self, cb):
+        """Came here from the trigger editor: a button that leads back (None = hide it)."""
+        self._on_back = cb
+        self.back.setVisible(cb is not None)
 
     def eventFilter(self, obj, ev):
         if ev.type() == QEvent.Type.Wheel and not obj.hasFocus():

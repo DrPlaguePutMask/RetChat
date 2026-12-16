@@ -88,7 +88,7 @@ def normalize(s: str) -> str:
     return s
 
 
-@dataclass
+@dataclass(eq=False)                             # two triggers with the same settings are still two triggers
 class Binding:
     word: str
     key: str
@@ -121,6 +121,7 @@ class Binding:
     source: str = "word"           # what starts it, see SOURCES
     donate_from: str = "toman"     # source "donate": which donations, see DONATE_FROM
     min_amount: int = 0            # … and the smallest one that counts (0 = any), in that kind's own unit
+    name: str = ""                 # … the streamer's own title for it ("" = made from the settings)
     donate_word: str = ""          # … and what the donor's message must say, see `match` ("" = anything)
 
     # runtime state (not saved)
@@ -134,15 +135,30 @@ class Binding:
         self._users.clear()
 
     def title(self) -> str:
-        """The trigger's name in the list, on its bar and in the log: its word, or "💰 Donation from 50,000 Toman: jump"."""
+        """The trigger's name in the list, on its bar and in the log: its word, or a donation's own / automatic title."""
         if self.source != "donate":
             return self.word
+        return self.name or self.auto_title()
+
+    def auto_title(self) -> str:
+        """A donation trigger's title made from its settings: "💰 Donation from 50,000 Toman: jump"."""
         from i18n import T
         _label, short, unit = DONATE_FROM.get(self.donate_from, DONATE_FROM["toman"])
         s = "💰 " + T(short)
         if unit and self.min_amount > 0:
             s = T("{what} from {n}").format(what=s, n=f"{self.min_amount:,} {T(unit)}")
         return s + (f": ⁨{self.donate_word}⁩" if self.donate_word else "")      # isolated: it can be in either direction
+
+    def same_start(self, other: "Binding") -> bool:
+        """Does *other* start on exactly the same thing (word, or kind + amount + word)?"""
+        if self.source != other.source:
+            return False
+        if self.source == "word":
+            return normalize(self.word) == normalize(other.word) and self.match == other.match
+        amount = lambda b: b.min_amount if DONATE_FROM[b.donate_from][2] else 0
+        return (self.donate_from == other.donate_from and amount(self) == amount(other)
+                and normalize(self.donate_word) == normalize(other.donate_word)
+                and (not self.donate_word or self.match == other.match))
 
     def why_not_donation(self, don: tuple, norm_text: str = "") -> str:
         """"" when the donation (kind, amount) with this message counts for this trigger, else why it doesn't (for the test log)."""
@@ -214,7 +230,7 @@ class Binding:
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
                 "media_obs": self.media_obs,
                 "source": self.source, "donate_from": self.donate_from, "min_amount": self.min_amount,
-                "donate_word": self.donate_word}
+                "donate_word": self.donate_word, "name": self.name}
 
     @staticmethod
     def from_dict(d: dict) -> "Binding":
@@ -246,6 +262,7 @@ class Binding:
             donate_from=d.get("donate_from") if d.get("donate_from") in DONATE_FROM else "toman",
             min_amount=max(0, min(MAX_AMOUNT, int(d.get("min_amount") or 0))),
             donate_word=str(d.get("donate_word") or "").strip(),
+            name=str(d.get("name") or "").strip(),
         )
 
 
@@ -310,6 +327,33 @@ class BindingManager:
     def is_active(self, b: Binding) -> bool:
         """A trigger works only when it is enabled AND its group is active."""
         return b.enabled and self.group_active(b.group)
+
+    def ordered(self) -> List[Binding]:
+        """The triggers in the order of the list: group by group."""
+        return [b for g in self.groups for b in self.bindings if b.group == g]
+
+    def move(self, b: Binding, step: int) -> bool:
+        """Move a trigger up (-1) or down (+1) in its group."""
+        self.ensure_groups()
+        self.bindings = self.ordered()
+        mates = [x for x in self.bindings if x.group == b.group]
+        i = next((i for i, x in enumerate(mates) if x is b), -1)
+        if i < 0 or not 0 <= i + step < len(mates):
+            return False
+        here, there = (next(n for n, x in enumerate(self.bindings) if x is y) for y in (b, mates[i + step]))
+        self.bindings[here], self.bindings[there] = self.bindings[there], self.bindings[here]
+        return True
+
+    def move_group(self, name: str, step: int) -> bool:
+        """Move a whole group up (-1) or down (+1)."""
+        names = list(self.groups)
+        if name not in names or not 0 <= names.index(name) + step < len(names):
+            return False
+        i = names.index(name)
+        names[i], names[i + step] = names[i + step], names[i]
+        self.groups = {n: self.groups[n] for n in names}
+        self.bindings = self.ordered()
+        return True
 
     def process(self, msg: dict) -> List[Binding]:
         """Add points for *msg*; return bindings whose threshold was reached."""

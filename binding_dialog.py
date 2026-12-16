@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QKeyEvent
 from PyQt6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QWidget, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
@@ -329,6 +331,12 @@ class _ScrollDialog(QDialog):
         lay = self.layout()
         m = lay.contentsMargins()
         extra_h = m.top() + m.bottom() + lay.spacing() + self.buttons.sizeHint().height()
+        for i in range(lay.count()):                  # what else stays fixed around the scroll area (sample, note)
+            it = lay.itemAt(i)
+            if it.widget() is self._scroll or it.layout() is self.buttons or it.isEmpty():
+                continue
+            h = it.heightForWidth(max(self.width(), self._min_w)) if it.hasHeightForWidth() else it.sizeHint().height()
+            extra_h += h + lay.spacing()
         want_w = max(self._min_w, self._body.minimumSizeHint().width() + bar + m.left() + m.right() + 4)
         want_h = self._body.sizeHint().height() + extra_h + 2
         max_w = max(320, av.width() - 40)
@@ -446,16 +454,113 @@ class GroupDialog(_ScrollDialog):
         return self.bar.values()
 
 
+class TriggerSample(QFrame):
+    """The sample on top of the trigger editor: the trigger's real bar (filling up) and a message that starts it,
+    in the chat's own look."""
+    DONOR = {"toman": "donofa", "ruby": "aparat", "kicks": "kick", "bits": "twitch", "superchat": "youtube", "any": "reymit"}
+
+    def __init__(self, app, parent=None):
+        super().__init__(parent)
+        from chat_view import ChatView
+        from progress import ProgressStrip
+        self.setObjectName("sampleCard")
+        self.setStyleSheet("QFrame#sampleCard{background:#0e1016;border:1px solid #7c5cff;border-radius:10px}"
+                           "QFrame#sampleCard QLabel{background:transparent;border:none}")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(10, 6, 10, 6)
+        v.setSpacing(2)
+        head = QLabel("👁  " + T("Sample – this is how it will look"))
+        head.setProperty("noTranslate", True)
+        head.setStyleSheet("font-weight:700;color:#b9bfd3;font-size:12px")
+        v.addWidget(head)
+        st = copy.copy(app.style_)
+        st.fade_after, st.max_messages = 0.0, 1
+        st.rain_enabled = st.theme_rain = st.theme_bursts_on = False
+        st.show_events, st.event_kinds = True, ["donate"]      # shown here even if the chat hides donations
+        st.show_history = True
+        self.strip = ProgressStrip(st.bar_height, st.bar_font, st.bar_gap)
+        self.strip.set_look(*app._bar_look())
+        v.addWidget(self.strip)
+        self.no_bar = QLabel(T("This trigger shows no progress bar."))
+        self.no_bar.setProperty("noTranslate", True)
+        self.no_bar.setObjectName("muted")
+        v.addWidget(self.no_bar)
+        self.view = ChatView(app.images, st)
+        self.view.setFixedHeight(96)
+        self.view.setMinimumWidth(40)
+        v.addWidget(self.view)
+        self.b = None
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._fill)
+        self._timer.start(1100)
+
+    def show_trigger(self, b: Binding):
+        self.b = b
+        b.acc = 0
+        self.strip.rebuild([b] if b.show_progress else [])
+        self.no_bar.setVisible(not b.show_progress)
+        self.view.clear_chat()
+        self.view.add_message(self._message(b))
+        self._step = 0
+
+    def _message(self, b: Binding) -> dict:
+        import time
+        import uuid
+        word = b.donate_word if b.source == "donate" else b.word
+        text = word or (T("e.g. the word you type below") if b.source == "word" else "")
+        if b.match != "exact" and word:
+            text = f"{word} …"
+        who = T("Ali")
+        msg = {"id": uuid.uuid4().hex, "source": "demo", "platform": "kick", "channel": "", "username": who, "text": text,
+               "parts": [{"type": "text", "text": text}], "user_key": "demo:ali", "color": "#53fc18", "badges": [],
+               "role": ["regular"], "history": True, "reply": None, "avatar": None, "proxy": "", "ts": time.time(),
+               "bot": False, "_trigger": bool(word) or b.source == "donate", "_trigger_color": b.color}
+        if b.source == "donate":
+            kind, n = b.donate_from, b.min_amount
+            ev = {"note": text}
+            if kind in ("toman", "any"):
+                ev.update(provider=self.DONOR[kind], toman=n if n and kind == "toman" else 50_000)
+            elif kind == "ruby":
+                ev["rubies"] = n or 30
+            elif kind == "superchat":
+                ev["amount"] = "$5.00"
+            else:
+                ev["amount"] = f"{n or 100:,} {'Kicks' if kind == 'kicks' else 'bits'}"
+            msg.update(event="donate", ev={k: v for k, v in ev.items() if v}, parts=[], platform=self.DONOR[kind])
+        return msg
+
+    def _fill(self):
+        """Fill the bar in a few steps, let it fire, start again."""
+        b = self.b
+        if b is None or not b.show_progress or not self.isVisible():
+            return
+        self._step += 1
+        n = min(4, max(1, b.threshold))
+        if self._step % (n + 2) <= n:
+            b.acc = round(b.threshold * (self._step % (n + 2)) / n)
+            self.strip.refresh()
+            if b.acc >= b.threshold:
+                self.strip.celebrate(b)
+                b.acc = 0
+
+
 class BindingDialog(_ScrollDialog):
     """Create / edit a :class:`Binding`.  ``test_press(key, hold, repeat)`` fires a test."""
 
     def __init__(self, binding: Binding | None, sender, parent=None, groups=None, group: str = "",
-                 run_action=None, defaults: dict | None = None):
+                 run_action=None, defaults: dict | None = None, new: bool | None = None, others=()):
+        """*new*: is this a new trigger (default: yes without *binding*)?  *others*: the streamer's other triggers,
+        for the "already used" note."""
         super().__init__(parent)
         self.sender_ = sender
+        self._others = list(others)
+        self._fit_soon = QTimer(self)         # fits the window once shown / hidden parts have been laid out
+        self._fit_soon.setSingleShot(True)
+        self._fit_soon.timeout.connect(self._fit)
+        self.goto_donations = False           # closed with "Go to Donations": the caller goes there and comes back
         self.run_action = run_action          # runs any trigger action (for the Test button)
         self._groups = list(groups or ["General"])
-        self.setWindowTitle("New trigger" if binding is None else "Edit trigger")
+        self.setWindowTitle("New trigger" if (binding is None if new is None else new) else "Edit trigger")
         self._build()
         if binding is None:                       # a new trigger starts with its group's bar settings
             binding = Binding(word="", key="", match="word", group=group or self._groups[0])
@@ -468,7 +573,33 @@ class BindingDialog(_ScrollDialog):
         self.key.setProperty("noTranslate", True)
         translate_tree(self)
         self._guard_wheel()
+        self._look = None
+        self._tick()
+        self._ticker = QTimer(self)
+        self._ticker.timeout.connect(self._tick)
+        self._ticker.start(300)
         self._fit()
+
+    def _tick(self):
+        """Keep the sample, the notes and the donation sites' state right while the streamer edits."""
+        b = self.binding()
+        look = b.to_dict()
+        if look != self._look:
+            self._look = look
+            self.don_name.setPlaceholderText(b.auto_title())
+            self.don_more.setVisible(self.don_min.value() > 0 and self.don_min.isVisibleTo(self))
+            if self.sample is not None:
+                self.sample.show_trigger(b)
+            same = [x for x in self._others if b.same_start(x)] if b.source == "donate" or b.word else []
+            if same:
+                names = ", ".join(f"⁨{x.title()}⁩ → ⁨{x.action_text()}⁩" for x in same[:2]) + (" …" if len(same) > 2 else "")
+                self.same_note.setText("⚠  " + T("You already have a trigger for this: {names}. You can keep both – then "
+                                                 "both start.").format(names=names))
+            if bool(same) != self.same_note.isVisibleTo(self):
+                self.same_note.setVisible(bool(same))
+                if self.isVisible():
+                    self._fit_soon.start(0)
+        self._show_sites()
 
     def _fit(self):
         """Size the dialog to its (styled, translated) contents: number boxes wide enough for their
@@ -537,6 +668,20 @@ class BindingDialog(_ScrollDialog):
 
     def _build(self):
         root = self._make_body(520)
+        app = self.parent()                           # the sample stays on top while the settings scroll under it
+        self.sample = None
+        if hasattr(app, "style_") and hasattr(app, "images"):
+            self.sample = TriggerSample(app)
+            top = QHBoxLayout()
+            top.setContentsMargins(18, 14, 18, 0)
+            top.addWidget(self.sample)
+            self.layout().insertLayout(0, top)
+        self.same_note = QLabel()                     # under the settings, right above Cancel / Save
+        self.same_note.setProperty("noTranslate", True)
+        self.same_note.setWordWrap(True)
+        self.same_note.setStyleSheet("color:#f59e0b;font-size:12px;padding:0 18px")
+        self.same_note.hide()
+        self.layout().insertWidget(self.layout().count() - 1, self.same_note)
 
         self._section(root, "Group")
         gr = QHBoxLayout()
@@ -590,6 +735,11 @@ class BindingDialog(_ScrollDialog):
         rec = QPushButton("⏺  Record")
         rec.clicked.connect(self._record)
         r.addWidget(rec)
+        self.special = QPushButton("Special keys  ▾")
+        self.special.setAutoDefault(False)
+        self.special.setToolTip("Keys that Record can't catch, because Windows or RetChat uses them: Esc, Alt+F4 …")
+        self.special.clicked.connect(self._special_menu)
+        r.addWidget(self.special)
         self.key_row = r
         root.addLayout(r)
         self.key_err = QLabel("")
@@ -708,7 +858,7 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.don_from, 1)
         v.addLayout(r)
         r = QHBoxLayout()
-        self.don_min_lbl = QLabel("Smallest amount")
+        self.don_min_lbl = QLabel("Donation amount")
         r.addWidget(self.don_min_lbl)
         self.don_min = QSpinBox()
         self.don_min.setRange(0, MAX_AMOUNT)
@@ -716,27 +866,89 @@ class BindingDialog(_ScrollDialog):
         self.don_min.setSpecialValueText("Any amount")
         self.don_min.setToolTip("Smaller donations don't count for this trigger")
         r.addWidget(self.don_min)
+        self.don_more = QLabel("or more")
+        r.addWidget(self.don_more)
         r.addStretch()
         v.addLayout(r)
+        self.don_word_on = QCheckBox("Only when the donor's message says:")
+        self.don_word_on.setToolTip("Off: every donation of this amount starts the trigger, whatever its message says")
+        self.don_word_on.toggled.connect(self._on_word_box)
+        v.addWidget(self.don_word_on)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Message says"))
+        r.addSpacing(22)
         self.don_word = QLineEdit()
         self.don_word.setProperty("noTranslate", True)
-        self.don_word.setPlaceholderText(T("anything – or a word, e.g. jump"))
-        self.don_word.setToolTip(T("Only donations whose message says this start the trigger. Empty: every donation does."))
-        self.don_word.textChanged.connect(lambda s: self.don_match.setEnabled(bool(s.strip())))
+        self.don_word.setPlaceholderText(T("a word, e.g. jump"))
         r.addWidget(self.don_word, 2)
         self.don_match = QComboBox()
         for k, t in MATCH_MODES.items():
             self.don_match.addItem(t, k)
         r.addWidget(self.don_match, 3)
         v.addLayout(r)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Title on the bar"))
+        self.don_name = QLineEdit()
+        self.don_name.setProperty("noTranslate", True)
+        self.don_name.setMaxLength(60)
+        self.don_name.setToolTip(T("Your own title for this trigger's bar. Empty: RetChat writes one from the settings."))
+        r.addWidget(self.don_name, 1)
+        v.addLayout(r)
         self.don_hint = QLabel()
         self.don_hint.setProperty("noTranslate", True)
         self.don_hint.setWordWrap(True)
         self.don_hint.setObjectName("muted")
         v.addWidget(self.don_hint)
+        self.don_go = QPushButton("Go to Donations  →")
+        self.don_go.setAutoDefault(False)
+        self.don_go.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.don_go.setToolTip("Opens the Donations tab to enter a key or connect. Your trigger is kept: "
+                               "a button there brings you back to it.")
+        self.don_go.clicked.connect(self._go_donations)
+        v.addWidget(self.don_go)
         root.addWidget(self.don_box)
+
+    def _on_word_box(self, on: bool):
+        self.don_word.setEnabled(on)
+        self.don_match.setEnabled(on)
+        self.don_word.setStyleSheet("")
+        if on and self.isVisible():
+            self.don_word.setFocus()
+
+    def _go_donations(self):
+        self.goto_donations = True
+        self.reject()
+
+    def _show_sites(self):
+        """Which donation sites are connected – when none is, but a key is there, connect it (once)."""
+        if self.source() != "donate":
+            return
+        kind, app = self.don_from.currentData(), self.parent()
+        overview = getattr(app, "donation_overview", None)
+        if kind not in ("toman", "any") or overview is None:
+            text, go = (T("Super Chats come in many currencies, so every one of them counts.") if kind == "superchat"
+                        else T("From the chat of your connected channels.")), False
+        else:
+            if not getattr(self, "_tried", False):
+                self._tried = True
+                app.connect_known_donations()
+            rows = overview()
+            live = [n for n, st, _why in rows if st == "live"]
+            marks = {"live": "●  " + T("Connected"), "connecting": "…  " + T("Connecting…"),
+                     "error": "✗  " + T("Not connected"), "stopped": "○  " + T("Not connected")}
+            lines = [f"{marks[st]}: {n}" + (f" – {why}" if why and st == "error" else "") for n, st, why in rows]
+            if not rows:
+                lines = [T("No donation site has a key yet, so no donation can start this trigger. Add a key in the "
+                           "Donations tab.") if kind == "toman" else
+                         T("No donation site has a key yet, so only gifts on the streaming sites count.")]
+            text, go = "\n".join(lines), not live
+        colour = "#8b90a5" if not go else "#f59e0b"
+        if (text, go) != getattr(self, "_sites_shown", None):
+            self._sites_shown = (text, go)
+            self.don_hint.setText(text)
+            self.don_hint.setStyleSheet(f"color:{colour}")
+            self.don_go.setVisible(go)
+            if self.isVisible():
+                self._fit_soon.start(0)
 
     def source(self) -> str:
         return "donate" if self.src_btn["donate"].isChecked() else "word"
@@ -760,20 +972,8 @@ class BindingDialog(_ScrollDialog):
         self.don_min_lbl.setVisible(bool(unit))
         self.don_min.setSuffix(" " + T(unit) if unit else "")
         self.don_min.setSingleStep(10_000 if kind == "toman" else 10)
-        sites = getattr(self.parent(), "donation_sites_on", None)
-        on = sites() if sites else []
-        if kind == "superchat":
-            hint = T("Super Chats come in many currencies, so every one of them counts.")
-        elif kind in ("toman", "any") and sites is not None and not on:
-            hint = T("No donation site is connected yet. Connect one in the Donations tab.") if kind == "toman" \
-                else T("No donation site is connected yet, so only gifts on the streaming sites count.")
-        elif kind in ("toman", "any") and on:
-            hint = T("Connected: {sites}").format(sites=", ".join(on))
-        else:
-            hint = T("From the chat of your connected channels.")
-        self.don_hint.setText(hint)
         if hasattr(self, "_min_w") and self.isVisible():
-            QTimer.singleShot(0, self._fit)           # once the hidden / shown parts have been laid out
+            self._fit_soon.start(0)
 
     def _build_media(self, root):
         """Settings for the "Show a picture / GIF / video" action."""
@@ -867,7 +1067,9 @@ class BindingDialog(_ScrollDialog):
         self.don_min.setValue(b.min_amount)
         self.don_word.setText(b.donate_word)
         self.don_match.setCurrentIndex(max(0, self.don_match.findData(b.match)))
-        self.don_match.setEnabled(bool(b.donate_word))
+        self.don_word_on.setChecked(bool(b.donate_word))
+        self._on_word_box(bool(b.donate_word))
+        self.don_name.setText(b.name)
         i = self.match.findData(b.match)
         self.match.setCurrentIndex(max(0, i))
         self.key.setText(b.key)
@@ -948,6 +1150,32 @@ class BindingDialog(_ScrollDialog):
         if hasattr(self, "_min_w"):
             self._fit_screen()
 
+    # keys Record can't catch: (key, what it does)
+    SPECIAL_KEYS = (("Esc", ""), ("Alt+F4", "closes the game or window in front"), ("Alt+Tab", "switches windows"),
+                    ("Win", "Start menu"), ("Win+D", "shows the desktop"), ("Win+Tab", "all windows"),
+                    ("Ctrl+Shift+Esc", "Task Manager"), ("PrintScreen", ""))
+    SPECIAL_BLOCK = ("Esc", "Tab", "Win", "PrintScreen")
+
+    def special_menu(self):
+        from PyQt6.QtWidgets import QMenu
+        block = self._act() == "block_key"            # combinations can't be blocked, single keys can
+        m = QMenu(self)
+        for k, what in ([(k, "") for k in self.SPECIAL_BLOCK] if block else self.SPECIAL_KEYS):
+            a = m.addAction(f"\u2066{k}\u2069" + (f"   –   {T(what)}" if what else ""))
+            a.triggered.connect(lambda _=False, x=k: self._pick_special(x))
+        return m
+
+    def _special_menu(self):
+        self.special_menu().exec(self.special.mapToGlobal(self.special.rect().bottomLeft()))
+
+    def _pick_special(self, key: str):
+        if self._act() == "block_key":                # a list of keys: add to it
+            have = split_keys(self.key.text())
+            if key.lower() not in [k.lower() for k in have]:
+                self.key.setText(", ".join(have + [key]))
+        else:
+            self.key.setText(key)
+
     def _record(self):
         d = KeyCaptureDialog(self)
         d.captured.connect(self.key.setText)
@@ -996,6 +1224,10 @@ class BindingDialog(_ScrollDialog):
             self.word.setFocus()
             self.word.setStyleSheet("border-color:#ef4444;")
             return
+        if don and self.don_word_on.isChecked() and not self.don_word.text().strip():
+            self.don_word.setFocus()
+            self.don_word.setStyleSheet("border-color:#ef4444;")
+            return
         if self._act() in ("press", "block_key") and (not self.key.text().strip() or not self._validate_key()):
             self.key.setFocus()
             self.key.setStyleSheet("border-color:#ef4444;")
@@ -1021,7 +1253,8 @@ class BindingDialog(_ScrollDialog):
             allowed_roles={r for r, cb in self.role_cb.items() if cb.isChecked()} or set(ROLES),
             threshold=self.threshold.value(),
             weights={r: sp.value() for r, sp in self.weight.items()},
-            donate_word=self.don_word.text().strip() if don else "",
+            donate_word=self.don_word.text().strip() if don and self.don_word_on.isChecked() else "",
+            name=self.don_name.text().strip() if don else "",
             match=(self.don_match if don else self.match).currentData(), cooldown=self.cooldown.value(),
             unique_users=self.unique.isChecked(), hold_ms=self.hold.value(),
             repeat=self.repeat.value(), enabled=getattr(self, "_enabled", True),

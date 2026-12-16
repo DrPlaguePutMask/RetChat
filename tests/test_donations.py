@@ -225,6 +225,40 @@ class Triggers(unittest.TestCase):
         bm, b = self.bm(donate_from="kicks", donate_word="jump", match="word")
         self.assertTrue(bm.process(event("kick", kicks=5, amount="5 Kicks", note="jump")))
 
+    def test_own_title_and_same_start(self):
+        d = lambda **k: Binding(**{"word": "", "key": "a", "source": "donate", "min_amount": 5, **k})
+        self.assertEqual(d(name="Jump!").bar_label(), "Jump!    0 / 1")
+        self.assertEqual(Binding.from_dict(d(name="Jump!").to_dict()).title(), "Jump!")
+        self.assertTrue(d().same_start(d(key="b", name="x", action="block_mouse")))       # another action: same start
+        self.assertFalse(d().same_start(d(min_amount=6)))
+        self.assertFalse(d().same_start(d(donate_word="jump")))
+        self.assertFalse(d().same_start(d(donate_from="ruby")))
+        self.assertTrue(d(donate_from="any").same_start(d(donate_from="any", min_amount=9)))   # no amount there
+        w = lambda t, **k: Binding(word=t, key="a", **k)
+        self.assertTrue(w("Shot").same_start(w("shot ")))
+        self.assertFalse(w("shot").same_start(w("shot", match="word")))
+        self.assertFalse(w("").same_start(d()))
+        bm = BindingManager()                                # several triggers for one amount: all of them start
+        bm.bindings = [d(), d(action="block_mouse"), d(action="block_keyboard"), d(min_amount=1), d(min_amount=6)]
+        bm.ensure_groups()
+        self.assertEqual(len(bm.process(event("donofa", provider="donofa", toman=5))), 4)    # equal or more
+
+    def test_order(self):
+        bm = BindingManager()
+        a, b, c, x = (Binding(word=t, key="k", group=g) for t, g in (("a", "1"), ("b", "2"), ("c", "1"), ("c", "1")))
+        bm.bindings = [a, b, c, x]
+        bm.ensure_groups()
+        order = lambda: "".join(i.word for i in bm.ordered())
+        self.assertEqual(order(), "accb")
+        self.assertTrue(bm.move(c, -1))
+        self.assertIs(bm.ordered()[0], c)
+        self.assertFalse(bm.move(c, -1))                     # already on top of its group
+        self.assertFalse(bm.move(x, 1))
+        self.assertTrue(bm.move_group("2", -1))
+        self.assertEqual((order(), list(bm.groups)), ("bcac", ["2", "1"]))
+        self.assertFalse(bm.move_group("2", -1))
+        self.assertEqual(len(bm.bindings), 4)
+
     def test_word_triggers_as_before(self):
         old = {"word": "shot", "key": "MouseLeft", "threshold": 100, "match": "exact",
                "weights": {"moderator": 100, "subscription": 75, "vip": 50, "regular": 25}}
