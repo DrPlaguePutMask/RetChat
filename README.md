@@ -61,7 +61,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
   - [Channels tab](#channels-tab)
   - [Triggers tab](#triggers-tab)
   - [Trigger editor](#trigger-editor)
-  - [Donation sites](#donation-sites)
+  - [Donations tab](#donations-tab)
   - [Appearance tab](#appearance-tab)
   - [Chat panel and overlay](#chat-panel-and-overlay)
   - [OBS](#obs)
@@ -186,7 +186,6 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 | **Connect / Disconnect** | Start or stop reading this channel's chat. |
 | **✕** | Remove the channel. |
 | **Connect all / Disconnect all** | Start or stop every channel. |
-| **💰 Donation sites** | Connect Donofa, Reymit and Sibmo (see [Donation sites](#donation-sites)). |
 
 > If a channel shows an error such as *"DNS lookup failed"* or *"Can't connect"*, set its **Route** to **Proxy** or **System proxy**.
 
@@ -242,9 +241,9 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 > **Blocks always end by themselves** (at most 10 minutes). **Emergency: press Esc 5 times quickly** to unblock everything. Ctrl+Alt+Del always works too. If the game runs as administrator, click **Run as admin** so Windows lets RetChat block its input.
 
-### Donation sites
+### Donations tab
 
-**💰 Donation sites** (at the bottom of the *Channels* tab, or **Donation sites…** in the trigger editor) connects the sites your viewers donate on. Their donations show as event cards and can start triggers.
+The **Donations** tab connects the sites your viewers donate on. Their donations show as event cards and can start triggers.
 
 | Site | What you need | How fast |
 |---|---|---|
@@ -252,7 +251,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Reymit** | Your API Token (Reymit panel ▸ Settings ▸ Miscellaneous). Compare **Last donation** with your panel and pick **Toman** or **Rial**. | Checked every 10 seconds |
 | **Sibmo** | Your API key (needs an active Sibmo plan) – **or** no key: Sibmo's alert tool open in OBS on the same PC | Checked every 5 seconds, or instant with the alert tool |
 
-- The line under each site shows whether it is connected, and why not if it isn't.
+- Put your key in and the site is switched on. The mark next to its name says **Connected** or **Not connected**; the line under it says why.
 - **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site.
 - Donations made before RetChat started never fire, and a donation never counts twice.
 

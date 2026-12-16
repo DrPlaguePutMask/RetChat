@@ -979,7 +979,6 @@ class MainWindow(QMainWindow):
         # donation sites (donations.py): keys and remembered donations are in their own file, never in the settings
         self.donation_states: Dict[str, tuple] = {}      # site → (state, text, args)
         self.donation_lasts: Dict[str, dict] = {}        # site → its newest donation
-        self._donation_windows: list = []
         self._recent_donors: deque = deque(maxlen=30)    # (time, name) – a bot repeating them is no second donation
         self.bridge.donation_status.connect(self.on_donation_status)
         self.donations = Donations(self.hub.loop, SETTINGS.with_name(".retchat2_donations.json"),
@@ -1125,6 +1124,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._tab_triggers(), "Triggers")
         self.tabs.addTab(self._tab_look(), "Appearance")
         self.tabs.addTab(self.games.tab, "Games")
+        self.tabs.addTab(self._tab_donations(), "Donations")     # last: the saved tab number of older versions stays right
         sv.addWidget(self.tabs, 1)
         split.addWidget(side)
 
@@ -1253,7 +1253,6 @@ class MainWindow(QMainWindow):
         r.addWidget(button("Connect all", self.connect_all, "primary"))
         r.addWidget(button("Disconnect all", self.disconnect_all))
         v.addLayout(r)
-        v.addWidget(self._donation_button())
         return w
 
     def _tab_triggers(self) -> QWidget:
@@ -1359,52 +1358,16 @@ class MainWindow(QMainWindow):
         self._refresh_master()
         return w
 
-    # ── donation sites ────────────────────────────────────────────────────────
-    def _donation_button(self) -> QPushButton:
-        b = button("", lambda: self.open_donations(), tip="Connect Donofa, Reymit and Sibmo: their donations show in "
-                                                          "the chat and can start triggers")
-        b.setProperty("noTranslate", True)
-        b.setToolTip(T(b.toolTip()))
-        self.__dict__.setdefault("_donation_btns", []).append(b)
-        self._refresh_donation_btns()
-        return b
-
-    def _refresh_donation_btns(self):
-        on = self.donation_sites_on()
-        bad = [p for p in DONATION_SITES if self.donations.is_on(p) and self.donation_states.get(p, ("",))[0] == "error"]
-        live = [p for p in DONATION_SITES if self.donations.is_on(p) and self.donation_states.get(p, ("",))[0] == "live"]
-        text = "💰  " + T("Donation sites")
-        if on:
-            text += "  ·  " + (T("{n} not working").format(n=len(bad)) if bad else
-                               T("{n} of {m} connected").format(n=len(live), m=len(on)))
-        for b in getattr(self, "_donation_btns", []):
-            b.setText(text)
-            b.setStyleSheet("color:#ff8a8a" if bad else "")
+    # ── donations ─────────────────────────────────────────────────────────────
+    def _tab_donations(self) -> QWidget:
+        from donation_panel import DonationPanel
+        self.donation_panel = DonationPanel(self.donations, self.donation_states, self.donation_lasts,
+                                            self.test_donation, show_log=TEST_BUILD,
+                                            log_header=f"RetChat {VERSION} test version – donation log")
+        return self._scroll(self.donation_panel)
 
     def donation_sites_on(self) -> List[str]:
         return [name for p, name in DONATION_SITES.items() if self.donations.is_on(p)]
-
-    def open_donations(self, over: Optional[QWidget] = None):
-        """The "Donation sites" window; *over* = the trigger editor it was opened from (which must stay in front)."""
-        from donation_dialog import DonationDialog
-        if over is None and self._donation_windows:
-            self._donation_windows[0].raise_()
-            self._donation_windows[0].activateWindow()
-            return
-        d = DonationDialog(self.donations, self.donation_states, self.donation_lasts, self.test_donation, over or self,
-                           show_log=TEST_BUILD, log_header=f"RetChat {VERSION} test version – donation log")
-        self._donation_windows.append(d)
-
-        def closed(_=0):
-            if d in self._donation_windows:
-                self._donation_windows.remove(d)
-            self._refresh_donation_btns()
-            d.deleteLater()
-        d.finished.connect(closed)
-        if over is not None:
-            d.exec()
-        else:
-            d.show()
 
     def on_donation_status(self, site: str, state: str, text: str, args):
         if state == "last":
@@ -1414,9 +1377,7 @@ class MainWindow(QMainWindow):
             self.donation_states[site] = (state, text, args)
             if state == "error" and old[:2] != (state, text):
                 self.log_activity(f"✗ {DONATION_SITES[site]}: " + T(text).format(**args), error=True)
-        for d in self._donation_windows:
-            d.refresh(site)
-        self._refresh_donation_btns()
+        self.donation_panel.refresh(site)
 
     def test_donation(self, site: str, amount: int):
         self.log_activity(T("Test donation in 3 s – switch to your game now"))
@@ -4238,6 +4199,7 @@ class MainWindow(QMainWindow):
             self.view.log(T("Welcome! Add a channel in the Channels tab, then set up triggers."))
 
     def closeEvent(self, e):
+        self.donation_panel.save_keys()
         self.save_settings()
         self._quitting = True
         for w in list(self.viewer_windows):

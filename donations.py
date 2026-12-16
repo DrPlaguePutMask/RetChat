@@ -359,11 +359,31 @@ def mask_text(s: str) -> str:
     return s
 
 
-class DonationLog:
-    """Lines for the "Log for testing" part of the donation window; off = nothing is kept.
+def veil(v, field: str = ""):
+    """For the full log: everything as it came, only keys and a person's phone / e-mail / IP / card are replaced –
+    by what they look like, so an unknown answer can still be understood."""
+    if isinstance(v, dict):
+        return {str(k): veil(x, str(k)) for k, x in v.items()}
+    if isinstance(v, list):
+        return [veil(x, field) for x in v]
+    if v in (None, "") or isinstance(v, bool):
+        return v
+    kind = "key" if _SECRET.search(field) else "private" if _PRIVATE.search(field) else ""
+    if kind:
+        what = "a number" if isinstance(v, (int, float)) else "text"
+        return f"(hidden {kind}: {what}, {len(str(v))} characters)"
+    s = mask_text(str(v))
+    return s if s != str(v) else v
 
-    With a *path* they are also kept in a file, so they survive closing the app."""
+
+class DonationLog:
+    """The log of the Donations tab in test versions; off = nothing is kept.  Two of them:
+
+    the short one (``lines``): what happened, one line each, answers shortened;
+    the full one (``full``): every answer of the servers, whole, with its headers.
+    With a *path* both are also kept in files, so they survive closing the app."""
     MAX_FILE = 2_000_000
+    MAX_FULL = 20_000_000
 
     def __init__(self, path: Optional[Path] = None, enabled: bool = False):
         self.path, self.enabled = path, enabled
@@ -372,6 +392,10 @@ class DonationLog:
         self._secrets: set = set()
         self._last: Dict[str, list] = {}             # provider → [last answer, how often it came again]
         self._lock = threading.Lock()
+        self.full_path = path.with_name(path.stem + "_full.txt") if path else None
+        self.full_count = 0
+        self._full_mem: deque = deque(maxlen=200)    # without a file
+        self._full_last: Dict[tuple, list] = {}      # (who, what) → [its last answer, how often it came again]
         if enabled and path:
             try:
                 old = path.read_text(encoding="utf-8").splitlines()[-1500:]
@@ -430,16 +454,76 @@ class DonationLog:
         self._last[who] = [same, 0]
         self.add(who, what, body)
 
+    def full(self, who: str, what: str, body=None, headers=None, always: bool = True):
+        """One entry of the full log.  *body*: the raw text / bytes; *always* False = the same answer again is only
+        counted, not written out again."""
+        if not self.enabled:
+            return
+        raw = body.decode("utf-8", "replace") if isinstance(body, (bytes, bytearray)) else body
+        head = f"══ {time.strftime('%Y-%m-%d %H:%M:%S')}  {NAMES.get(who, who)}  {what}"
+        with self._lock:
+            last = self._full_last.get((who, what))
+            if not always and last and last[0] == raw:
+                last[1] += 1
+                return
+            if last and last[1]:
+                head = f"   (the answer before this one came {last[1]} more times, unchanged)\n" + head
+            if raw is not None:
+                self._full_last[(who, what)] = [raw, 0]
+        out = [head]
+        if headers:
+            out += [f"   {k}: {v}" for k, v in veil({str(k): str(v) for k, v in headers.items()}).items()]
+        if raw is not None:
+            try:
+                d = json.loads(raw)
+                if isinstance(d, dict) and isinstance(d.get("data"), str) and d["data"][:1] in "{[":
+                    d["data"] = json.loads(d["data"])          # Donofa's instant messages: JSON inside JSON
+                out.append(json.dumps(veil(d), ensure_ascii=False, indent=1))
+            except (ValueError, TypeError):
+                out.append(mask_text(str(raw)) if raw else "(empty)")
+        entry = self.clean("\n".join(out)) + "\n\n"
+        with self._lock:
+            self.full_count += 1
+            if not self.full_path:
+                self._full_mem.append(entry)
+                return
+            try:
+                if self.full_path.exists() and self.full_path.stat().st_size > self.MAX_FULL:
+                    os.replace(self.full_path, self.full_path.with_suffix(".old.txt"))
+                with open(self.full_path, "a", encoding="utf-8") as f:
+                    f.write(entry)
+            except OSError:
+                pass
+
+    def full_text(self, tail: int = 0) -> str:
+        """The full log (*tail*: only about the last so many bytes, for showing it)."""
+        if not self.full_path:
+            return "".join(self._full_mem)
+        out = ""
+        for f in ([] if tail else [self.full_path.with_suffix(".old.txt")]) + [self.full_path]:
+            try:
+                with open(f, "rb") as h:
+                    if tail:
+                        h.seek(max(0, f.stat().st_size - tail))
+                    out += h.read().decode("utf-8", "replace")
+            except OSError:
+                pass
+        return self.clean(out.replace("\r\n", "\n"))
+
     def clear(self):
         with self._lock:
             self.lines.clear()
             self._last.clear()
+            self._full_mem.clear()
+            self._full_last.clear()
             self.count += 1
+            self.full_count += 1
             if self.path:
-                try:
-                    self.path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                for f in (self.path, self.full_path, self.full_path.with_suffix(".old.txt")):
+                    try:
+                        f.unlink(missing_ok=True)
+                    except OSError:
+                        pass
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -634,6 +718,7 @@ class SiteClient:
                 async with self._session(route).get(host + path, headers=headers, allow_redirects=False) as r:
                     raw = await r.content.read(4_000_000)
                     code = r.status
+                    self.log.full(self.p, f"← GET {host}{path}{via} → HTTP {code}", raw, r.headers, always=code != 200)
                     wait = num(r.headers.get("Retry-After"))
             except ConnectorError:
                 failed[name] = "proxy not usable"
@@ -642,6 +727,7 @@ class SiteClient:
             except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
                 failed[name] = _why(exc)
                 self.log.add(self.p, f"✗ {name}{via}: {failed[name]} after {time.time() - t0:.1f} s")
+                self.log.full(self.p, f"✗ GET {host}{path}{via}: {mask_text(repr(exc))}")
                 continue
             try:
                 body = json.loads(raw.decode("utf-8", "replace"))
@@ -769,16 +855,20 @@ class SiteClient:
                              (" (through the Windows proxy)" if route == "system" else ""))
                 async with self._session(route).ws_connect(DONOFA_WS, heartbeat=30, timeout=aiohttp.ClientWSTimeout(
                         ws_close=5)) as ws:
+                    self.log.full(self.p, f"← instant connection {DONOFA_WS.split('?')[0]} opened", None, ws._response.headers)
                     async for m in ws:
+                        self.log.full(self.p, f"← instant message ({m.type.name})", m.data if isinstance(m.data, (str, bytes))
+                                      else str(m.data))
                         if m.type != aiohttp.WSMsgType.TEXT:
                             break
                         if await self._donofa_event(ws, m.data):
                             delay = 5.0
-                why = "closed"
+                    why = f"closed by the server (code {ws.close_code})"
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 why, turn = _why(exc), turn + 1
+                self.log.full(self.p, f"✗ instant connection: {mask_text(repr(exc))}")
             was, self._ws_up = self._ws_up, False
             self.log.add(self.p, f"✗ instant connection: {why} – again in {delay:.0f} s")
             if was:
@@ -835,6 +925,8 @@ class SiteClient:
         async def handler(request: web.Request):
             origin = request.headers.get("Origin")
             host = (urlsplit(origin).hostname or "") if origin else ""
+            self.log.full(self.p, f"← a page asks for {request.method} {request.path} on port {SIBMO_PORT}", None,
+                          request.headers)
             if origin and not any(host == o or host.endswith("." + o) for o in SIBMO_ORIGINS):
                 self.log.add(self.p, f"✗ refused a page that isn't Sibmo's: {mask_text(host or origin)[:80]}")
                 return web.Response(status=403)      # any web page could try to fake donations
@@ -887,6 +979,7 @@ class SiteClient:
                 await runner.cleanup()
 
     def _alert_message(self, raw: str) -> bool:
+        self.log.full(self.p, "← alert tool message", raw)
         try:
             m = json.loads(raw)
         except ValueError:
@@ -907,6 +1000,47 @@ class SiteClient:
         else:
             self.log.add(self.p, "• already counted")
         return True
+
+
+# Everything a site's docs say can be read (GET only, nothing is changed) – for "Create full log" in test versions
+READABLE = {
+    "donofa": ["/api/v1/donates/last", "/api/v1/donates?page=1&per_page=15", "/api/v2/donates/last",
+               "/api/v2/donates?page=1&per_page=15", "/api/v2/donates/top", "/api/v2/goals/default", "/api/v2/timer"],
+    "reymit": ["", "/donates/last-donates", "/donates/top-donates", "/donates/top-donators",
+               "/donates/regular-donators", "/donates/totals", "/goal", "/timer"],
+    "sibmo": ["recent_donations", "user_info", "goal_info", "top_donations", "top_donators", "leaderboard"],
+}
+
+
+async def read_everything(p: str, cfg: dict, log: DonationLog):
+    """Ask a site for everything in READABLE, on each of its addresses, and write every answer to the full log."""
+    c = SiteClient(p, cfg, None, None, lambda *a: None, log)
+    _path, headers = c._request()
+    try:
+        for host in HOSTS[p]:
+            for route in c._routes():
+                via = " (through the Windows proxy)" if route == "system" else ""
+                reached = False
+                for what in READABLE[p]:
+                    path = f"/user/{quote(c.key, safe='')}{what}" if p == "reymit" else \
+                        f"/api/?endpoint={what}" if p == "sibmo" else what
+                    try:
+                        async with c._session(route).get(host + path, headers=headers, allow_redirects=False) as r:
+                            raw = await r.content.read(4_000_000)
+                            log.full(p, f"← CHECK GET {host}{path}{via} → HTTP {r.status}", raw, r.headers)
+                            log.add(p, f"← check {path}{via}: HTTP {r.status}, {len(raw)} bytes (see the full log)")
+                            reached = True
+                    except (ConnectorError, aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+                        log.full(p, f"✗ CHECK GET {host}{path}{via}: {mask_text(repr(exc))}")
+                        log.add(p, f"✗ check {path}{via}: {_why(exc)}")
+                        if not reached:              # this address doesn't answer at all: no need to try the rest
+                            break
+                    await asyncio.sleep(0.8)         # Sibmo allows 2 questions a second
+                if reached:
+                    break
+    finally:
+        for s in c._sessions.values():
+            await s.close()
 
 
 class Donations:
@@ -964,6 +1098,24 @@ class Donations:
 
     def is_on(self, p: str) -> bool:
         return bool(self.cfg(p)["on"])
+
+    def read_everything(self, done: Callable[[], None]) -> List[str]:
+        """Test versions: every answer of every site with a key → the full log, then *done()* (on another thread).
+        → the sites that are asked."""
+        sites = [p for p in PROVIDERS if self.cfg(p)["key"] and self.cfg(p)["mode"] == "key"]
+        for p in sites:
+            self.log.hide(self.cfg(p)["key"])
+
+        async def go():
+            try:
+                await asyncio.wait_for(asyncio.gather(*(read_everything(p, dict(self.cfg(p)), self.log) for p in sites),
+                                                      return_exceptions=True), 180)
+            except asyncio.TimeoutError:
+                self.log.add("app", "✗ the check took too long and was stopped")
+            finally:
+                done()
+        asyncio.run_coroutine_threadsafe(go(), self.loop)
+        return sites
 
     def test_msg(self, p: str, amount: int, name: str, note: str) -> dict:
         c = self.cfg(p)

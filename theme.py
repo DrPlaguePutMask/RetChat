@@ -72,10 +72,11 @@ QPushButton#iconBtn {{ padding: 0; min-width: 32px; max-width: 32px; min-height:
 QPushButton#iconBtn[active="true"] {{ background: {ACCENT}; border-color: {ACCENT}; }}
 
 QTabWidget::pane {{ border: none; top: -1px; }}
-QTabBar::tab {{ background: transparent; color: {MUTED}; padding: 8px 14px; margin-right: 2px;
+QTabBar::tab {{ background: transparent; color: {MUTED}; padding: 8px 9px; margin-right: 2px;
                 border-bottom: 2px solid transparent; font-weight: 600; }}
 QTabBar::tab:selected {{ color: {TEXT}; border-bottom-color: {ACCENT}; }}
 QTabBar::tab:hover {{ color: {TEXT}; }}
+QTabBar QToolButton {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 4px; }}
 
 QCheckBox {{ spacing: 8px; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid #4b5163; border-radius: 4px;

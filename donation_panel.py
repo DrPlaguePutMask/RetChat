@@ -1,22 +1,23 @@
-"""The "Donation sites" window: switch Donofa, Reymit and Sibmo on, enter a key, see the connection, send a fake
-donation – and, in test versions, the log of what RetChat and the sites say to each other."""
+"""The Donations tab: a key for Donofa, Reymit and Sibmo, whether each one is connected, a fake donation to try –
+and, in test versions, the log of everything the sites answer."""
 from __future__ import annotations
 
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                              QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 import theme
-from binding_dialog import _ScrollDialog
 from donations import NAMES, PROVIDERS, Donations, clean_key
-from i18n import T, translate_tree
+from i18n import T
 from images import platform_icon
 
-DOTS = {"live": theme.GREEN, "connecting": theme.AMBER, "error": theme.RED, "stopped": "#565c70"}
+# state → (colour, what the mark next to the site's name says)
+MARKS = {"live": (theme.GREEN, "Connected"), "connecting": (theme.AMBER, "Connecting…"),
+         "error": (theme.RED, "Not connected"), "stopped": (theme.MUTED, "Off")}
 
 KEY_HINTS = {
     "donofa": "The API key of your Donofa account. Keep it secret: it can also change your goal and timer.",
@@ -38,16 +39,20 @@ def money(last: dict) -> str:
     return s + (f" ({last['other']})" if s and last.get("other") else last.get("other") or "")
 
 
-class DonationDialog(_ScrollDialog):
-    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, parent=None, show_log: bool = False,
+class DonationPanel(QWidget):
+    """The contents of the Donations tab."""
+    checked = pyqtSignal()                           # "Create full log": the sites have answered
+
+    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, show_log: bool = False,
                  log_header: str = ""):
-        super().__init__(parent)
+        super().__init__()
         self.don, self.states, self.lasts, self.on_test = donations, states, lasts, on_test
         self.log_header = log_header
-        self.setWindowTitle("Donation sites")
-        root = self._make_body(540)
-        intro = QLabel("Donations from these sites show as event cards in the chat and can start triggers. Keys are "
-                       "encrypted on this PC; they are never in exported settings or backups.")
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 12, 6, 0)
+        root.setSpacing(8)
+        intro = QLabel("Put your key here for each site you use. Donations then show in the chat and can start "
+                       "triggers. Keys are encrypted on this PC; they are never in exported settings or backups.")
         intro.setWordWrap(True)
         intro.setObjectName("muted")
         root.addWidget(intro)
@@ -58,39 +63,28 @@ class DonationDialog(_ScrollDialog):
         self.log_view = None
         if show_log:
             root.addWidget(self._log_card())
+            self.checked.connect(self._full_ready)
         root.addStretch()
-        self.buttons.addStretch()
-        close = QPushButton("Close")
-        close.setObjectName("primary")
-        close.setAutoDefault(False)
-        close.clicked.connect(self.accept)
-        self.buttons.addWidget(close)
-        translate_tree(self)
-        self._guard_wheel()
+        for w in self.findChildren(QWidget):         # the wheel scrolls the page, it doesn't change a box it passes
+            if isinstance(w, (QAbstractSpinBox, QComboBox)):
+                w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                w.installEventFilter(self)
+            if isinstance(w, QComboBox):             # long choices must not make the page wider than the side bar
+                w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+                w.setMinimumContentsLength(6)
         for p in PROVIDERS:
             self.refresh(p)
         if show_log:
-            self._log_seen = -1
+            self._log_seen = None
             self._log_timer = QTimer(self)
             self._log_timer.timeout.connect(self._show_log)
             self._log_timer.start(500)
-            self._show_log()
-        self._fit()
 
-    def _fit(self):
-        self.ensurePolished()
-        for w in self.findChildren(QWidget):
-            w.ensurePolished()
-        theme.fit_number_boxes(self)
-        self._fit_screen()
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        self._fit()
-
-    def done(self, r):
-        self._save_keys()                            # a key typed last, without leaving its box
-        super().done(r)
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.Wheel and not obj.hasFocus():
+            ev.ignore()
+            return True
+        return super().eventFilter(obj, ev)
 
     # ── parts ──
     @staticmethod
@@ -119,10 +113,13 @@ class DonationDialog(_ScrollDialog):
     def _site(self, p: str) -> QWidget:
         c = self.don.cfg(p)
         fr, lay, head = self._card(NAMES[p], platform_icon(p, 20), translate=False)
+        mark = QLabel()
+        mark.setProperty("noTranslate", True)
+        head.insertWidget(2, mark)
         on = QCheckBox("On")
         on.setChecked(c["on"])
         head.addWidget(on)
-        w = {"on": on}
+        w = {"on": on, "mark": mark}
         if p == "sibmo":
             r = QHBoxLayout()
             r.addWidget(QLabel("Connect with"))
@@ -130,8 +127,8 @@ class DonationDialog(_ScrollDialog):
             w["mode"].addItem("API key (checked every few seconds)", "key")
             w["mode"].addItem("The alert tool in OBS on this PC (instant, no key)", "tool")
             w["mode"].setCurrentIndex(w["mode"].findData(c["mode"]))
-            r.addWidget(w["mode"], 1)
             lay.addLayout(r)
+            lay.addWidget(w["mode"])
         key_row = QWidget()
         r = QHBoxLayout(key_row)
         r.setContentsMargins(0, 0, 0, 0)
@@ -191,6 +188,10 @@ class DonationDialog(_ScrollDialog):
         k = clean_key(p, w["key"].text())
         if k != w["key"].text():
             w["key"].setText(k)
+        if k and not self.don.cfg(p)["key"] and not w["on"].isChecked():
+            w["on"].blockSignals(True)               # the first key: switch the site on right away
+            w["on"].setChecked(True)
+            w["on"].blockSignals(False)
         new = {"on": w["on"].isChecked(), "key": k}
         for f in ("mode", "unit"):
             if f in w:
@@ -199,9 +200,9 @@ class DonationDialog(_ScrollDialog):
             QMessageBox.warning(self, "RetChat", T("The key could not be saved safely. It works until RetChat closes; "
                                                    "enter it again next time."))
         self.refresh(p)
-        self._fit_screen()
 
-    def _save_keys(self):
+    def save_keys(self):
+        """A key typed last, without leaving its box (RetChat is closing)."""
         for p in PROVIDERS:
             if clean_key(p, self.rows[p]["key"].text()) != self.don.cfg(p)["key"]:
                 self._change(p)
@@ -213,8 +214,13 @@ class DonationDialog(_ScrollDialog):
         w["key_row"].setVisible(not tool)
         w["hint"].setText(T(TOOL_HINT if tool else KEY_HINTS[p]))
         st = self.states.get(p) or ("stopped", "Off", {})
-        w["status"].setText("●  " + status_text(st))
-        w["status"].setStyleSheet(f"color:{DOTS.get(st[0], theme.MUTED)};font-weight:600")
+        colour, word = MARKS.get(st[0], MARKS["stopped"])
+        w["mark"].setText("●  " + T(word))
+        w["mark"].setStyleSheet(f"color:{colour};font-weight:700;font-size:12px;padding:0 8px")
+        line = status_text(st)
+        w["status"].setText(line)
+        w["status"].setStyleSheet(f"color:{colour};font-size:12px")
+        w["status"].setVisible(st[0] != "stopped" and line != T(word))
         last = self.lasts.get(p)
         w["last"].setVisible(bool(last))
         if last:
@@ -227,25 +233,27 @@ class DonationDialog(_ScrollDialog):
         r = QHBoxLayout()
         r.addWidget(QLabel("From"))
         self.test_site = QComboBox()
+        self.test_site.setObjectName("small")
         self.test_site.setProperty("noTranslate", True)
         for p in PROVIDERS:
             self.test_site.addItem(NAMES[p], p)
         on = next((i for i, p in enumerate(PROVIDERS) if self.don.is_on(p)), 0)
         self.test_site.setCurrentIndex(on)
-        r.addWidget(self.test_site)
-        r.addWidget(QLabel("How much"))
-        self.test_amount = QSpinBox()
-        self.test_amount.setRange(1, 1_000_000_000)
-        self.test_amount.setGroupSeparatorShown(True)
-        self.test_amount.setSingleStep(10_000)
-        self.test_amount.setValue(50_000)
-        self.test_amount.setSuffix(" Toman")
-        r.addWidget(self.test_amount)
-        r.addStretch()
+        r.addWidget(self.test_site, 1)
         self.test_btn = QPushButton("▶  Test in 3 s")
         self.test_btn.setAutoDefault(False)
         self.test_btn.clicked.connect(self._test)
         r.addWidget(self.test_btn)
+        lay.addLayout(r)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("How much"))
+        self.test_amount = QSpinBox()
+        self.test_amount.setRange(1, 100_000_000)
+        self.test_amount.setGroupSeparatorShown(True)
+        self.test_amount.setSingleStep(10_000)
+        self.test_amount.setValue(50_000)
+        self.test_amount.setSuffix(" Toman")
+        r.addWidget(self.test_amount, 1)
         lay.addLayout(r)
         h = QLabel("Shows a donation card and starts your triggers like a real one (only \"Shut down the PC\" is "
                    "skipped). Nothing is sent to the site, and the site doesn't have to be on.")
@@ -263,70 +271,112 @@ class DonationDialog(_ScrollDialog):
     # ── log (test versions) ──
     def _log_card(self) -> QWidget:
         fr, lay, _ = self._card("Log for testing", "📋")
-        h = QLabel("Everything RetChat and the donation sites say to each other, and which triggers each donation "
-                   "started. If something doesn't work, press \"Save log…\" and send the file to the RetChat makers. "
-                   "Keys, phone numbers, e-mails and IP addresses are hidden, names and messages are shortened.")
+        h = QLabel("Use each site for a while (best with one real donation), then press \"Create full log\" and send the "
+                   "file to the RetChat makers. RetChat then asks every site with a key once more for everything it can "
+                   "read, and puts all answers of the servers in one file.")
         h.setWordWrap(True)
         h.setObjectName("muted")
         lay.addWidget(h)
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
-        self.log_view.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.log_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.log_view.setMinimumHeight(190)
-        self.log_view.setStyleSheet("QPlainTextEdit{background:#0d1017;border:1px solid #2a3042;border-radius:8px;"
-                                    "padding:6px;font-family:Consolas,monospace;font-size:11px;color:#c5c9d8}")
-        lay.addWidget(self.log_view)
+        self.full_btn = QPushButton("📄  Create full log…")
+        self.full_btn.setObjectName("primary")
+        self.full_btn.setAutoDefault(False)
+        self.full_btn.clicked.connect(self._create_full)
+        lay.addWidget(self.full_btn)
+        self.log_note = QLabel("")
+        self.log_note.setProperty("noTranslate", True)
+        self.log_note.setWordWrap(True)
+        self.log_note.setObjectName("muted")
+        self.log_note.hide()
+        lay.addWidget(self.log_note)
         r = QHBoxLayout()
-        for txt, cb in (("Save log…", self._save_log), ("Copy", self._copy_log), ("Clear", self._clear_log)):
+        r.addWidget(QLabel("Show"))
+        self.log_kind = QComboBox()
+        self.log_kind.addItem("Short: what happened", "short")
+        self.log_kind.addItem("Everything from the servers", "full")
+        self.log_kind.currentIndexChanged.connect(self._show_log)
+        r.addWidget(self.log_kind, 1)
+        lay.addLayout(r)
+        r = QHBoxLayout()
+        for txt, cb in (("Copy", self._copy_log), ("Clear", self._clear_log)):
             b = QPushButton(txt)
             b.setAutoDefault(False)
             b.clicked.connect(cb)
             r.addWidget(b)
-        self.log_note = QLabel("")
-        self.log_note.setProperty("noTranslate", True)
-        self.log_note.setObjectName("muted")
-        r.addWidget(self.log_note, 1)
+        r.addStretch()
         lay.addLayout(r)
+        self.log_view = QPlainTextEdit()
+        self.log_view.setReadOnly(True)
+        self.log_view.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.log_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.log_view.setMinimumHeight(300)
+        self.log_view.setStyleSheet("QPlainTextEdit{background:#0d1017;border:1px solid #2a3042;border-radius:8px;"
+                                    "padding:6px;font-family:Consolas,monospace;font-size:11px;color:#c5c9d8}")
+        lay.addWidget(self.log_view)
+        h = QLabel("Your keys, and donors' phone numbers, e-mails, card numbers and IP addresses are replaced in the "
+                   "log. Donors' names and messages are in it.")
+        h.setWordWrap(True)
+        h.setObjectName("muted")
+        lay.addWidget(h)
         return fr
 
+    def _note(self, s: str):
+        self.log_note.setText(s)
+        self.log_note.setVisible(bool(s))
+
     def _log_text(self) -> str:
+        """The whole file: the state of each site, what happened, and every answer of the servers."""
         sites = []
         for p in PROVIDERS:
             c, st = self.don.cfg(p), self.states.get(p) or ("stopped", "Off", {})
-            sites.append(f"{NAMES[p]}: {'on' if c['on'] else 'off'}, {st[0]}"
-                         + (", key entered" if c["key"] else ", no key")
-                         + (f", mode: {c['mode']}" if p == "sibmo" else "") + (f", unit: {c['unit']}" if p == "reymit" else ""))
-        return self.don.log.clean("\n".join([self.log_header, time.strftime("Saved %Y-%m-%d %H:%M:%S %z"), *sites, "",
-                                             *self.don.log.lines])) + "\n"
-
-    def _show_log(self):
+            sites.append(f"{NAMES[p]}: {'on' if c['on'] else 'off'}, {st[0]}, "
+                         f"{'key entered' if c['key'] else 'no key'}"
+                         + (f", mode: {c['mode']}" if p == "sibmo" else "")
+                         + (f", unit: {c['unit']}" if p == "reymit" else "")
+                         + f" – {st[1].format(**st[2])}")
         log = self.don.log
-        if log.count == self._log_seen:
+        return log.clean("\n".join([self.log_header, time.strftime("Saved %Y-%m-%d %H:%M:%S %z"), *sites, "",
+                                    "######## WHAT HAPPENED ########", *log.lines, "",
+                                    "######## EVERYTHING FROM THE SERVERS ########", ""])) + log.full_text()
+
+    def _show_log(self, *_):
+        log, full = self.don.log, self.log_kind.currentData() == "full"
+        now = (full, log.full_count if full else log.count)
+        if now == self._log_seen or not self.log_view.isVisible():
             return
-        self._log_seen = log.count
+        same_kind = self._log_seen is not None and self._log_seen[0] == full
+        self._log_seen = now
         bar = self.log_view.verticalScrollBar()
-        end = bar.value() >= bar.maximum() - 4
-        at = bar.value()
-        self.log_view.setPlainText("\n".join(list(log.lines)[-800:]))
+        at, end = bar.value(), bar.value() >= bar.maximum() - 4 or not same_kind
+        self.log_view.setPlainText(log.full_text(150_000) if full else "\n".join(list(log.lines)[-800:]))
         bar.setValue(bar.maximum() if end else at)
 
-    def _save_log(self):
+    def _create_full(self):
+        self.save_keys()
+        sites = self.don.read_everything(self.checked.emit)
+        self.full_btn.setEnabled(False)
+        self._note(T("Asking {sites} for everything – this takes up to a minute…").format(
+            sites=", ".join(NAMES[p] for p in sites)) if sites else "")
+
+    def _full_ready(self):
+        self.full_btn.setEnabled(True)
         d = Path.home() / "Downloads"
-        start = (d if d.is_dir() else Path.home()) / time.strftime("RetChat-donation-log-%Y-%m-%d-%H%M.txt")
-        path, _ = QFileDialog.getSaveFileName(self, T("Save log…"), str(start), "Text (*.txt)")
+        start = (d if d.is_dir() else Path.home()) / time.strftime("RetChat-full-log-%Y-%m-%d-%H%M.txt")
+        path, _ = QFileDialog.getSaveFileName(self, T("Create full log…"), str(start), "Text (*.txt)")
         if not path:
+            self._note("")
             return
         try:
             Path(path).write_text(self._log_text(), encoding="utf-8")
-            self.log_note.setText(T("Saved"))
+            self._note(T("Saved: {f}").format(f="\u2066" + path + "\u2069"))
         except OSError as e:
-            self.log_note.setText(T("Could not save the file ({e}).").format(e=e.strerror or type(e).__name__))
+            self._note(T("Could not save the file ({e}).").format(e=e.strerror or type(e).__name__))
 
     def _copy_log(self):
-        QGuiApplication.clipboard().setText(self._log_text())
-        self.log_note.setText(T("Copied"))
+        log = self.don.log
+        QGuiApplication.clipboard().setText(log.full_text(1_000_000) if self.log_kind.currentData() == "full"
+                                            else "\n".join(log.lines))
+        self._note(T("Copied"))
 
     def _clear_log(self):
         self.don.log.clear()
-        self.log_note.setText("")
+        self._note("")

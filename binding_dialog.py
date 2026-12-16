@@ -707,23 +707,12 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.don_min)
         r.addStretch()
         v.addLayout(r)
-        r = QHBoxLayout()
         self.don_hint = QLabel()
         self.don_hint.setProperty("noTranslate", True)
         self.don_hint.setWordWrap(True)
         self.don_hint.setObjectName("muted")
-        r.addWidget(self.don_hint, 1)
-        self.don_sites = QPushButton("Donation sites…")
-        self.don_sites.setAutoDefault(False)
-        self.don_sites.setToolTip("Connect Donofa, Reymit and Sibmo")
-        self.don_sites.clicked.connect(self._open_sites)
-        r.addWidget(self.don_sites)
-        v.addLayout(r)
+        v.addWidget(self.don_hint)
         root.addWidget(self.don_box)
-
-    def _open_sites(self):
-        self.parent().open_donations(self)
-        self._on_source()
 
     def _on_source(self, *_):
         don = self.source.currentData() == "donate"
@@ -741,13 +730,12 @@ class BindingDialog(_ScrollDialog):
         self.don_min.setSuffix(" " + T(unit) if unit else "")
         self.don_min.setSingleStep(10_000 if kind == "toman" else 10)
         sites = getattr(self.parent(), "donation_sites_on", None)
-        self.don_sites.setVisible(kind in ("toman", "any") and sites is not None)
         on = sites() if sites else []
         if kind == "superchat":
             hint = T("Super Chats come in many currencies, so every one of them counts.")
         elif kind in ("toman", "any") and sites is not None and not on:
-            hint = T("No donation site is switched on yet – only donations on Aparat itself count.") if kind == "toman" \
-                else T("No donation site is switched on yet.")
+            hint = T("No donation site is switched on yet (Donations tab) – only donations on the streaming "
+                     "sites themselves count.")
         elif kind in ("toman", "any") and on:
             hint = T("Switched on: {sites}").format(sites=", ".join(on))
         else:

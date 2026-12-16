@@ -277,8 +277,33 @@ class Storage(unittest.TestCase):
             self.assertIn(useful, s)
         self.assertIn("donate.created", dn.DonationLog(f, True).lines[0])     # still there after a restart
         off = dn.DonationLog(Path(TMP) / "off.txt", False)
+        off.full("donofa", "x", "y")
         off.add("donofa", "x")
         self.assertFalse(off.lines or (Path(TMP) / "off.txt").exists())
+
+
+class FullLog(unittest.TestCase):
+    def test_has_everything_but_secrets(self):
+        f = Path(TMP) / "log2.txt"
+        log = dn.DonationLog(f, True)
+        log.hide(KEY)
+        rows = [{"nickname": f"حامی {i}", "weird_field": {"deep": [i, None, "x" * 500]}, "mobile": "09121234567",
+                 "user_email": "a@b.com", "txt": "call 09121234567"} for i in range(50)]
+        body = json.dumps({"ok": 1, "token": "abcdef", "rows": rows}, ensure_ascii=False).encode("utf-8")
+        for _ in range(4):
+            log.full("reymit", f"← GET https://api.reymit.ir/user/{KEY}/x → HTTP 200", body,
+                     {"Content-Type": "application/json", "Set-Cookie": "sid=12345"}, always=False)
+        log.full("reymit", "← html", f"<html>{KEY} Not found</html>")
+        s = log.full_text()
+        for secret in (KEY, "9121234567", "a@b.com", "abcdef", "12345;", "sid="):
+            self.assertNotIn(secret, s)
+        for i in range(50):
+            self.assertEqual(s.count(f'"حامی {i}"'), 1)          # every row, and the repeats only once
+        self.assertEqual(s.count("x" * 500), 50)
+        for useful in ("Content-Type: application/json", "(hidden private: text, 11 characters)", "<html>(KEY) Not found"):
+            self.assertIn(useful, s)
+        log.clear()
+        self.assertEqual(log.full_text(), "")
 
 
 class FakeSites:
@@ -361,7 +386,7 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         await self.a.runner.cleanup()
         await self.b.runner.cleanup()
         dn.HOSTS, dn.DONOFA_WS, dn.POLL, dn.POLL_WHEN_LIVE, dn.SIBMO_PORT = self.old
-        self.assertNotIn(KEY, "\n".join(self.log.lines) + repr(self.states))
+        self.assertNotIn(KEY, "\n".join(self.log.lines) + repr(self.states) + self.log.full_text())
 
     def go(self, p, **cfg):
         self.log.hide(KEY)
@@ -421,6 +446,24 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         self.a.rows = self.b.rows
         await until(lambda: self.states[-1][0] == "live", 10)
         self.assertEqual(self.names(), ["n2"])
+
+    async def test_read_everything(self):
+        self.log.hide(KEY)
+        self.a.rows = [{"name": "Zed", "some_new_field": 7}]
+        sleep, dn.asyncio.sleep = asyncio.sleep, lambda t: sleep(0)
+        try:
+            for p in dn.PROVIDERS:
+                await dn.read_everything(p, {"key": KEY, "mode": "key"}, self.log)
+        finally:
+            dn.asyncio.sleep = sleep
+        paths = [h[0] for h in self.a.hits]
+        self.assertEqual(len(paths), sum(len(v) for v in dn.READABLE.values()))
+        self.assertEqual(len(self.b.hits), len(dn.READABLE["donofa"]))        # both of Donofa's addresses
+        self.assertIn(f"/user/{KEY}/donates/totals", paths)
+        full = self.log.full_text()
+        self.assertIn('"some_new_field": 7', full)
+        self.assertIn("/user/(KEY)/donates/totals", full)
+        self.assertNotIn(KEY, full)
 
     async def test_wrong_key(self):
         self.a.code = self.b.code = 401
