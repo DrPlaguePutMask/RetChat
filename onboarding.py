@@ -593,7 +593,7 @@ class Welcome(QDialog):
              "Drag it where you want it and resize it from the corner. Press 🔒 to lock it: clicks then go through "
              "to the game. Run the game in borderless or windowed mode.")
         item("📺", "OBS (on your stream)",
-             "Appearance ▸ OBS ▸ tick \"Serve chat as a web page\". Then copy a link and add it in "
+             "OBS tab ▸ tick \"Serve chat as a web page\". Then copy a link and add it in "
              "OBS as a Browser source:")
         links = QLabel(
             "<table cellspacing='4'>"
@@ -616,7 +616,8 @@ class Welcome(QDialog):
              "Appearance ▸ Viewers ▸ \"+ New viewer counter\" puts a floating viewer count anywhere on your "
              "screen – open as many as you like.")
         item("🔑", "Triggers",
-             "The Triggers tab: words from chat press keys, block keys, show pictures or videos… Use ▶ to test one.")
+             "The Triggers tab: words from chat press keys, block keys, show pictures or videos… Use ▶ to test one. "
+             "How bars and the on-screen countdown look: Appearance ▸ Triggers.")
         item("🤖", "Bot messages",
              "Bot messages (Nightbot, StreamElements…) are hidden. If your stream has another bot, right-click one "
              "of its messages ▸ \"Mark as a bot\". The list is in Appearance ▸ Bots.")

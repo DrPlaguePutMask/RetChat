@@ -62,8 +62,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
   - [Triggers tab](#triggers-tab)
   - [Trigger editor](#trigger-editor)
   - [Appearance tab](#appearance-tab)
+  - [Games tab](#games-tab)
   - [Chat panel and overlay](#chat-panel-and-overlay)
-  - [OBS](#obs)
+  - [OBS tab](#obs)
 - [Troubleshooting](#troubleshooting)
 - [Run from source / build](#run-from-source--build)
 - [License](#license)
@@ -76,7 +77,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Welcome tutorial**: on the first start a short guide walks you through language, look (with a live preview), your first trigger and your channels, then shows where everything is.
 - **Badges, emotes and profile pictures** from every platform, including animated GIF emotes.
 - **Triggers**: when chat types a word enough times (e.g. `shot`), RetChat presses a key or mouse button in your game. Points per role, thresholds, cooldowns and groups (e.g. *CS GO*, *Valorant*).
-- **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it).
+- **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it). A **countdown on your screen** shows how long it still lasts, in your theme's look.
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
 - **Works in games**: keys are sent as hardware scan codes, which games actually read.
@@ -113,7 +114,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - Run the game in **windowed** or **borderless (fullscreen windowed)** mode. Exclusive fullscreen hides every window on top of the game.
 
 **2. On your stream (OBS)**
-- In **Appearance → OBS**, tick **Serve chat as a web page** and copy a link.
+- In the **OBS** tab, tick **Serve chat as a web page** and copy a link.
 - In OBS: **Sources → + → Browser**, paste the link. The background is transparent, so only the messages and bars appear on top of your stream. See [OBS](#obs) for details, including OBS on another PC.
 
 **Tips for a good-looking overlay**
@@ -201,7 +202,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **+ Add trigger** | Opens the trigger editor. |
 | **+ New group** | Creates a group, e.g. *CS GO* or *Valorant*. |
 | **Reset points** | Sets every trigger's points back to 0. |
-| **Bars follow the chat theme** / **Bar height** / **Bar text size** / **Bar spacing** | *(Trigger settings)* On (default): the bars take the chat theme's look – every theme has its own bar texture and animation when a bar fills. Off: plain bars. Height, text size and spacing (the space between bars; 0 = touching, for a compact stack) apply to all bars (also in *Appearance ▸ Style*). |
+| **🎨 Bars and countdown: how they look** | Goes to *Appearance ▸ Triggers*, where the size and colours of all bars and the on-screen countdown are set. |
 | **Activity** | A log of fired triggers, key presses and errors. |
 
 ### Trigger editor
@@ -234,15 +235,17 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Show a picture / GIF / video on screen** | Shows the file on top of everything (clicks go through it) and/or on your stream, with a fade in and out. Pictures: png, jpg, webp, bmp. GIFs. Videos with sound: mp4, webm, mov, mkv, avi. A short video repeats until the time is up. If several fire at once, they play one after another. |
 | **Shut down the PC** | Windows shuts the PC down after the delay. RetChat shows a window with **Cancel shut down**. Unsaved work is lost, so use a high threshold. |
 
+While something is blocked, or the PC is about to shut down, a **countdown** on your screen shows the seconds that are left. Change how it looks or switch it off in *Appearance ▸ Triggers*.
+
 > **Blocks always end by themselves** (at most 10 minutes). **Emergency: press Esc 5 times quickly** to unblock everything. Ctrl+Alt+Del always works too. If the game runs as administrator, click **Run as admin** so Windows lets RetChat block its input.
 
 ### Appearance tab
 
 The Appearance tab has eight sections – pick one with the buttons at the top:
-**🎨 Style** (font, layout, theme, downloaded themes, big effects, colours, opacity, progress bars) ·
+**🎨 Style** (font, layout, theme, downloaded themes, big effects, colours, opacity) ·
 **💬 Messages** (animation, fade, text direction, what to show, shape, events, special effects) ·
-**🎬 Motion** (make your own animation) · **🤖 Bots** · **🌧 Rain** · **👁 Viewers** · **📺 OBS** ·
-**💾 Backup** (backup and updates). Each page is split into framed sections.
+**🎬 Motion** (make your own animation) · **🤖 Bots** · **🌧 Rain** · **👁 Viewers** ·
+**⚡ Triggers** (progress bars, on-screen countdown) · **💾 Backup** (backup and updates). Each page is split into framed sections.
 
 | Option | What it does |
 |---|---|
@@ -272,8 +275,8 @@ The Appearance tab has eight sections – pick one with the buttons at the top:
 | **Emoji rain** | A message's emoji or GIF emote rains over the chat (optionally only for trigger messages), with amount and a wait between rains. **Also rain over the whole screen** lets it fall over your whole monitor, on top of every window: pick the monitor, **Test** drops a test rain, clicks go through it, and it shows over borderless / windowed games. **Rain on the OBS chat page too** turns rain on the OBS chat page on or off (the OBS *Rain + media* page always rains). |
 | **Bots** | Bot messages are hidden by default (**Show bot messages** turns them back on); they never count toward triggers. The list shows every bot name with a **✕** to remove it; type a name and press **+ Add** (several names at once work too), or **Reset to the default list**. Names of 7+ letters ending in "bot" count as bots too. **Not bots** lists names that are always shown. Quickest: right-click a message in the chat ▸ **Mark … as a bot** / **… is not a bot** – it saves the exact name with its site (e.g. `kick:@Restream`), so it counts only on that site; a name without a site counts everywhere. |
 | **Backup** | **📤 Export settings…** saves your settings – all of them or only the parts you tick (appearance, triggers, channels, bot names, OBS / language) – to a file. **📥 Import settings…** loads an export or a backup (pick which parts; RetChat restarts). **📁 Open backup folder** / **Change folder…** for the daily copies. If the settings file is ever missing, RetChat offers to restore the newest backup when it starts; the welcome tutorial can also import a settings file. |
-| **Progress bars** | **Bars follow the chat theme**, bar height and text size (also in the Triggers tab). |
-| **OBS browser source** | See [OBS](#obs). |
+| **Progress bars** *(Triggers)* | For all bars. **Bars follow the chat theme** (on by default): the bars take the chat theme's look – every theme has its own bar texture and animation when a bar fills. Off: plain bars. **Bar height**, **Bar text size** and **Bar spacing** (the space between bars; 0 = touching, for a compact stack). One trigger's own colour, size and where its bar shows are in its [editor](#trigger-editor). |
+| **Countdown** *(Triggers)* | While a trigger blocks keys, the keyboard or the mouse, or is about to shut down the PC, the seconds that are left show on your screen in the theme's colours, texture and font. **Look**: a ring or a bar. **Position**, **Monitor**, **Size**, and **Say what is blocked** (e.g. *Keyboard blocked*). Several show side by side, the last three seconds pulse, and clicks go through it. It shows over borderless / windowed games, not exclusive fullscreen. **▶ Show an example** tries it without blocking anything. |
 
 ### Games tab
 
@@ -285,7 +288,7 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 | **🎁 Raffle** | A join word (default `!join`) and a time; subscribers / VIPs can get 2 tickets. A name wheel picks the winner, who then has a while to answer in chat. **Draw again** picks someone else. |
 | **Settings** | Moderators can run games from chat · same name on different sites = one person · chat delay per site · how long the result stays · show in the app / overlay / OBS · **Follow the chat theme** (on by default): the game box takes the theme's look – card shape, colours, texture and font – in the app, overlay and OBS; off = the classic dark box. |
 | **🛡 Moderator commands** | Typed in chat by moderators (or you), on any site: `!poll 60 Question? \| A \| B` · `!raffle !join 2m` · `!end` (end now / draw) · `!reroll` (another winner) · `!cancel` (stop) – also in Persian (`!نظرسنجی`, `!قرعه‌کشی`, `!پایان`, `!دوباره`, `!لغو`). The tab lists them all. |
-| **OBS** | The game box is on the *Chat + bars* page, or add the **Game** link (Appearance ▸ OBS) as its own source. |
+| **OBS** | The game box is on the *Chat + bars* page, or add the **Game** link (OBS tab) as its own source. |
 
 ### Chat panel and overlay
 
@@ -302,7 +305,7 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 
 ### OBS
 
-1. **Appearance → OBS**: tick **Serve chat as a web page**.
+1. **OBS** tab: tick **Serve chat as a web page** (it is on from the start).
 2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media**, **Viewers** or **Game** (the poll / raffle box). **Chat only** and **Bars only** show only that – no emoji rain, game box or theme scenery.
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
@@ -329,7 +332,7 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 | A bot's messages still show, or a person is hidden as a bot | Right-click their message ▸ **Mark … as a bot** or **… is not a bot** (or edit the lists in *Appearance ▸ Bots*). |
 | Windows Security says it blocked RetChat (*Controlled folder access*) | RetChat 4.3 no longer writes to protected folders like Documents. If you export settings or pick a backup folder there, choose another folder (e.g. Downloads) or allow RetChat in Windows Security ▸ Ransomware protection. |
 | My settings are gone | Start RetChat: it offers to restore the newest daily backup. Or *Appearance ▸ Backup ▸ Import settings…* and pick an exported file or a backup from `%LOCALAPPDATA%\RetChat\Backups`. |
-| Rain or trigger media isn't visible in the game | Run the game in **borderless** or **windowed** mode; exclusive fullscreen draws over every window. |
+| Rain, trigger media or the countdown isn't visible in the game | Run the game in **borderless** or **windowed** mode; exclusive fullscreen draws over every window. |
 | OBS on another PC can't open the page | Click **Open firewall**; both PCs must be on the same network (Windows network type: *Private*). |
 
 ## Make a theme pack

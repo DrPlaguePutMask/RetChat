@@ -277,8 +277,8 @@ Event cards (a donation, sub, gift, redeem, follow, raid or announcement) are dr
 | `font`, `caps` | a Windows font, true/false | the card's font, upper-case names |
 
 ### bars – how trigger progress bars look (4.6)
-With **Bars follow the chat theme** on (Appearance ▸ Style ▸ Progress bars, the default), the trigger bars over the
-chat take the theme's look. Without `bars` a pack's bars use its `events` / `colors` and its box `texture`; give
+With **Bars follow the chat theme** on (Appearance ▸ Triggers, the default), the trigger bars over the
+chat take the theme's look. The on-screen countdown of blocking triggers always does. Without `bars` a pack's bars use its `events` / `colors` and its box `texture`; give
 `bars` to design them:
 
 ```json

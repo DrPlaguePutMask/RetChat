@@ -157,7 +157,7 @@ class BarSettings(QWidget):
         self.size_cb = QComboBox()
         for k, t in BAR_SIZES:
             self.size_cb.addItem(t, k)
-        self.size_cb.setToolTip("This trigger's bar compared with the others (all bars: Triggers ▸ Trigger settings)")
+        self.size_cb.setToolTip("This trigger's bar compared with the others (all bars: Appearance ▸ Triggers)")
         r.addWidget(self.size_cb)
         r.addStretch()
         v.addLayout(r)
@@ -713,7 +713,7 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.media_screen)
         r.addSpacing(10)
         self.media_obs = QCheckBox("On stream (OBS \"Rain + media\" page)")
-        self.media_obs.setToolTip("Shows on the OBS page from the \"Rain + media\" link (Appearance ▸ OBS)")
+        self.media_obs.setToolTip("Shows on the OBS page from the \"Rain + media\" link (OBS tab)")
         r.addWidget(self.media_obs)
         r.addStretch()
         v.addLayout(r)

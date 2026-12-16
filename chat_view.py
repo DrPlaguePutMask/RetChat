@@ -130,6 +130,12 @@ class ChatStyle:
     theme_bursts: str = "both"         # who gets big theme effects: both / special (VIP, mod, sub) / random
     theme_bursts_on: bool = True       # big theme effects on messages (effect themes only)
     theme_rain: bool = True            # game themes: drawn drops now and then (Football: footballs)
+    timer_show: bool = True            # on-screen countdown while a trigger blocks keys / shuts the PC down (countdown.py)
+    timer_look: str = "ring"           # ring | bar
+    timer_pos: str = "top"             # countdown.PLACES
+    timer_scale: int = 100             # %
+    timer_label: bool = True           # what is blocked, next to the number
+    timer_monitor: int = 0             # which monitor (index in the screen list)
     theme_key: str = ""                # the colour theme picked (its name) – its own motion / shape / event card
 
     def family(self) -> str:

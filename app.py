@@ -25,7 +25,7 @@ from PyQt6.QtGui import QColor, QFont, QIcon, QPixmap
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFileDialog,
                              QFontComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
-                             QSizeGrip, QSlider, QSpinBox, QSplitter, QTabWidget, QVBoxLayout,
+                             QSizeGrip, QSlider, QSpinBox, QSplitter, QVBoxLayout,
                              QWidget)
 
 import i18n
@@ -47,6 +47,7 @@ import theme_tex
 import bar_look
 import game_look
 from input_block import InputBlocker
+from countdown import LOOKS as TIMER_LOOKS, PLACES as TIMER_PLACES, Countdown, for_trigger
 from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
 from obs_server import ObsServer
@@ -54,6 +55,7 @@ from progress import GlowBar, ProgressStrip
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 from games_ui import GamesController
+from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
 VERSION = "4.7.2"
@@ -991,6 +993,7 @@ class MainWindow(QMainWindow):
         self._shutdown_tag = ""
         self.images = ImageCache(self)
         self.style_ = ChatStyle()
+        self.countdown = Countdown(self.style_)         # how long a trigger still blocks something, on the screen
         self.bm = BindingManager()
         self._bots = bot_names(DEFAULT_BOTS)
         self._not_bots: set = set()            # names always shown, even if they look like bots
@@ -1102,11 +1105,12 @@ class MainWindow(QMainWindow):
         head2.addWidget(self.admin_btn)
         sv.addLayout(head2)
 
-        self.tabs = QTabWidget()
+        self.tabs = MainTabs()
         self.tabs.addTab(self._tab_channels(), "Channels")
         self.tabs.addTab(self._tab_triggers(), "Triggers")
         self.tabs.addTab(self._tab_look(), "Appearance")
         self.tabs.addTab(self.games.tab, "Games")
+        self.tabs.addTab(self._tab_obs(), "OBS")
         sv.addWidget(self.tabs, 1)
         split.addWidget(side)
 
@@ -1301,32 +1305,8 @@ class MainWindow(QMainWindow):
         self.exclusive_cb.setToolTip("Ticking a group's Active box un-ticks all other groups")
         self.exclusive_cb.toggled.connect(lambda on: setattr(self, "exclusive_groups", on))
         cv.addWidget(self.exclusive_cb)
-        self.trig_bars_theme_cb = QCheckBox("Bars follow the chat theme")
-        self.trig_bars_theme_cb.setToolTip("On: the trigger bars get the theme's colours, texture and shape." + chr(10) +
-                                           "Off: each bar uses the colour set in its trigger.")
-        self.trig_bars_theme_cb.toggled.connect(lambda on: (self._set("bars_follow_theme", on),
-                                                            self._sync_bars_theme_cbs()))
-        cv.addWidget(self.trig_bars_theme_cb)
-        # bar size for all bars (each trigger can still be bigger / smaller: its editor ▸ Bar size)
-        self.trig_bar = {}
-        for key_, text_, lo_, hi_ in (("bar_height", "Bar height", 6, 60), ("bar_font", "Bar text size", 8, 30),
-                                      ("bar_gap", "Bar spacing", 0, 40)):
-            r = QHBoxLayout()
-            l_ = label(text_)
-            l_.setFixedWidth(112)
-            r.addWidget(l_)
-            sl_ = QSlider(Qt.Orientation.Horizontal)
-            sl_.setRange(lo_, hi_)
-            if key_ == "bar_gap":
-                sl_.setToolTip(T("Smaller = the bars sit closer together (0 = touching)"))
-            val_ = label("", muted=True)
-            val_.setFixedWidth(40)
-            sl_.valueChanged.connect(lambda x, k=key_, lb=val_: (lb.setText(f"{x}px"), self._set(k, x),
-                                                                  self._sync_bar_sliders()))
-            r.addWidget(sl_, 1)
-            r.addWidget(val_)
-            cv.addLayout(r)
-            self.trig_bar[key_] = (sl_, val_)
+        cv.addWidget(button("🎨  Bars and countdown: how they look", self.show_trigger_look, None,
+                            "Appearance ▸ Triggers: bar size and spacing, theme colours, the on-screen countdown"))
         v.addWidget(card)
 
         card, cv, _h = section_card("Activity", "📜")
@@ -1339,12 +1319,91 @@ class MainWindow(QMainWindow):
         self._refresh_master()
         return w
 
+    # ── OBS ───────────────────────────────────────────────────────────────────
+    def _tab_obs(self) -> QWidget:
+        inner = QWidget()
+        page = QVBoxLayout(inner)
+        page.setContentsMargins(0, 8, 4, 0)
+        page.setSpacing(10)
+        card, v, _h = section_card("OBS browser source", "📺")
+        page.addWidget(card)
+        r = QHBoxLayout()
+        self.obs_cb = QCheckBox("Serve chat as a web page")
+        self.obs_cb.toggled.connect(self.toggle_obs)
+        r.addWidget(self.obs_cb)
+        r.addStretch()
+        v.addLayout(r)
+        r = QHBoxLayout()                            # port on its own line so the row fits the sidebar
+        r.addSpacing(22)
+        r.addWidget(label("Port"))
+        self.obs_port = QSpinBox()
+        self.obs_port.setRange(1024, 65535)
+        self.obs_port.setValue(8787)
+        self.obs_port.editingFinished.connect(lambda: self.obs_cb.isChecked() and self.toggle_obs(True))
+        r.addWidget(self.obs_port)
+        r.addStretch()
+        v.addLayout(r)
+
+        self.obs_lan = QCheckBox("Allow other PCs on my network (OBS on another PC)")
+        self.obs_lan.setToolTip("Listen on your network address instead of only this PC, so a "
+                                "streaming PC on the same Wi-Fi/LAN can open the page.")
+        self.obs_lan.toggled.connect(self._on_obs_lan)
+        v.addWidget(self.obs_lan)
+        r = QHBoxLayout()
+        l = label("This PC's address")
+        l.setFixedWidth(110)
+        r.addWidget(l)
+        self.obs_ip = QComboBox()
+        self.obs_ip.setEditable(True)
+        self.obs_ip.setMinimumWidth(60)
+        self.obs_ip.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.obs_ip.setToolTip("Pick the address on the same network as the OBS computer "
+                               "(usually 192.168.x.x)")
+        self.obs_ip.addItems(lan_ips())
+        self.obs_ip.currentTextChanged.connect(lambda _: self._refresh_obs_links())
+        r.addWidget(self.obs_ip, 1)
+        self.fw_btn = button("Open firewall", self.open_firewall,
+                             tip="Adds a Windows Firewall rule allowing this port on private networks "
+                                 "(asks for administrator permission)")
+        r.addWidget(self.fw_btn)
+        v.addLayout(r)
+        self.obs_lan_row = [l, self.obs_ip, self.fw_btn]
+        for w_ in self.obs_lan_row:
+            w_.setEnabled(False)
+
+        card, v, _h = section_card("Links for OBS", "🔗")
+        page.addWidget(card)
+        self.obs_links = {}
+        for key, text, q in (("all", "Chat + bars", ""), ("chat", "Chat only", "?bars=0"),
+                             ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only"),
+                             ("viewers", "Viewers", "?viewers=only"), ("game", "Game", "?game=only")):
+            r = QHBoxLayout()
+            l = label(text)
+            l.setFixedWidth(90)
+            r.addWidget(l)
+            url = QLineEdit()
+            url.setReadOnly(True)
+            url.setMinimumWidth(60)
+            r.addWidget(url, 1)
+            r.addWidget(button("Copy", lambda _, u=url: (QApplication.clipboard().setText(u.text()),
+                                                          self.obs_status.setText(T("✓ Copied – in OBS: Sources ▸ + ▸ Browser ▸ paste the URL")))))
+            v.addLayout(r)
+            self.obs_links[key] = (url, q)
+        self.obs_status = label("In OBS add a Browser source, paste the URL, size e.g. 400×600. "
+                                "Add &fade=30 to hide messages after 30 s. For \"Rain + media\" use the full "
+                                "canvas size (e.g. 1920×1080) so emoji rain and trigger media cover the whole stream.", muted=True)
+        self.obs_status.setWordWrap(True)
+        v.addWidget(self.obs_status)
+        self._refresh_obs_links()
+        page.addStretch()
+        return self._scroll(inner)
+
     LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("motion", "🎬", "Motion"),
-                     ("bots", "🤖", "Bots"), ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("obs", "📺", "OBS"),
+                     ("bots", "🤖", "Bots"), ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("triggers", "⚡", "Triggers"),
                      ("backup", "💾", "Backup"))
 
     CARD_ICONS = {"Emoji rain": "🌧", "Viewer count": "👁", "Counter colours": "🎨", "Shape": "🔷", "Events": "🎉",
-                  "Special effects": "✨", "Bots": "🤖", "Progress bars": "📊", "OBS browser source": "📺",
+                  "Special effects": "✨", "Bots": "🤖", "Progress bars": "📊", "Countdown": "⏱",
                   "Backup": "💾", "Updates": "🔄", "Animation": "🎬"}
 
     def _card_page(self, key: str, lay: QVBoxLayout):
@@ -1904,19 +1963,19 @@ class MainWindow(QMainWindow):
         v.addWidget(self.not_bot_list)
         self._bots_changed(save=False)
 
-        v = page("style")
-        v.addSpacing(8)
+        v = page("triggers")
         v.addWidget(label("Progress bars", "h2"))
-        v.addWidget(label("Each trigger's bar colour and size are set in its editor (Edit).", muted=True))
+        hint_ = label("These are for all bars. One trigger's own colour, size and where its bar shows are set in its "
+                      "editor (Triggers ▸ Edit), or for a whole group with the group's Edit.", muted=True)
+        hint_.setWordWrap(True)
+        v.addWidget(hint_)
 
-        def slider_row(text, lo, hi, key):
+        def slider_row(text, lo, hi, key, unit="px"):
             sl = QSlider(Qt.Orientation.Horizontal)
             sl.setRange(lo, hi)
             val = label("", muted=True)
             val.setFixedWidth(46)
-            sl.valueChanged.connect(lambda x: (val.setText(f"{x}px"), self._set(key, x),
-                                               self._sync_bar_sliders() if key in ("bar_height", "bar_font", "bar_gap")
-                                               else None))
+            sl.valueChanged.connect(lambda x: (val.setText(f"{x}{unit}"), self._set(key, x)))
             r = QHBoxLayout()
             l = label(text)
             l.setFixedWidth(112)
@@ -1928,81 +1987,43 @@ class MainWindow(QMainWindow):
         self.bars_theme_cb = QCheckBox("Bars follow the chat theme")
         self.bars_theme_cb.setToolTip("On: the trigger bars get the theme's colours, texture and shape." + chr(10) +
                                       "Off: each bar uses the colour set in its trigger.")
-        self.bars_theme_cb.toggled.connect(lambda on: (self._set("bars_follow_theme", on), self._sync_bars_theme_cbs()))
+        self.bars_theme_cb.toggled.connect(lambda on: self._set("bars_follow_theme", on))
         v.addWidget(self.bars_theme_cb)
         self.barh_sl, self.barh_lbl = slider_row("Bar height", 6, 60, "bar_height")
         self.barf_sl, self.barf_lbl = slider_row("Bar text size", 8, 32, "bar_font")
         self.barg_sl, self.barg_lbl = slider_row("Bar spacing", 0, 40, "bar_gap")
         self.barg_sl.setToolTip(T("Smaller = the bars sit closer together (0 = touching)"))
 
-        v = page("obs")
-        v.addWidget(label("OBS browser source", "h2"))
-        r = QHBoxLayout()
-        self.obs_cb = QCheckBox("Serve chat as a web page")
-        self.obs_cb.toggled.connect(self.toggle_obs)
-        r.addWidget(self.obs_cb)
-        r.addStretch()
-        v.addLayout(r)
-        r = QHBoxLayout()                            # port on its own line so the row fits the sidebar
-        r.addSpacing(22)
-        r.addWidget(label("Port"))
-        self.obs_port = QSpinBox()
-        self.obs_port.setRange(1024, 65535)
-        self.obs_port.setValue(8787)
-        self.obs_port.editingFinished.connect(lambda: self.obs_cb.isChecked() and self.toggle_obs(True))
-        r.addWidget(self.obs_port)
-        r.addStretch()
-        v.addLayout(r)
+        v.addSpacing(8)
+        v.addWidget(label("Countdown", "h2"))
+        hint_ = label("While a trigger blocks a key, the keyboard or the mouse – or is about to shut down the PC – the "
+                      "seconds that are left show on your screen, in your theme's colours. Clicks go through it.", muted=True)
+        hint_.setWordWrap(True)
+        v.addWidget(hint_)
+        self.timer_cb = QCheckBox("Show the countdown on the screen")
+        self.timer_cb.setToolTip("Works over games in borderless / windowed mode, not exclusive full screen.")
+        self.timer_cb.toggled.connect(self._on_timer_show)
+        v.addWidget(self.timer_cb)
+        self.timer_lbl_cb = QCheckBox("Say what is blocked")
+        self.timer_lbl_cb.toggled.connect(lambda on: self._set("timer_label", on))
+        v.addWidget(self.timer_lbl_cb)
 
-        self.obs_lan = QCheckBox("Allow other PCs on my network (OBS on another PC)")
-        self.obs_lan.setToolTip("Listen on your network address instead of only this PC, so a "
-                                "streaming PC on the same Wi-Fi/LAN can open the page.")
-        self.obs_lan.toggled.connect(self._on_obs_lan)
-        v.addWidget(self.obs_lan)
-        r = QHBoxLayout()
-        l = label("This PC's address")
-        l.setFixedWidth(110)
-        r.addWidget(l)
-        self.obs_ip = QComboBox()
-        self.obs_ip.setEditable(True)
-        self.obs_ip.setMinimumWidth(60)
-        self.obs_ip.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.obs_ip.setToolTip("Pick the address on the same network as the OBS computer "
-                               "(usually 192.168.x.x)")
-        self.obs_ip.addItems(lan_ips())
-        self.obs_ip.currentTextChanged.connect(lambda _: self._refresh_obs_links())
-        r.addWidget(self.obs_ip, 1)
-        self.fw_btn = button("Open firewall", self.open_firewall,
-                             tip="Adds a Windows Firewall rule allowing this port on private networks "
-                                 "(asks for administrator permission)")
-        r.addWidget(self.fw_btn)
-        v.addLayout(r)
-        self.obs_lan_row = [l, self.obs_ip, self.fw_btn]
-        for w_ in self.obs_lan_row:
-            w_.setEnabled(False)
-
-        self.obs_links = {}
-        for key, text, q in (("all", "Chat + bars", ""), ("chat", "Chat only", "?bars=0"),
-                             ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only"),
-                             ("viewers", "Viewers", "?viewers=only"), ("game", "Game", "?game=only")):
-            r = QHBoxLayout()
-            l = label(text)
-            l.setFixedWidth(90)
-            r.addWidget(l)
-            url = QLineEdit()
-            url.setReadOnly(True)
-            url.setMinimumWidth(60)
-            r.addWidget(url, 1)
-            r.addWidget(button("Copy", lambda _, u=url: (QApplication.clipboard().setText(u.text()),
-                                                          self.obs_status.setText(T("✓ Copied – in OBS: Sources ▸ + ▸ Browser ▸ paste the URL")))))
-            v.addLayout(r)
-            self.obs_links[key] = (url, q)
-        self.obs_status = label("In OBS add a Browser source, paste the URL, size e.g. 400×600. "
-                                "Add &fade=30 to hide messages after 30 s. For \"Rain + media\" use the full "
-                                "canvas size (e.g. 1920×1080) so emoji rain and trigger media cover the whole stream.", muted=True)
-        self.obs_status.setWordWrap(True)
-        v.addWidget(self.obs_status)
-        self._refresh_obs_links()
+        def box_row(text, items, key):
+            box = QComboBox()
+            for k_, t_ in items:
+                box.addItem(t_, k_)
+            box.currentIndexChanged.connect(lambda _i: self._set(key, box.currentData()))
+            row(text, box)
+            return box
+        self.timer_look_box = box_row("Look", TIMER_LOOKS.items(), "timer_look")
+        self.timer_pos_box = box_row("Position", TIMER_PLACES.items(), "timer_pos")
+        self.timer_mon_box = box_row("Monitor", [(i_, f"{i_ + 1}: {g_.width()}×{g_.height()}") for i_, g_ in
+                                                 enumerate(x.geometry() for x in QApplication.screens())], "timer_monitor")
+        self.timer_mon_box.setProperty("noTranslate", True)
+        self.timer_sl, self.timer_sl_lbl = slider_row("Size", 50, 200, "timer_scale", "%")
+        self.timer_test = button("▶  Show an example (10 s)", self.test_countdown, None,
+                                 "Only the countdown – nothing is blocked. Change the settings while it runs.")
+        v.addWidget(self.timer_test)
 
         v = page("backup")
         v.addWidget(label("Backup", "h2"))
@@ -2073,7 +2094,7 @@ class MainWindow(QMainWindow):
                  *self.viewers_pf.values(), self.burst_box, self.burst_cb, self.train_cb,
                  self.events_cb, self.events_bot_cb, *self.event_cbs.values())
         for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
-                  self.barh_sl, self.barf_sl, *extra, *self.checks.values()):
+                  *extra, *self.checks.values()):
             w.blockSignals(True)
         self.layout_box.setCurrentIndex(max(0, self.layout_box.findData(st.layout)))
         self.bub_sl.setValue(int(st.bubble_alpha * 100))
@@ -2134,12 +2155,7 @@ class MainWindow(QMainWindow):
         self.fade_only_cb.blockSignals(False)
         self.ns_sl.setValue(int(round(st.name_scale * 100)))
         self.ns_lbl.setText(f"{int(round(st.name_scale * 100))}%")
-        self.barh_sl.setValue(st.bar_height)
-        self.barh_lbl.setText(f"{st.bar_height}px")
-        self._sync_bar_sliders()
-        self._sync_bars_theme_cbs()
-        self.barf_sl.setValue(st.bar_font)
-        self.barf_lbl.setText(f"{st.bar_font}px")
+        self._sync_trigger_look()
         self.font_box.setCurrentFont(QFont(st.font_family))
         self.size_sl.setValue(st.font_size)
         self.size_lbl.setText(f"{st.font_size}px")
@@ -2154,7 +2170,7 @@ class MainWindow(QMainWindow):
         for k, cb in self.checks.items():
             cb.setChecked(getattr(st, k))
         for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
-                  self.barh_sl, self.barf_sl, *extra, *self.checks.values()):
+                  *extra, *self.checks.values()):
             w.blockSignals(False)
         for k, b in self.color_btns.items():
             b.setStyleSheet(f"background:{getattr(st, k)}; border:1px solid #3a4158; border-radius:6px;")
@@ -2181,6 +2197,7 @@ class MainWindow(QMainWindow):
         self.view.apply_style()
         self.progress.set_size(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
         self.progress.set_look(*self._bar_look())
+        self.countdown.set_style(self.style_)
         if self.overlay:
             self.overlay.view.apply_style()
             self.overlay.progress.set_size(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
@@ -2401,29 +2418,43 @@ class MainWindow(QMainWindow):
         side = 480 if self.width() >= 1300 else 440
         self.split.setSizes([side, max(400, self.width() - side)])
 
-    def _sync_bars_theme_cbs(self):
-        on = self.style_.bars_follow_theme
-        for cb_ in (getattr(self, "bars_theme_cb", None), getattr(self, "trig_bars_theme_cb", None)):
-            if cb_ is not None and cb_.isChecked() != on:
-                cb_.blockSignals(True)
-                cb_.setChecked(on)
-                cb_.blockSignals(False)
-
-    def _sync_bar_sliders(self):
-        """The bar size sliders live in two places (Triggers and Appearance ▸ Progress bars) – keep both in step."""
+    def _sync_trigger_look(self):
+        """Appearance ▸ Triggers shows what the style says."""
         st = self.style_
-        for key_, sl_, lb_ in (("bar_height", getattr(self, "barh_sl", None), getattr(self, "barh_lbl", None)),
-                               ("bar_font", getattr(self, "barf_sl", None), getattr(self, "barf_lbl", None)),
-                               ("bar_gap", getattr(self, "barg_sl", None), getattr(self, "barg_lbl", None))):
-            val_ = getattr(st, key_)
-            pairs = [(sl_, lb_)] + ([self.trig_bar[key_]] if hasattr(self, "trig_bar") else [])
-            for s_, l_ in pairs:
-                if s_ is not None and s_.value() != val_:
-                    s_.blockSignals(True)
-                    s_.setValue(val_)
-                    s_.blockSignals(False)
-                if l_ is not None:
-                    l_.setText(f"{val_}px")
+        for w_, val in ((self.bars_theme_cb, st.bars_follow_theme), (self.timer_cb, st.timer_show),
+                        (self.timer_lbl_cb, st.timer_label)):
+            w_.blockSignals(True)
+            w_.setChecked(bool(val))
+            w_.blockSignals(False)
+        for sl_, lb_, val, unit in ((self.barh_sl, self.barh_lbl, st.bar_height, "px"),
+                                    (self.barf_sl, self.barf_lbl, st.bar_font, "px"),
+                                    (self.barg_sl, self.barg_lbl, st.bar_gap, "px"),
+                                    (self.timer_sl, self.timer_sl_lbl, st.timer_scale, "%")):
+            sl_.blockSignals(True)
+            sl_.setValue(int(val))
+            sl_.blockSignals(False)
+            lb_.setText(f"{int(val)}{unit}")
+        for box, val in ((self.timer_look_box, st.timer_look), (self.timer_pos_box, st.timer_pos),
+                         (self.timer_mon_box, st.timer_monitor)):
+            box.blockSignals(True)
+            box.setCurrentIndex(max(0, box.findData(val)))
+            box.blockSignals(False)
+        self._enable_timer_rows()
+
+    def _enable_timer_rows(self):
+        for w_ in (self.timer_lbl_cb, self.timer_look_box, self.timer_pos_box, self.timer_mon_box, self.timer_sl,
+                   self.timer_test):
+            w_.setEnabled(self.style_.timer_show)
+
+    def _on_timer_show(self, on: bool):
+        self._set("timer_show", on)
+        self._enable_timer_rows()
+        if not on:
+            self.countdown.stop()
+
+    def show_trigger_look(self):
+        self.tabs.setCurrentIndex(2)
+        self.show_look_section("triggers")
 
     def _on_motion_box(self):
         src = self.anim_box.currentData() or "auto"
@@ -3316,8 +3347,24 @@ class MainWindow(QMainWindow):
                 self._show_media(b)
             else:
                 self.sender.press(b.key, b.hold_ms, b.repeat, tag=str(id(b)))
+            self._count_down(b)
         except Exception as exc:
             self.log_activity(f"✗ {b.action_text()}: {exc}", error=True)
+
+    def _count_down(self, b: Binding):
+        """The on-screen countdown of an action that lasts (Appearance ▸ Triggers ▸ Countdown)."""
+        what = for_trigger(b.action, b.key, T)
+        if not what or not self.style_.timer_show:
+            return
+        secs = self.blocker._clamp(b.duration)
+        if b.action == "shutdown":
+            if self._shutdown_box is None or self.countdown.running("shutdown"):
+                return                                  # Windows refused, or one is counting down already
+            secs = int(max(10, b.duration))
+        self.countdown.start(what["key"], what["icon"], what["text"], secs)
+
+    def test_countdown(self):
+        self.countdown.start("test", "keyboard", T("Keyboard blocked"), 10)
 
     def _show_media(self, b: Binding):
         """Show the trigger's picture / GIF / video on this screen and/or the OBS "Rain + media" page."""
@@ -3359,16 +3406,19 @@ class MainWindow(QMainWindow):
                 self.log_activity(T("✗ The focused app runs as administrator – Windows doesn't let RetChat block "
                                     "its input. Restart RetChat as administrator."), error=True)
         elif state == "unblocked":
+            self.countdown.stop("block:")
             self.log_activity(T("✓ Esc pressed 5× – all input unblocked"))
         elif state == "ended":
             self.last_lbl.setText(T("✓ Input unblocked at {t}").format(t=time.strftime('%H:%M:%S')))
         elif state == "error":
+            self.countdown.stop("block:")
             self.log_activity(T("✗ Could not block input (Windows refused the input hook)"), error=True)
 
     def _cancel_shutdown(self):
         import subprocess
         box = self._shutdown_box
         self._shutdown_box = None
+        self.countdown.stop("shutdown")
         subprocess.run(["shutdown", "/a"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.log_activity(T("✓ Shut down cancelled"))
         if box is not None:
@@ -3403,6 +3453,7 @@ class MainWindow(QMainWindow):
         def done(_):
             self._shutdown_box = None
             if box.clickedButton() is cancel:
+                self.countdown.stop("shutdown")
                 subprocess.run(["shutdown", "/a"], capture_output=True, creationflags=flags)
                 self.log_activity(T("✓ Shut down cancelled"))
         box.finished.connect(done)
@@ -3926,7 +3977,7 @@ class MainWindow(QMainWindow):
         if sys.platform != "win32":
             return
         import ctypes
-        wins = [self.overlay, *self.viewer_windows]
+        wins = [self.overlay, *self.viewer_windows, self.countdown]
         for w in wins:
             if w is not None and w.isVisible():
                 try:

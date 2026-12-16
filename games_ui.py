@@ -77,9 +77,9 @@ FA_GAMES = {
     "App": "برنامه",
     "Overlay": "اورلی",
     "OBS": "OBS",
-    "OBS: the game box is on the \"Chat + bars\" page, or use the \"Game\" link (Appearance ▸ OBS) for a "
+    "OBS: the game box is on the \"Chat + bars\" page, or use the \"Game\" link (OBS tab) for a "
     "separate source.":
-        "OBS: کادر بازی در صفحه‌ی «چت + نوارها» هست، یا برای یک سورس جدا از لینک «بازی» (ظاهر ▸ OBS) استفاده کنید.",
+        "OBS: کادر بازی در صفحه‌ی «چت + نوارها» هست، یا برای یک سورس جدا از لینک «بازی» (تب OBS) استفاده کنید.",
     "How viewers play": "بیننده‌ها چطور بازی می‌کنند",
     "Poll: type the number (1, 2 …) or the option name. The last vote counts.\n"
     "Raffle: type the word (e.g. !join) once.\n"
@@ -696,7 +696,7 @@ class GamesTab(QWidget):
         self.follow_cb.setToolTip("On: the game box takes the chat theme's look – its card shape, colours, texture "
                                   "and font – in the app, overlay and OBS.\nOff: the classic dark game box.")
         sv.addWidget(self.follow_cb)
-        ol = _label("OBS: the game box is on the \"Chat + bars\" page, or use the \"Game\" link (Appearance ▸ OBS) "
+        ol = _label("OBS: the game box is on the \"Chat + bars\" page, or use the \"Game\" link (OBS tab) "
                     "for a separate source.", muted=True)
         ol.setWordWrap(True)
         sv.addWidget(ol)
