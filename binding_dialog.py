@@ -939,7 +939,7 @@ class BindingDialog(_ScrollDialog):
         self.don_word_on.setToolTip("Off: every donation of this amount starts the trigger, whatever its message says")
         self.don_word_on.toggled.connect(self._on_word_box)
         v.addWidget(self.don_word_on)
-        self.don_word_row = QWidget()                 # only there while the box above is ticked
+        self.don_word_row = QWidget()                 # greyed out while the box above isn't ticked
         r = QHBoxLayout(self.don_word_row)
         r.setContentsMargins(0, 0, 0, 0)
         r.addSpacing(22)
@@ -952,6 +952,7 @@ class BindingDialog(_ScrollDialog):
             self.don_match.addItem(t, k)
         r.addWidget(self.don_match, 3)
         v.addWidget(self.don_word_row)
+        v.addSpacing(6)                               # the title below is a thing of its own
         r = QHBoxLayout()
         r.addWidget(QLabel("Title on the bar"))
         self.don_name = QLineEdit()
@@ -974,9 +975,12 @@ class BindingDialog(_ScrollDialog):
         root.addWidget(self.don_box)
 
     def _on_word_box(self, on: bool):
-        self.don_word_row.setVisible(on)
+        from PyQt6.QtWidgets import QGraphicsOpacityEffect
+        self.don_word_row.setEnabled(on)
+        eff = self.don_word_row.graphicsEffect() or QGraphicsOpacityEffect(self.don_word_row)
+        eff.setOpacity(1.0 if on else 0.35)           # plainly off, but still there: one sees what the tick is for
+        self.don_word_row.setGraphicsEffect(eff)
         self.don_word.setStyleSheet("")
-        self._fit_soon.start(0)
         if on and self.isVisible():
             self.don_word.setFocus()
 
