@@ -201,7 +201,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Only one group active at a time** | Turning one group on turns the others off (handy for switching games). |
 | **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **Add** a trigger to this group · **Edit** (pencil: rename, and set the progress bar for all the group's triggers at once – where it shows, size, key, colour; settings the triggers don't share show as *mixed* and stay as they are unless you change them; new triggers in the group start with these settings) · **Delete**. |
 | **Trigger row** | **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
-| **+ 💬 Chat word** / **+ 💰 Donation** | Opens the trigger editor for a new trigger that starts on a word in chat, or on a donation. |
+| **+ Add trigger** | Opens the trigger editor, where you choose with two buttons what starts it: a word in chat or a donation. |
 | **+ New group** | Creates a group, e.g. *CS GO* or *Valorant*. |
 | **Reset points** | Sets every trigger's points back to 0. |
 | **Bars follow the chat theme** / **Bar height** / **Bar text size** / **Bar spacing** | *(Trigger settings)* On (default): the bars take the chat theme's look – every theme has its own bar texture and animation when a bar fills. Off: plain bars. Height, text size and spacing (the space between bars; 0 = touching, for a compact stack) apply to all bars (also in *Appearance ▸ Style*). |

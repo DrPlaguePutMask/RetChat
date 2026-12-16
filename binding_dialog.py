@@ -450,7 +450,7 @@ class BindingDialog(_ScrollDialog):
     """Create / edit a :class:`Binding`.  ``test_press(key, hold, repeat)`` fires a test."""
 
     def __init__(self, binding: Binding | None, sender, parent=None, groups=None, group: str = "",
-                 run_action=None, defaults: dict | None = None, source: str = "word"):
+                 run_action=None, defaults: dict | None = None):
         super().__init__(parent)
         self.sender_ = sender
         self.run_action = run_action          # runs any trigger action (for the Test button)
@@ -458,7 +458,7 @@ class BindingDialog(_ScrollDialog):
         self.setWindowTitle("New trigger" if binding is None else "Edit trigger")
         self._build()
         if binding is None:                       # a new trigger starts with its group's bar settings
-            binding = Binding(word="", key="", match="word", group=group or self._groups[0], source=source)
+            binding = Binding(word="", key="", match="word", group=group or self._groups[0])
             for k_, v_ in (defaults or {}).items():
                 if k_ in BAR_FIELDS:
                     setattr(binding, k_, v_)

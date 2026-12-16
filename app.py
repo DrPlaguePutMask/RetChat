@@ -1267,17 +1267,12 @@ class MainWindow(QMainWindow):
         r.addWidget(self.master, 1)
         v.addLayout(r)
 
-        # two clear ways to add a trigger, right under the on/off switch
-        r = QHBoxLayout()
-        for text_, src_, tip_ in (
-                ("+ 💬  Chat word", "word", "A trigger that presses a key (or blocks one, shows a picture …) when chat "
-                                            "types a word enough times"),
-                ("+ 💰  Donation", "donate", "A trigger that presses a key (or blocks one, shows a picture …) when "
-                                             "someone donates")):
-            add = button(text_, lambda _=False, s=src_: self.add_binding(source=s), "primary", tip_)
-            add.setMinimumHeight(38)
-            r.addWidget(add, 1)
-        v.addLayout(r)
+        # a clear way to add a trigger, right under the on/off switch (word or donation: chosen in the editor)
+        add = button("+  Add trigger", lambda: self.add_binding(), "primary",
+                     "A trigger presses a key (or blocks one, shows a picture …) when chat types a word enough times "
+                     "or someone donates")
+        add.setMinimumHeight(38)
+        v.addWidget(add)
         r = QHBoxLayout()
         r.addWidget(button("+  New group", self.add_group), 1)
         r.addWidget(button("Reset points", self.reset_points, "ghost", "Set every trigger's points back to 0"), 1)
@@ -3334,11 +3329,11 @@ class MainWindow(QMainWindow):
                 return g
         return next(iter(self.bm.groups), "General")
 
-    def add_binding(self, group: Optional[str] = None, source: str = "word"):
+    def add_binding(self, group: Optional[str] = None):
         self.bm.ensure_groups()
         g_ = group or self._default_group()
         d = BindingDialog(None, self.sender, self, groups=list(self.bm.groups), group=g_, run_action=self.run_action,
-                          defaults=(self.bm.groups.get(g_) or {}).get("bar"), source=source)
+                          defaults=(self.bm.groups.get(g_) or {}).get("bar"))
         if d.exec():
             nb = d.binding()
             if nb.group not in self.bm.groups:          # typed a new group name

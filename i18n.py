@@ -904,10 +904,7 @@ FA = {
     # ── donation triggers and donation sites ──
     '💬  A word in chat': '💬  یک کلمه در چت',
     '💰  A donation': '💰  یک دونیت',
-    '+ 💬  Chat word': '+ 💬  کلمه در چت',
-    '+ 💰  Donation': '+ 💰  دونیت',
-    'A trigger that presses a key (or blocks one, shows a picture …) when chat types a word enough times': 'تریگری که وقتی چت یک کلمه را به اندازه\u200cی کافی بنویسد کلیدی را می\u200cزند (یا مسدود می\u200cکند، تصویری نشان می\u200cدهد …)',
-    'A trigger that presses a key (or blocks one, shows a picture …) when someone donates': 'تریگری که وقتی کسی دونیت کند کلیدی را می\u200cزند (یا مسدود می\u200cکند، تصویری نشان می\u200cدهد …)',
+    'A trigger presses a key (or blocks one, shows a picture …) when chat types a word enough times or someone donates': 'تریگر وقتی چت یک کلمه را به اندازه‌ی کافی بنویسد یا کسی دونیت کند، کلیدی را می‌زند (یا مسدود می‌کند، تصویری نشان می‌دهد …)',
     'No triggers yet. A trigger presses a key when chat types a word enough times, or when someone donates.': 'هنوز تریگری نیست. تریگر وقتی چت یک کلمه را به اندازه\u200cی کافی بنویسد، یا کسی دونیت کند، یک کلید را فشار می\u200cدهد.',
     'Donations': 'دونیت\u200cها',
     'Put your key here for each site you use. Donations then show in the chat and can start triggers. Keys are encrypted on this PC; they are never in exported settings or backups.': 'برای هر سایتی که استفاده می\u200cکنید کلیدتان را اینجا بگذارید. بعد دونیت\u200cها در چت نشان داده می\u200cشوند و می\u200cتوانند تریگرها را اجرا کنند. کلیدها روی همین کامپیوتر رمزنگاری می\u200cشوند و هیچ\u200cوقت در فایل تنظیمات یا نسخه\u200cهای پشتیبان نیستند.',
