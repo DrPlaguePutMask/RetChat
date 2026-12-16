@@ -46,6 +46,9 @@ class GlowBar(QWidget):
         self._anim.setDuration(450)
         self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._anim.valueChanged.connect(self._on_anim)
+        self._calm = QTimer(self)                    # back to the usual speed after a celebration; the bar's own timer,
+        self._calm.setSingleShot(True)               # so it ends with the bar (a bar can be replaced any moment)
+        self._calm.timeout.connect(lambda: self._anim.setDuration(450))
 
         self._glow = QGraphicsDropShadowEffect(self)
         self._glow.setOffset(0, 0)
@@ -162,7 +165,7 @@ class GlowBar(QWidget):
         self._anim.setStartValue(self._value)
         self._anim.setEndValue(self._target)
         self._anim.start()
-        QTimer.singleShot(950, lambda: self._anim.setDuration(450))
+        self._calm.start(950)
 
     def _on_anim(self, v):
         self._value = float(v)

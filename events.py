@@ -83,7 +83,7 @@ def event_look(msg: dict) -> dict:
     kind = msg.get("event") or "notice"
     ev = msg.get("ev") or {}
     icon, _label, color = KINDS.get(kind, KINDS["notice"])
-    user = msg.get("username") or ""
+    user = msg.get("username") or (T("Someone") if ev.get("provider") else "")
     note = ev.get("note") or ""
     if ev.get("color") and (kind == "redeem" or ev.get("rubies")):
         color = ev["color"]
@@ -100,6 +100,8 @@ def event_look(msg: dict) -> dict:
         return f"⁨{v}⁩" if isinstance(v, str) and v else v
     if ev.get("toman") and not ev.get("amount"):
         ev = {**ev, "amount": T("{n} Toman").format(n=f"{int(ev['toman']):,}")}
+    elif ev.get("toman") and ev.get("provider"):   # given in another currency: "19 USDT (5,456,800 Toman)"
+        ev = {**ev, "amount": f"{ev['amount']} (" + T("{n} Toman").format(n=f"{int(ev['toman']):,}") + ")"}
     if kind == "redeem":
         rest = (T(" redeemed “{reward}”").format(reward="⁨" + T(ev["reward"]) + "⁩") if n("reward")
                 else T(" redeemed a reward"))

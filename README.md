@@ -61,6 +61,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
   - [Channels tab](#channels-tab)
   - [Triggers tab](#triggers-tab)
   - [Trigger editor](#trigger-editor)
+  - [Donations tab](#donations-tab)
   - [Appearance tab](#appearance-tab)
   - [Games tab](#games-tab)
   - [Chat panel and overlay](#chat-panel-and-overlay)
@@ -77,6 +78,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Welcome tutorial**: on the first start a short guide walks you through language, look (with a live preview), your first trigger and your channels, then shows where everything is.
 - **Badges, emotes and profile pictures** from every platform, including animated GIF emotes.
 - **Triggers**: when chat types a word enough times (e.g. `shot`), RetChat presses a key or mouse button in your game. Points per role, thresholds, cooldowns and groups (e.g. *CS GO*, *Valorant*).
+- **Donations start triggers too**: from **Donofa**, **Reymit** and **Sibmo** (with your own key), Aparat rubies, Kicks, bits and Super Chats – any donation, or only from an amount you choose. Donations from these sites also show as cards in the chat, the overlay and OBS.
 - **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it). A **countdown on your screen** shows how long it still lasts, in your theme's look.
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
@@ -133,6 +135,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Update check:** at start RetChat asks GitHub (api.github.com) whether a newer version of RetChat is out – it only reads the public release info and sends no personal data. Turn it off in *Appearance ▸ Backup ▸ Updates*.
 - **New themes check:** at start RetChat also reads the public list of theme packs from GitHub (raw.githubusercontent.com) – no personal data is sent. Turn it off in *Appearance ▸ Backup ▸ Updates*.
 - It only connects to **the chat servers of the channels you add** (and their picture servers for badges, emotes and profile pictures), to **read public chat**, the same way a browser does when you watch a stream. It does not post in chat.
+- **Donation sites** (off until you switch one on): RetChat sends your key only to that site, to read your donations. Keys are encrypted for your Windows user in `%USERPROFILE%\.retchat2_donations.json`; they are never in the settings, an export or a backup. A donor's phone number, e-mail and IP address, which Donofa also sends, are thrown away.
 - Those connections go through the route you choose for each channel (direct, your proxy, or the Windows proxy).
 - Your settings are saved only on your own PC, in `%USERPROFILE%\.retchat2_settings.json`, with a daily backup copy in `%LOCALAPPDATA%\RetChat\Backups` (the last 7 days; *Appearance ▸ Backup ▸ Change folder…* picks another place). Downloaded pictures are cached in `%USERPROFILE%\.ret_chat_cache`.
 - Key presses, input blocking and shut down stay on your PC. The OBS page is only served on your own PC, or on your local network if you turn that on.
@@ -189,7 +192,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ### Triggers tab
 
-A **trigger** does something when chat types a word enough times: press a key, block keys / the keyboard / the mouse for a few seconds, show a picture / GIF / video, or shut down the PC. Every matching message adds points depending on the sender's role (moderator, subscriber, VIP, regular). When the points reach the threshold, the action happens and the counter starts again.
+A **trigger** does something when chat types a word enough times: press a key, block keys / the keyboard / the mouse for a few seconds, show a picture / GIF / video, or shut down the PC. Every matching message adds points depending on the sender's role (moderator, subscriber, VIP, regular). When the points reach the threshold, the action happens and the counter starts again. A trigger can also start on a **donation** instead of a word.
 
 | Item | What it does |
 |---|---|
@@ -198,8 +201,8 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Bot messages count toward triggers** | Off by default, so a word relayed by a bot (e.g. RestreamBot) isn't counted twice. |
 | **Only one group active at a time** | Turning one group on turns the others off (handy for switching games). |
 | **Group header** | **☑ Active** turns all of the group's triggers on or off · **▾** fold / unfold · **Add** a trigger to this group · **Edit** (pencil: rename, and set the progress bar for all the group's triggers at once – where it shows, size, key, colour; settings the triggers don't share show as *mixed* and stay as they are unless you change them; new triggers in the group start with these settings) · **Delete**. |
-| **Trigger row** | **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
-| **+ Add trigger** | Opens the trigger editor. |
+| **Trigger row** | **▲ ▼** move the trigger – and its bar – up or down in its group (with several groups, the group header has them too) · **☑** enable / disable · word **→** action (e.g. `MouseLeft`, `⛔ W 5s`, `⏻ 30s`) · **Test** (runs the action in 3 seconds, so you can switch to your game) · **Edit** (pencil – or double-click the trigger) · **Delete** (trash can) · bar shows the points. |
+| **+ Add trigger** | Opens the trigger editor, where you choose with two buttons what starts it: a word in chat or a donation. |
 | **+ New group** | Creates a group, e.g. *CS GO* or *Valorant*. |
 | **Reset points** | Sets every trigger's points back to 0. |
 | **🎨 Bars and countdown: how they look** | Goes to *Appearance ▸ Triggers*, where the size and colours of all bars and the on-screen countdown are set. |
@@ -209,20 +212,25 @@ A **trigger** does something when chat types a word enough times: press a key, b
 
 | Field | What it does |
 |---|---|
+| **Sample** | On top: the trigger's bar and a message that starts it, as they will look in your chat – it changes while you edit. |
 | **Group** | Which group the trigger belongs to. Type a new name to create a group. |
-| **When chat says…** | The word, plus how it must match: whole message, contains the word, contains the text anywhere, or starts with the word. Persian and Arabic letter variants (ی/ي, ک/ك) are treated as the same. |
+| **What starts it** | Two buttons: **💬 A word in chat** or **💰 A donation**. |
+| **A word in chat** | The word, plus how it must match: whole message, contains the word, contains the text anywhere, or starts with the word. Persian and Arabic letter variants (ی/ي, ک/ك) are treated as the same. |
+| **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit and Sibmo), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Donation amount**: this amount *or more* starts it (not for Super Chats, which come in many currencies). Tick **Only when the donor's message says** to ask for a word too, e.g. `jump` – so different words in a donation can do different things. When several donation triggers fit, only the best one starts: one whose word is in the message, then the one with the biggest amount (with triggers for 1, 2 and 5, a donation of 3 starts the one for 2). Triggers for the same amount start together; **Also start on bigger donations** is for something like a GIF on every donation. **Title on the bar**: your own title instead of the automatic one. Under it you see whether a donation site is connected; sites that have a key are connected by themselves, and **Go to Donations** takes you to the keys and back to your trigger. Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
 | **…then** | What happens when the trigger fires (see *Actions* below). |
-| **Key** | For *Press a key*: the key, key combination or mouse button. Click **⏺ Record** and press it, or type it (e.g. `Ctrl+F1`, `Space`, `MouseLeft`). For *Block keys*: one or more keys separated by commas (e.g. `W, A, S, D` or `MouseLeft`). |
+| **Key** | For *Press a key*: the key, key combination or mouse button. Click **⏺ Record** and press it, or type it (e.g. `Ctrl+F1`, `Space`, `MouseLeft`). Keys that can't be recorded, such as `Esc`, `Alt+F4` or `Win`, are under **Special keys ▾**. For *Block keys*: one or more keys separated by commas (e.g. `W, A, S, D` or `MouseLeft`). |
 | **Hold for / Repeat** | For *Press a key*: how long the key is held (games often need 50–150 ms) and how many times it's pressed. |
 | **For / Show for / Shut down after** | For blocking: how many seconds the block lasts. For media: how long it shows (**until it ends** = play a GIF / video once; a picture stays 5 s). For *Shut down*: the delay before Windows shuts down (at least 10 s). |
 | **Media settings** | For *Show a picture / GIF / video*: the file (**Browse…**), **Size** (% of the screen), **Position** (center, top, bottom, corners or whole screen), **Sound** (video volume), and where it shows: **On my screen** and/or **On stream** (the OBS *Rain + media* page). |
 | **▶ Test in 3 s** | Runs the action after 3 seconds so you can test it in your game (not available for *Shut down*). |
-| **Who counts, and how much** | Which roles may trigger it, and how many points each role's message gives. |
+| **Who counts, and how much** | *(Words)* Which roles may trigger it, and how many points each role's message gives. |
 | **Fire when points reach** | The threshold. |
 | **Cooldown after firing** | Seconds during which nothing counts after the key was pressed. |
 | **Each viewer counts only once per round** | Stops one person from filling the bar by spamming. |
-| **Progress bar ▸ Show** | **Show a progress bar**, and where: **App window**, **Overlay** and/or **OBS** – each on its own. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. **Show the key on the bar** (off by default) shows `shot → MouseLeft` instead of just `shot`. |
+| **Progress bar ▸ Show** | **Show a progress bar**, and where: **App window**, **Overlay** and/or **OBS** – each on its own. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. **Show the key on the bar** (off by default) shows `shot → MouseLeft` instead of just `shot`. **Show the count on the bar** (on by default) shows `3 / 10`; a trigger that starts at the first time (1) never shows a count. |
 | **Progress bar ▸ Colour** | **Use the theme's colour** (on by default): the bar takes its colour from the chat theme and changes with it. Off: the bar uses **Own colour** (also used for the glow) – in the theme's bar look when *Bars follow the chat theme* is on. |
+
+> If you already have a trigger for exactly the same word or donation, a small note above **Save** says so. You can keep both – for example one that presses a key and one that blocks the mouse – and both start.
 
 **Actions (…then)**
 
@@ -238,6 +246,22 @@ A **trigger** does something when chat types a word enough times: press a key, b
 While something is blocked, or the PC is about to shut down, a **countdown** on your screen shows the seconds that are left. Change how it looks or switch it off in *Appearance ▸ Triggers*.
 
 > **Blocks always end by themselves** (at most 10 minutes). **Emergency: press Esc 5 times quickly** to unblock everything. Ctrl+Alt+Del always works too. If the game runs as administrator, click **Run as admin** so Windows lets RetChat block its input.
+
+### Donations tab
+
+The **Donations** tab connects the sites your viewers donate on. Their donations show as event cards and can start triggers.
+
+| Site | What you need | How fast |
+|---|---|---|
+| **Donofa** | Your API key | Checked every 5 seconds, and instant when Donofa's live connection reports it. If one of Donofa's two addresses fails, RetChat uses the other by itself. |
+| **Reymit** | Your API Token (Reymit panel ▸ Settings ▸ Miscellaneous). | Checked every 10 seconds |
+| **Sibmo** | Your API key (needs an active Sibmo plan) – **or** no key: Sibmo's alert tool open in OBS on the same PC | Checked every 5 seconds, or instant with the alert tool |
+
+- Put your key in and press **Connect**; **Disconnect** switches the site off again (the key stays). The mark next to its name says **Connected** or **Not connected**; the line under it says why.
+- **Several donations at once** take turns: two donations that block the mouse for 10 seconds block it for 20, and a donation waits for a trigger's cooldown instead of being lost. While some wait, a line above the chat says how many, with **Clear the line**. **Block at most** (60 s) limits how long they may block your keys or mouse in a row, **Then a break of** (10 s) is your time to play. Donations that still wait when RetChat closes are forgotten.
+- **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site. Its **Message** is for trying a trigger's word.
+- Donations in dollars or crypto count with the Toman value the site gives them; the card shows both.
+- Donations made before RetChat started never fire, and a donation never counts twice.
 
 ### Appearance tab
 
@@ -268,7 +292,7 @@ The Appearance tab has eight sections – pick one with the buttons at the top:
 | **Text direction** | Automatic per message, always right-to-left, or always left-to-right. |
 | **Messages shown** | Only the newest N messages are shown (e.g. 5). |
 | **Show …** | Viewer name colours, platform icons, badges, time, older messages, profile pictures. |
-| **Events** *(Messages)* | Show events as coloured cards in the chat, the overlay and OBS, and tick which ones: ✨ redeems, ⭐ follows, 🎉 subscriptions, 🎁 gifted subs, 💰 donations, tips and gifts (Kicks, bits, Super Chats, Aparat rubies 💎 and donations), 🚀 raids and 📢 announcements. **Show bot announcements as events** turns KickBot / BotRix messages like "Thanks for the follow @name" into follow cards, even while bot messages are hidden. Events never count toward triggers. |
+| **Events** *(Messages)* | Show events as coloured cards in the chat, the overlay and OBS, and tick which ones: ✨ redeems, ⭐ follows, 🎉 subscriptions, 🎁 gifted subs, 💰 donations, tips and gifts (Kicks, bits, Super Chats, Aparat rubies 💎 and donations), 🚀 raids and 📢 announcements. **Show bot announcements as events** turns KickBot / BotRix messages like "Thanks for the follow @name" into follow cards, even while bot messages are hidden. Donations can start triggers (see [Trigger editor](#trigger-editor)); the other events don't. |
 | **Glow on messages that count toward a trigger** | Those messages glow in the trigger's colour. |
 | **Viewer count** | **Where to show it:** above the chat in the app and/or in the chat overlay (each on its own), and/or in floating counters; show the **total**, and **show each site's number** (tick which sites). The total always counts every site; unticking a site only hides its number. Colours follow the theme. **+ New viewer counter** opens a floating counter (drag to move, right-click for layout / size / lock). Counters show the same total and sites as set here; change total or sites from a counter's right-click menu to give it its own, and **Same as the app** switches it back. **Unlock counters** and **Close counters** act on all of them. **Counter colours**: **Follow the chat theme** (a theme may bring its own), or switch it off and pick the outline, inside, text and total colours. |
 | **Special effects** | Per site, give **Subscribers**, **VIPs** and **OG** users an effect on their messages: Glow, Pulse, Rainbow glow, Rainbow border or Shine (or none). |

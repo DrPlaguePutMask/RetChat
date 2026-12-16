@@ -72,10 +72,11 @@ QPushButton#iconBtn {{ padding: 0; min-width: 32px; max-width: 32px; min-height:
 QPushButton#iconBtn[active="true"] {{ background: {ACCENT}; border-color: {ACCENT}; }}
 
 QTabWidget::pane {{ border: none; top: -1px; }}
-QTabBar::tab {{ background: transparent; color: {MUTED}; padding: 8px 14px; margin-right: 2px;
+QTabBar::tab {{ background: transparent; color: {MUTED}; padding: 8px 9px; margin-right: 2px;
                 border-bottom: 2px solid transparent; font-weight: 600; }}
 QTabBar::tab:selected {{ color: {TEXT}; border-bottom-color: {ACCENT}; }}
 QTabBar::tab:hover {{ color: {TEXT}; }}
+QTabBar QToolButton {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 4px; }}
 
 QCheckBox {{ spacing: 8px; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid #4b5163; border-radius: 4px;
@@ -187,6 +188,9 @@ QSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:disabled,
 QSpinBox::up-arrow:off, QDoubleSpinBox::up-arrow:off {{ image: url({paths['up_off']}); }}
 QSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:disabled,
 QSpinBox::down-arrow:off, QDoubleSpinBox::down-arrow:off {{ image: url({paths['down_off']}); }}
+QPushButton#srcBtn {{ padding: 9px 8px; font-size: 13px; font-weight: 600; border-radius: 8px; color: {MUTED}; }}
+QPushButton#srcBtn:hover {{ color: {TEXT}; border-color: {ACCENT}; }}
+QPushButton#srcBtn:checked {{ background: {ACCENT}; border-color: {ACCENT}; color: white; }}
 QPushButton#langBtn {{ padding: 3px 12px; font-size: 12px; border-radius: 6px; min-height: 18px; }}
 QPushButton#langBtn:checked {{ background: {ACCENT}; border-color: {ACCENT}; color: white; font-weight: 700; }}
 """

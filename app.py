@@ -52,6 +52,8 @@ from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
 from obs_server import ObsServer
 from progress import GlowBar, ProgressStrip
+from donation_line import DonationLine, Turn
+from donations import NAMES as DONATION_SITES, DonationLog, Donations
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
 from images import BADGE_STYLE, ImageCache, _logo_path, all_badge_kinds, badge_icon, platform_icon
 from games_ui import GamesController
@@ -306,6 +308,10 @@ def resource(rel: str) -> str:
     return os.path.join(base, rel)
 
 
+# A test version (built with RETCHAT_TEST_BUILD=1, or started with RETCHAT_TEST=1) shows the donation log.
+TEST_BUILD = bool(os.environ.get("RETCHAT_TEST")) or os.path.exists(resource("test_build.txt"))
+
+
 def app_logo() -> str:
     """The app icon: the new logo/app.png (or app.ico), else the old logo/app.jpg; '' when none."""
     for rel in ("logo/app.png", "logo/app.ico", "logo/app.jpg"):
@@ -372,6 +378,7 @@ class Bridge(QObject):
     packs_found = pyqtSignal(object, bool, str)  # new / updated packs on GitHub, manual check?, error
     packs_done = pyqtSignal(object, str)         # names of installed packs, error
     packs_progress = pyqtSignal(str)
+    donation_status = pyqtSignal(str, str, str, object)   # site, state, text, what goes into the text
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -392,7 +399,7 @@ def label(text="", obj=None, muted=False) -> QLabel:
 SETTING_PARTS = (
     ("style", "Appearance (theme, colours, layout, effects, viewer counters)",
      ("style", "animate", "viewer_windows", "overlay_geo", "look_section")),
-    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots")),
+    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line")),
     ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
     ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
     ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs", "games")),
@@ -592,6 +599,70 @@ class AutoHideLabel(QLabel):
     def setText(self, text):
         super().setText(text)
         self.setVisible(bool(text))
+
+
+class ElideLabel(QLabel):
+    """A one-line label that ends in "…" when there is no room, instead of pushing its neighbours out of view."""
+
+    def __init__(self, text="", obj=None, least: int = 44):
+        super().__init__()
+        self._full, self._least = "", least
+        if obj:
+            self.setObjectName(obj)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+
+    def setText(self, text: str):
+        self._full = text
+        super().setText(text)
+        self.updateGeometry()
+        self._fit()
+
+    def fullText(self) -> str:
+        return self._full
+
+    def _room(self) -> int:                              # what the style sheet's padding and border take
+        return max(0, super().sizeHint().width() - self.fontMetrics().horizontalAdvance(super().text())) + 1
+
+    def _fit(self):
+        super().setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight,
+                                                      max(10, self.width() - self._room())))
+
+    def sizeHint(self) -> QSize:
+        s = super().sizeHint()
+        return QSize(self.fontMetrics().horizontalAdvance(self._full) + self._room() + 2, s.height())
+
+    def minimumSizeHint(self) -> QSize:
+        s = self.sizeHint()
+        return QSize(min(self._least, s.width()), s.height())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+
+def move_buttons(on_move, up: bool, down: bool) -> QWidget:
+    """Small ▲ ▼ on top of each other: *on_move*(-1 / +1)."""
+    from PyQt6.QtWidgets import QToolButton
+    w = QWidget()
+    v = QVBoxLayout(w)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(1)
+    for text, step, on, tip in (("▲", -1, up, "Move up (its bar moves up too)"),
+                                ("▼", 1, down, "Move down (its bar moves down too)")):
+        b = QToolButton()
+        b.setText(text)
+        b.setProperty("noTranslate", True)
+        b.setToolTip(T(tip))
+        b.setEnabled(on)
+        b.setFixedSize(20, 17)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setStyleSheet("QToolButton{color:#aab0c4;font-size:9px;border:none;border-radius:4px;background:#232838}"
+                        "QToolButton:hover{background:#7c5cff;color:white}"
+                        "QToolButton:disabled{color:#3a4158;background:transparent}")
+        b.clicked.connect(lambda _=False, s=step: on_move(s))
+        v.addWidget(b)
+    return w
 
 
 ACTION_COLORS = {"test": "#4ade80", "edit": "#7cc4ff", "delete": "#ff6b7a", "add": "#c4b5fd"}
@@ -801,13 +872,16 @@ class GroupHeader(QFrame):
     """Group title row: collapse arrow, Active checkbox, counts, add / rename / delete."""
 
     def __init__(self, name: str, info: dict, count: int, on_active, on_collapse, on_add,
-                 on_rename, on_delete):
+                 on_rename, on_delete, move=None):
         super().__init__()
         self.setObjectName("groupHead")
         self.setProperty("active", bool(info.get("active", True)))
         lay = QHBoxLayout(self)
         lay.setContentsMargins(6, 5, 6, 5)
         lay.setSpacing(6)
+        if move:                                        # (on_move, can go up, can go down) – with several groups
+            lay.addWidget(move_buttons(*move))
+            lay.addSpacing(6)
         lay.addWidget(button("▸" if info.get("collapsed") else "▾", lambda: on_collapse(name), "ghost",
                              "Show / hide this group's triggers"))
         self.active = QCheckBox(name)
@@ -829,7 +903,7 @@ class GroupHeader(QFrame):
 
 
 class BindingRow(QFrame):
-    def __init__(self, b: Binding, on_edit, on_test, on_delete, on_toggle):
+    def __init__(self, b: Binding, on_edit, on_test, on_delete, on_toggle, move=None):
         super().__init__()
         self.setObjectName("row")
         self.b = b
@@ -838,15 +912,18 @@ class BindingRow(QFrame):
         v.setSpacing(6)
         top = QHBoxLayout()
         top.setSpacing(8)
+        if move:
+            top.addWidget(move_buttons(*move))
+            top.addSpacing(8)
         self.en = QCheckBox()
         self.en.setChecked(b.enabled)
         self.en.setToolTip("Enable / disable this trigger")
         self.en.toggled.connect(lambda on: on_toggle(self, on))
         top.addWidget(self.en)
-        self.word = label(b.word, "wordChip")
+        self.word = ElideLabel(b.title(), "wordChip")
         top.addWidget(self.word)
         top.addWidget(label("→", muted=True))
-        self.key = label(b.action_text(), "keyChip")
+        self.key = ElideLabel(b.action_text(), "keyChip")
         top.addWidget(self.key)
         top.addStretch()
         top.setSpacing(2)
@@ -873,14 +950,17 @@ class BindingRow(QFrame):
 
     def refresh(self):
         b = self.b
-        self.word.setText(b.word)
-        self.key.setText(b.action_text())
+        for lb, text in ((self.word, b.title()), (self.key, b.action_text())):
+            if lb.fullText() != text:
+                lb.setText(text)
+        self.word.setToolTip(b.title() + (f"\n{b.auto_title()}" if b.source == "donate" and b.name else ""))
+        self.key.setToolTip(b.action_text())
         self.bar.set_color(getattr(self, "theme_color", None) or b.color if b.color_theme else b.color)
         self.bar.set_progress(b.acc, b.threshold)
         cd = b.cooling()
         extra = (" · " + T("cooldown {s}s").format(s=f"{cd:.0f}")) if cd else \
                 (" · " + T("fired {n}×").format(n=b.fired_count) if b.fired_count else "")
-        self.info.setText(f"{b.acc}/{b.threshold}{extra}")
+        self.info.setText(f"{b.acc}/{b.threshold}{extra}" if b.threshold > 1 else extra.removeprefix(" · "))
         on = b.enabled and getattr(self, "group_active", True)
         self.word.setEnabled(on)
         self.key.setEnabled(on)
@@ -961,7 +1041,7 @@ class OverlayWindow(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"{APP_NAME} {VERSION}")
+        self.setWindowTitle(f"{APP_NAME} {VERSION}" + (" – test" if TEST_BUILD else ""))
         self.resize(1240, 780)
         self.setMinimumSize(900, 560)
 
@@ -972,6 +1052,19 @@ class MainWindow(QMainWindow):
         self.bridge.proxy_result.connect(self.on_proxy_result)
         self.bridge.obs_result.connect(self.on_obs_result)
         self.hub = ChatHub(self.bridge.message.emit, self.bridge.status.emit)
+        # donation sites (donations.py): keys and remembered donations are in their own file, never in the settings
+        self.donation_states: Dict[str, tuple] = {}      # site → (state, text, args)
+        self.donation_lasts: Dict[str, dict] = {}        # site → its newest donation
+        self._recent_donors: deque = deque(maxlen=30)    # (time, name) – a bot repeating them is no second donation
+        self.bridge.donation_status.connect(self.on_donation_status)
+        self.line = DonationLine(self._start_turn, self._turn_busy)      # donations take turns
+        self._line_timer = QTimer(self)
+        self._line_timer.setInterval(100)
+        self._line_timer.timeout.connect(self._line_tick)
+        self._video_secs: Dict[str, float] = {}          # video file → its length
+        self.donations = Donations(self.hub.loop, SETTINGS.with_name(".retchat2_donations.json"),
+                                   self.bridge.message.emit, self.bridge.donation_status.emit,
+                                   DonationLog(SETTINGS.with_name(".retchat2_donation_log.txt"), TEST_BUILD))
         self.sender = isend.InputSender(self.bridge.key_result.emit)
         self.blocker = InputBlocker(self.bridge.block_state.emit)
         self.bridge.block_state.connect(self._on_block_state)
@@ -1023,6 +1116,9 @@ class MainWindow(QMainWindow):
         self._build()
         self.view.on_mark_bot = self.mark_bot
         self.load_settings()
+        self.donations.start()
+        if self.donations.store.lost_key:
+            self.log_activity(T("✗ A donation site's key could not be read on this PC – enter it again"), error=True)
         if self.check_updates:
             QTimer.singleShot(4000, self.start_update_check)    # quietly look for a newer RetChat
         self._upd_timer = QTimer(self)                  # RetChat often runs for days: look again every 6 hours
@@ -1111,6 +1207,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._tab_look(), "Appearance")
         self.tabs.addTab(self.games.tab, "Games")
         self.tabs.addTab(self._tab_obs(), "OBS")
+        self.donation_tab = self.tabs.addTab(self._tab_donations(), "Donations")     # last: the saved tab number of older versions stays right
         sv.addWidget(self.tabs, 1)
         split.addWidget(side)
 
@@ -1139,6 +1236,19 @@ class MainWindow(QMainWindow):
         self.progress = ProgressStrip(self.style_.bar_height, self.style_.bar_font, self.style_.bar_gap)
         self.progress.set_look(*self._bar_look())
         pv.addWidget(self.progress)
+        self.line_bar = QFrame()                        # donations that wait for their turn
+        self.line_bar.setObjectName("lineBar")
+        self.line_bar.setStyleSheet("QFrame#lineBar{background:#1b1f2b;border:1px solid #f59e0b;border-radius:8px}"
+                                    "QFrame#lineBar QLabel{background:transparent;border:none}")
+        lb = QHBoxLayout(self.line_bar)
+        lb.setContentsMargins(10, 4, 6, 4)
+        self.line_lbl = ElideLabel("", least=60)
+        self.line_lbl.setProperty("noTranslate", True)
+        lb.addWidget(self.line_lbl, 1)
+        lb.addWidget(button("Clear the line", self.clear_line, tip="Forget the donations that are still waiting "
+                                                                   "(the one that is on now goes on)"))
+        self.line_bar.hide()
+        pv.addWidget(self.line_bar)
         pv.addWidget(self.games.panel)
         self.view = ChatView(self.images, self.style_, main=True)
         pv.addWidget(self.view, 1)
@@ -1253,9 +1363,10 @@ class MainWindow(QMainWindow):
         r.addWidget(self.master, 1)
         v.addLayout(r)
 
-        # a clear way to add a trigger, right under the on/off switch
+        # a clear way to add a trigger, right under the on/off switch (word or donation: chosen in the editor)
         add = button("+  Add trigger", lambda: self.add_binding(), "primary",
-                     "A trigger presses a key (or blocks one, shows a picture …) when chat types a word enough times")
+                     "A trigger presses a key (or blocks one, shows a picture …) when chat types a word enough times "
+                     "or someone donates")
         add.setMinimumHeight(38)
         v.addWidget(add)
         r = QHBoxLayout()
@@ -1280,7 +1391,7 @@ class MainWindow(QMainWindow):
         self.bind_lay.setSpacing(6)
         self.bind_lay.addStretch()
         self.empty_bind = label("No triggers yet. A trigger presses a key when chat types a word "
-                                "enough times.", muted=True)
+                                "enough times, or when someone donates.", muted=True)
         self.empty_bind.setWordWrap(True)
         self.bind_lay.insertWidget(0, self.empty_bind)
         v.addWidget(self._scroll(inner), 3)
@@ -1397,6 +1508,54 @@ class MainWindow(QMainWindow):
         self._refresh_obs_links()
         page.addStretch()
         return self._scroll(inner)
+    # ── donations ─────────────────────────────────────────────────────────────
+    def _tab_donations(self) -> QWidget:
+        from donation_panel import DonationPanel
+        self.donation_panel = DonationPanel(self.donations, self.donation_states, self.donation_lasts,
+                                            self.test_donation, on_line=self._line_limits, show_log=TEST_BUILD,
+                                            log_header=f"RetChat {VERSION} test version – donation log")
+        return self._scroll(self.donation_panel)
+
+    def donation_overview(self) -> List[tuple]:
+        """(site, state, why not) of every donation site that is in use or has a key – for the trigger editor."""
+        out = []
+        for p, name in DONATION_SITES.items():
+            on = self.donations.is_on(p)
+            if on or self.donations.cfg(p)["key"]:
+                st, text, args = self.donation_states.get(p, ("connecting", "Connecting…", {})) if on else ("stopped", "", {})
+                out.append((name, st, T(text).format(**args) if text else ""))
+        return out
+
+    def connect_known_donations(self):
+        """A donation trigger is being made, but no site is connected: connect the ones that have a key."""
+        if any(self.donations.is_on(p) for p in DONATION_SITES):
+            return
+        for p in DONATION_SITES:
+            if self.donations.cfg(p)["key"] and self.donations.cfg(p)["mode"] == "key":
+                self.donations.set(p, on=True)
+                self.donation_panel.refresh(p)
+
+    def on_donation_status(self, site: str, state: str, text: str, args):
+        if state == "last":
+            self.donation_lasts[site] = args
+        else:
+            old = self.donation_states.get(site, ("", "", {}))
+            self.donation_states[site] = (state, text, args)
+            if state == "error" and old[:2] != (state, text):
+                self.log_activity(f"✗ {DONATION_SITES[site]}: " + T(text).format(**args), error=True)
+        self.donation_panel.refresh(site)
+
+    def _line_limits(self, max_block: float, rest: float):
+        self.line.max_block, self.line.rest = float(max_block), float(rest)
+        self.save_settings()
+
+    def test_donation(self, site: str, amount: int, note: str = "", times: int = 1):
+        self.log_activity(T("Test donation in 3 s – switch to your game now"))
+
+        def send():
+            for i in range(times):                      # several at once: they take turns
+                self.on_message(self.donations.test_msg(site, amount, T("Test") + (f" {i + 1}" if times > 1 else ""), note))
+        QTimer.singleShot(3000, send)
 
     LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("motion", "🎬", "Motion"),
                      ("bots", "🤖", "Bots"), ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("triggers", "⚡", "Triggers"),
@@ -2643,10 +2802,17 @@ class MainWindow(QMainWindow):
                 self._refresh_viewers()
             return
         row = self.rows.get(msg.get("source", ""))
-        if row is None or row.state == "stopped":
+        site = (msg.get("ev") or {}).get("provider")      # a donation site has no channel row
+        if site:
+            if not self.donations.is_on(site) and not msg.get("test"):
+                return                              # switched off a moment ago
+            if msg.get("username"):
+                self._recent_donors.append((time.time(), msg["username"].lower()))
+        elif row is None or row.state == "stopped":
             return                                  # late message from a stopped channel
-        row.count += 1
-        if row.state != "live":
+        else:
+            row.count += 1
+        if row is not None and row.state != "live":
             row.set_state("live", row.text if row.text.startswith("Connected") else "Connected")
         if not msg.get("history"):
             self._rate.append(time.time())
@@ -2657,10 +2823,14 @@ class MainWindow(QMainWindow):
             msg["bot"] = (is_bot(msg, self._bots)
                           and not (name_keys(msg) & self._not_bots))
             kind = announce_kind(msg.get("text", "")) if msg["bot"] and self.style_.events_from_bots else None
+            if kind == "donate" and self._bot_repeats(msg):
+                kind = None                         # its card is already there, from the donation site itself
             if kind:                                # "Thanks for the follow @x" from KickBot → an event card
                 events_from_bot(msg, kind)
         self.games.on_message(msg)                      # votes / raffle entries / mod game commands
-        fired = (self.bm.process(msg) if self.triggers_on and not msg.get("event") else [])
+        fired = self.bm.process(msg) if self.triggers_on else []      # words, and donations (no other event)
+        if msg.get("event") == "donate":
+            self._log_donation(msg)
         self.messages.append(msg)
         self.view.add_message(msg)
         if self.overlay:
@@ -2672,19 +2842,107 @@ class MainWindow(QMainWindow):
         if not msg.get("event"):
             self._maybe_rain(msg)
             self._maybe_burst(msg)
-        for b in fired:
-            self.progress.celebrate(b)
-            if self.overlay:
-                self.overlay.progress.celebrate(b)
-            if self.obs_cb.isChecked():
-                self.obs.publish("celebrate", {"id": str(id(b))})
-            who = msg.get("username", "?")
-            if self.triggers_on:
-                self.run_action(b)
-                self.log_activity(T("🔑 '{word}' reached {n} → {key}  (last: {who})").format(
-                    word=b.word, n=b.threshold, key=b.action_text(), who=who))
-            else:
-                self.log_activity(T("⏸ '{word}' reached {n} but triggers are paused").format(word=b.word, n=b.threshold))
+        who = msg.get("username") or (T("Someone") if site else "?")
+        if msg.get("event"):                            # a donation: its triggers start together, when it is its turn
+            self.line.add(fired, who, bool(msg.get("test")))
+            self._line_tick()
+        else:
+            for b in fired:
+                self._fire(b, who)
+
+    def _fire(self, b: Binding, who: str, test: bool = False, first: bool = False):
+        """A trigger's moment: its bar celebrates and its action is done."""
+        self.progress.celebrate(b)
+        if self.overlay:
+            self.overlay.progress.celebrate(b)
+        if self.obs_cb.isChecked():
+            self.obs.publish("celebrate", {"id": str(id(b))})
+        if test and b.action == "shutdown":
+            self.log_activity(T("Shut down triggers can't be tested (it would shut down the PC)"))
+            return
+        self._media_first = first
+        self.run_action(b)
+        self._media_first = False
+        self.log_activity(T("🔑 '{word}' reached {n} → {key}  (last: {who})").format(
+            word=b.title(), n=b.threshold, key=b.action_text(), who=who))
+
+    # ── donations take turns (donation_line.py) ───────────────────────────────
+    def _start_turn(self, t: Turn):
+        self.donations.log.add("app", f"turn of {len(t.triggers)} trigger(s): " + ", ".join(
+            f"'{b.title()}' → {b.action_text()}" for b in t.triggers) + f" – {len(self.line.waiting)} still waiting")
+        for b in t.triggers:
+            self._fire(b, t.who, t.test, first=True)
+            if b.action == "media" and not b.duration and not b.media_screen:
+                self._obs_media_turn(t, b)            # only OBS knows when it ends: ask the file how long it is
+        self._dirty_bindings = True
+
+    def _turn_busy(self, t: Turn) -> bool:
+        return self.media_win is not None and any(b.action == "media" and b.media_screen and self.media_win.has(str(id(b)))
+                                                  for b in t.triggers)
+
+    def _obs_media_turn(self, t: Turn, b: Binding):
+        """A picture / GIF / video shown once, only on the stream: the turn lasts as long as the file."""
+        kind, path = media_kind(b.media_path), b.media_path
+        if not self.obs_cb.isChecked() or not os.path.isfile(path):
+            return
+        secs = {"image": 5.0, "gif": gif_length_ms(path) / 1000 or 5.0}.get(kind) or self._video_secs.get(path)
+        t.until = max(t.until, t.began + (secs or 10.0) + 0.6)
+        if secs is None:
+            from PyQt6.QtCore import QUrl
+            from PyQt6.QtMultimedia import QMediaPlayer
+            pl = QMediaPlayer(self)
+
+            def known(ms):
+                if ms > 0 and path not in self._video_secs:
+                    self._video_secs[path] = ms / 1000
+                    t.until = max(t.began + ms / 1000 + 0.6, *(t.began + x.duration for x in t.triggers))
+                    pl.deleteLater()
+            pl.durationChanged.connect(known)
+            pl.setSource(QUrl.fromLocalFile(os.path.abspath(path)))
+
+    def _line_tick(self):
+        self.line.tick()
+        if self.line.active() != self._line_timer.isActive():
+            self._line_timer.start() if self.line.active() else self._line_timer.stop()
+        n, now = len(self.line.waiting), self.line.now
+        self.line_bar.setVisible(n > 0)
+        if not n:
+            return
+        why, left = self.line.why_waiting()
+        what = (T("now: {who} → {key}").format(who=f"⁨{now.who}⁩", key="⁨" + " + ".join(
+                    b.action_text() for b in now.triggers) + "⁩") if now else
+                T("a break of {s} s, then blocking goes on").format(s=f"{left:.0f}") if why == "break" else
+                T("waiting for a cooldown: {s} s").format(s=f"{left:.0f}") if why == "cooldown" else "")
+        text = "💰 " + T("{n} waiting").format(n=n) + (f"  ·  {what}" if what else "")
+        if text != self.line_lbl.fullText():
+            self.line_lbl.setText(text)
+
+    def clear_line(self):
+        n = self.line.clear()
+        if n:
+            self.log_activity(T("⏹ {n} waiting donation(s) cleared").format(n=n))
+        self._line_tick()
+
+    def _bot_repeats(self, msg: dict) -> bool:
+        """A bot announces a donation that a donation site reported in the last two minutes."""
+        low, now = (msg.get("text") or "").lower(), time.time()
+        return any(now - t < 120 and len(n) >= 2 and n in low for t, n in self._recent_donors)
+
+    def _log_donation(self, msg: dict):
+        """The test log: what a donation did with the triggers."""
+        log, why = self.donations.log, msg.pop("_why", [])
+        if not log.enabled or msg.get("history"):
+            return
+        ev = msg.get("ev") or {}
+        worth = " ".join(f"{k}={ev[k]}" for k in ("toman", "amount", "rubies", "kicks", "bits") if ev.get(k))
+        head = f"donation from {msg.get('platform')}" + (f" ({worth})" if worth else "")
+        if not self.triggers_on:
+            log.add("app", head + " – triggers are paused")
+        elif not why:
+            log.add("app", head + (" – there is no donation trigger" if not ev.get("text") else
+                                   " – a bot's message, never starts a trigger"))
+        for name, what in why:
+            log.add("app", f"{head} – trigger '{name}': {what}")
 
     def _viewer_totals(self) -> Dict[str, int]:
         """Viewers per site of every connected channel (channels of the same site added up).
@@ -3148,7 +3406,7 @@ class MainWindow(QMainWindow):
         is set to show there."""
         if not self.triggers_on:
             return []
-        return [b for b in self.bm.bindings if self.bm.is_active(b) and shows_on(b, where)]
+        return [b for b in self.bm.ordered() if self.bm.is_active(b) and shows_on(b, where)]
 
     def refresh_bars(self):
         self.progress.rebuild(self.visible_bars("app"))
@@ -3168,15 +3426,21 @@ class MainWindow(QMainWindow):
 
         pal_ = bar_look.theme_palette(self.style_)
         vis_ = self.visible_bars("app") or self.visible_bars("obs")
+        names = list(self.bm.groups)
         for name, info in self.bm.groups.items():
             members = [b for b in self.bm.bindings if b.group == name]
+            g_i = names.index(name)
             add(GroupHeader(name, info, len(members), self.set_group_active, self.toggle_group_collapsed,
-                            self.add_binding, self.edit_group, self.delete_group))
+                            self.add_binding, self.edit_group, self.delete_group,
+                            (lambda s, n=name: self._moved(self.bm.move_group(n, s)), g_i > 0, g_i < len(names) - 1)
+                            if len(names) > 1 else None))
             if info.get("collapsed"):
                 continue
-            for b in members:
+            for k_, b in enumerate(members):
                 r = BindingRow(b, self.edit_binding, self.test_binding, self.delete_binding,
-                               self.enable_binding)
+                               self.enable_binding,
+                               (lambda s, x=b: self._moved(self.bm.move(x, s)), k_ > 0, k_ < len(members) - 1)
+                               if len(members) > 1 else None)
                 r.group_active = bool(info.get("active", True))
                 r.theme_color = pal_[(vis_.index(b) if b in vis_ else 0) % len(pal_)]   # its bar's theme colour
                 r.refresh()
@@ -3191,6 +3455,11 @@ class MainWindow(QMainWindow):
                 add(hint)
         self.empty_bind.setVisible(not self.bm.bindings)
         self.refresh_bars()
+
+    def _moved(self, ok: bool):
+        if ok:
+            QTimer.singleShot(0, self.rebuild_bindings)   # don't delete the button inside its own click
+            QTimer.singleShot(0, self.save_settings)
 
     # ── groups ────────────────────────────────────────────────────────────────
     def set_group_active(self, name: str, on: bool):
@@ -3281,34 +3550,61 @@ class MainWindow(QMainWindow):
                 return g
         return next(iter(self.bm.groups), "General")
 
+    def _open_editor(self, b: Optional[Binding], old: Optional[Binding], group: str = "") -> Optional[Binding]:
+        """The trigger editor for a new trigger (*old* None) or for *old*; *b*: what it starts with.  → the saved
+        trigger, or None.  "Go to Donations" keeps the unfinished trigger as a draft (see resume_draft)."""
+        self._draft = None
+        self.donation_panel.show_back(None)
+        d = BindingDialog(b, self.sender, self, groups=list(self.bm.groups), group=group, run_action=self.run_action,
+                          defaults=(self.bm.groups.get(group) or {}).get("bar"), new=old is None,
+                          others=[x for x in self.bm.bindings if x is not old])
+        ok, nb = bool(d.exec()), d.binding()
+        go = d.goto_donations
+        d.deleteLater()
+        if go:
+            self._draft = (nb, old)
+            self.donation_panel.show_back(self.resume_draft)
+            self.tabs.setCurrentIndex(self.donation_tab)
+            return None
+        return nb if ok else None
+
+    def resume_draft(self):
+        """Back from the Donations tab to the trigger that was being made."""
+        draft = getattr(self, "_draft", None)
+        if not draft:
+            return
+        b, old = draft
+        if old is not None and not any(x is old for x in self.bm.bindings):
+            old = None                                # it was deleted meanwhile: this becomes a new one
+        self.tabs.setCurrentIndex(1)
+        self._keep_trigger(self._open_editor(b, old, b.group), old)
+
+    def _keep_trigger(self, nb: Optional[Binding], old: Optional[Binding]):
+        if nb is None:
+            return
+        if nb.group not in self.bm.groups:              # typed a new group name
+            self.bm.groups[nb.group] = {"active": not self.exclusive_groups, "collapsed": False}
+        at = next((i for i, x in enumerate(self.bm.bindings) if x is old), None)
+        if at is None:
+            self.bm.bindings.append(nb)
+        else:
+            nb.acc = old.acc if (nb.threshold, nb.source) == (old.threshold, old.source) else 0
+            nb.last_fire = old.last_fire                # a cooldown that is running goes on
+            self.bm.bindings[at] = nb
+            self.line.replace(old, nb)
+        self.rebuild_bindings()
+        self.save_settings()
+
     def add_binding(self, group: Optional[str] = None):
         self.bm.ensure_groups()
-        g_ = group or self._default_group()
-        d = BindingDialog(None, self.sender, self, groups=list(self.bm.groups), group=g_, run_action=self.run_action,
-                          defaults=(self.bm.groups.get(g_) or {}).get("bar"))
-        if d.exec():
-            nb = d.binding()
-            if nb.group not in self.bm.groups:          # typed a new group name
-                self.bm.groups[nb.group] = {"active": not self.exclusive_groups, "collapsed": False}
-            self.bm.bindings.append(nb)
-            self.rebuild_bindings()
-            self.save_settings()
+        self._keep_trigger(self._open_editor(None, None, group or self._default_group()), None)
 
     def edit_binding(self, row: BindingRow):
-        d = BindingDialog(row.b, self.sender, self, groups=list(self.bm.groups), run_action=self.run_action)
-        if d.exec():
-            i = self.bm.bindings.index(row.b)
-            nb = d.binding()
-            nb.acc = row.b.acc if nb.threshold == row.b.threshold else 0
-            if nb.group not in self.bm.groups:
-                self.bm.groups[nb.group] = {"active": not self.exclusive_groups, "collapsed": False}
-            self.bm.bindings[i] = nb
-            self.rebuild_bindings()
-            self.save_settings()
+        self._keep_trigger(self._open_editor(row.b, row.b), row.b)
 
     def delete_binding(self, row: BindingRow):
         if QMessageBox.question(self, T("Delete trigger"),
-                                T("Delete the trigger '{word}' → {key}?").format(word=row.b.word, key=row.b.action_text())) \
+                                T("Delete the trigger '{word}' → {key}?").format(word=row.b.title(), key=row.b.action_text())) \
                 == QMessageBox.StandardButton.Yes:
             self.drop_pending([row.b])
             self.bm.bindings.remove(row.b)
@@ -3342,7 +3638,7 @@ class MainWindow(QMainWindow):
             elif a == "block_mouse":
                 self.blocker.block_mouse(b.duration)
             elif a == "shutdown":
-                self._schedule_shutdown(int(max(10, b.duration)), b.word, str(id(b)))
+                self._schedule_shutdown(int(max(10, b.duration)), b.title(), str(id(b)))
             elif a == "media":
                 self._show_media(b)
             else:
@@ -3376,7 +3672,8 @@ class MainWindow(QMainWindow):
             if self.media_win is None:
                 self.media_win = MediaWindow(on_error=lambda t: self.log_activity("✗ " + t, error=True))
             self.media_win.show_media(b.media_path, b.duration, b.media_size, b.media_pos, b.media_volume,
-                                      self.style_.rain_screen_monitor, tag=str(id(b)))
+                                      self.style_.rain_screen_monitor, tag=str(id(b)),
+                                      first=getattr(self, "_media_first", False))
         if b.media_obs and self.obs_cb.isChecked():
             self.obs.publish("media", {"url": self.obs.media_url(b.media_path), "kind": kind,
                                        "secs": b.duration, "size": b.media_size, "pos": b.media_pos,
@@ -3387,7 +3684,7 @@ class MainWindow(QMainWindow):
         """Triggers were stopped (all of them, or *bindings*): actions that fired but still wait – key presses in
         the queue, media waiting for its turn, a shut down counting down – are forgotten, not done later."""
         tags = None if bindings is None else {str(id(b)) for b in bindings}
-        n = self.sender.drop(tags)
+        n = self.sender.drop(tags) + self.line.drop(bindings)
         if self.media_win is not None:
             n += self.media_win.drop(tags)
         if hasattr(self, "obs_cb") and self.obs_cb.isChecked():
@@ -3914,6 +4211,7 @@ class MainWindow(QMainWindow):
             return
         self.save_settings()
         if isend.relaunch_as_admin():
+            self.donations.stop_all()
             self.hub.shutdown()
             QApplication.quit()
 
@@ -4037,6 +4335,7 @@ class MainWindow(QMainWindow):
             "bots_hidden_v43": True,
             "look_section": getattr(self, "_look_section", "style"),
             "count_bots": self.bm.count_bots,
+            "donation_line": {"max_block": self.line.max_block, "rest": self.line.rest},
             "obs": {"enabled": self.obs_cb.isChecked(), "port": self.obs_port.value(),
                     "lan": self.obs_lan.isChecked(), "ip": self.obs_ip.currentText().strip()},
             "overlay_geo": getattr(self, "_overlay_geo", None),
@@ -4092,6 +4391,10 @@ class MainWindow(QMainWindow):
             self.style_.show_bots = False
         self.show_look_section(data.get("look_section") or "style")
         self.bm.count_bots = bool(data.get("count_bots", False))
+        dl = data.get("donation_line") if isinstance(data.get("donation_line"), dict) else {}
+        self.line.max_block = max(0.0, min(3600.0, float(dl.get("max_block", 60))))
+        self.line.rest = max(1.0, min(600.0, float(dl.get("rest", 10))))
+        self.donation_panel.load_line(self.line.max_block, self.line.rest)
         self.count_bots_cb.setChecked(self.bm.count_bots)
         obs = data.get("obs") or {}
         self.obs_port.setValue(int(obs.get("port", 8787)))
@@ -4170,14 +4473,41 @@ class MainWindow(QMainWindow):
             self.view.log(T("Welcome! Add a channel in the Channels tab, then set up triggers."))
 
     def closeEvent(self, e):
+        self.donation_panel.save_keys()
         self.save_settings()
         self._quitting = True
         for w in list(self.viewer_windows):
             w.close()
         if self.overlay:
             self.overlay.close()
+        self.donations.stop_all()
         self.hub.shutdown()
         super().closeEvent(e)
+
+
+def note_errors(show=None):
+    """An error in one button or timer must not close RetChat (that is what Qt does otherwise): it goes to
+    ~/.retchat2_errors.txt, and *show(text)* says so."""
+    import traceback
+    path, busy = SETTINGS.with_name(".retchat2_errors.txt"), []
+
+    def hook(kind, exc, tb):
+        if issubclass(kind, KeyboardInterrupt) or busy:
+            return
+        busy.append(1)
+        try:
+            if path.exists() and path.stat().st_size > 500_000:
+                path.unlink()
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  RetChat {VERSION}\n"
+                        + "".join(traceback.format_exception(kind, exc, tb)) + "\n")
+            if show:
+                show(f"✗ {kind.__name__}: {exc}")
+        except Exception:
+            pass
+        finally:
+            busy.clear()
+    sys.excepthook = hook
 
 
 def main():
@@ -4187,6 +4517,7 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("drplague.retchat.2")
         except Exception:
             pass
+    note_errors()
     first_run = not SETTINGS.exists() and not OLD_SETTINGS.exists()
     try:
         i18n.LANG = json.loads(SETTINGS.read_text(encoding="utf-8")).get("lang", "en") if SETTINGS.exists() else "en"
@@ -4265,6 +4596,7 @@ def main():
     w = MainWindow()
     if welcome is not None:
         w.apply_welcome(welcome)
+    note_errors(lambda text: w.log_activity(T("{e} – written to {f}").format(e=text, f=".retchat2_errors.txt"), error=True))
     w.show()
     sys.exit(app.exec())
 
