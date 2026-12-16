@@ -227,8 +227,13 @@ class Triggers(unittest.TestCase):
 
     def test_own_title_and_same_start(self):
         d = lambda **k: Binding(**{"word": "", "key": "a", "source": "donate", "min_amount": 5, **k})
-        self.assertEqual(d(name="Jump!").bar_label(), "Jump!    0 / 1")
+        self.assertEqual(d(name="Jump!").bar_label(), "Jump!")
         self.assertEqual(Binding.from_dict(d(name="Jump!").to_dict()).title(), "Jump!")
+        self.assertEqual(d(name="J", threshold=3).bar_label(), "J    0 / 3")
+        self.assertEqual(d(name="J", threshold=3, show_count=False).bar_label(), "J")
+        c = d(name="J", cooldown=60)
+        c.last_fire = time.time()
+        self.assertIn("60", c.bar_label())                   # the cooldown still shows
         self.assertTrue(d().same_start(d(key="b", name="x", action="block_mouse")))       # another action: same start
         self.assertFalse(d().same_start(d(min_amount=6)))
         self.assertFalse(d().same_start(d(donate_word="jump")))

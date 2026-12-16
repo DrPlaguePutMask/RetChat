@@ -955,7 +955,7 @@ class BindingRow(QFrame):
         cd = b.cooling()
         extra = (" · " + T("cooldown {s}s").format(s=f"{cd:.0f}")) if cd else \
                 (" · " + T("fired {n}×").format(n=b.fired_count) if b.fired_count else "")
-        self.info.setText(f"{b.acc}/{b.threshold}{extra}")
+        self.info.setText(f"{b.acc}/{b.threshold}{extra}" if b.threshold > 1 else extra.removeprefix(" · "))
         on = b.enabled and getattr(self, "group_active", True)
         self.word.setEnabled(on)
         self.key.setEnabled(on)
@@ -4334,6 +4334,31 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 
+def note_errors(show=None):
+    """An error in one button or timer must not close RetChat (that is what Qt does otherwise): it goes to
+    ~/.retchat2_errors.txt, and *show(text)* says so."""
+    import traceback
+    path, busy = SETTINGS.with_name(".retchat2_errors.txt"), []
+
+    def hook(kind, exc, tb):
+        if issubclass(kind, KeyboardInterrupt) or busy:
+            return
+        busy.append(1)
+        try:
+            if path.exists() and path.stat().st_size > 500_000:
+                path.unlink()
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  RetChat {VERSION}\n"
+                        + "".join(traceback.format_exception(kind, exc, tb)) + "\n")
+            if show:
+                show(f"✗ {kind.__name__}: {exc}")
+        except Exception:
+            pass
+        finally:
+            busy.clear()
+    sys.excepthook = hook
+
+
 def main():
     if sys.platform == "win32":
         try:
@@ -4341,6 +4366,7 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("drplague.retchat.2")
         except Exception:
             pass
+    note_errors()
     first_run = not SETTINGS.exists() and not OLD_SETTINGS.exists()
     try:
         i18n.LANG = json.loads(SETTINGS.read_text(encoding="utf-8")).get("lang", "en") if SETTINGS.exists() else "en"
@@ -4419,6 +4445,7 @@ def main():
     w = MainWindow()
     if welcome is not None:
         w.apply_welcome(welcome)
+    note_errors(lambda text: w.log_activity(T("{e} – written to {f}").format(e=text, f=".retchat2_errors.txt"), error=True))
     w.show()
     sys.exit(app.exec())
 

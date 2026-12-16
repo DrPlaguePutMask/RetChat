@@ -226,7 +226,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Fire when points reach** | The threshold. |
 | **Cooldown after firing** | Seconds during which nothing counts after the key was pressed. |
 | **Each viewer counts only once per round** | Stops one person from filling the bar by spamming. |
-| **Progress bar ▸ Show** | **Show a progress bar**, and where: **App window**, **Overlay** and/or **OBS** – each on its own. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. **Show the key on the bar** (off by default) shows `shot → MouseLeft` instead of just `shot`. |
+| **Progress bar ▸ Show** | **Show a progress bar**, and where: **App window**, **Overlay** and/or **OBS** – each on its own. **Bar size** (Small / Normal / Large / Huge) makes this trigger's bar bigger or smaller than the others. **Show the key on the bar** (off by default) shows `shot → MouseLeft` instead of just `shot`. **Show the count on the bar** (on by default) shows `3 / 10`; a trigger that starts at the first time (1) never shows a count. |
 | **Progress bar ▸ Colour** | **Use the theme's colour** (on by default): the bar takes its colour from the chat theme and changes with it. Off: the bar uses **Own colour** (also used for the glow) – in the theme's bar look when *Bars follow the chat theme* is on. |
 
 > If you already have a trigger for exactly the same word or donation, a small note above **Save** says so. You can keep both – for example one that presses a key and one that blocks the mouse – and both start.

@@ -171,6 +171,13 @@ class BarSettings(QWidget):
         r.addWidget(self.key)
         r.addStretch()
         v.addLayout(r)
+        r = QHBoxLayout()
+        r.addSpacing(22)
+        self.count = QCheckBox("Show the count on the bar")
+        self.count.setToolTip("On: shot    3 / 10\nOff: shot\nA trigger that starts at once (1) never shows a count.")
+        r.addWidget(self.count)
+        r.addStretch()
+        v.addLayout(r)
 
         v.addWidget(_sub_head("🎨", "Colour"))
         self.theme = QCheckBox("Use the theme's colour")
@@ -201,15 +208,15 @@ class BarSettings(QWidget):
         self._set_color("#7c5cff")
 
     def _checks(self):
-        return (self.show_cb, self.on_app, self.on_overlay, self.on_obs, self.key, self.theme)
+        return (self.show_cb, self.on_app, self.on_overlay, self.on_obs, self.key, self.count, self.theme)
 
     def _check_of(self, field: str) -> QCheckBox:
         return {"show_progress": self.show_cb, "bar_app": self.on_app, "bar_overlay": self.on_overlay,
-                "bar_obs": self.on_obs, "show_key": self.key, "color_theme": self.theme}[field]
+                "bar_obs": self.on_obs, "show_key": self.key, "show_count": self.count, "color_theme": self.theme}[field]
 
     def _update(self, *_):
         on = self.show_cb.checkState() != Qt.CheckState.Unchecked
-        for w in (self.on_app, self.on_overlay, self.on_obs, self.size_cb, self.key, self.theme):
+        for w in (self.on_app, self.on_overlay, self.on_obs, self.size_cb, self.key, self.count, self.theme):
             w.setEnabled(on)
         en = on and self.theme.checkState() != Qt.CheckState.Checked
         self.color_btn.setEnabled(en)
@@ -246,7 +253,7 @@ class BarSettings(QWidget):
         if not vals:
             vals = [{f: getattr(Binding(word="", key=""), f) for f in BAR_FIELDS}]
         any_mixed = False
-        for f in ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "color_theme"):
+        for f in ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "show_count", "color_theme"):
             cb = self._check_of(f)
             got = {bool(v.get(f, getattr(Binding(word="", key=""), f))) for v in vals}
             cb.blockSignals(True)
@@ -278,7 +285,7 @@ class BarSettings(QWidget):
     def values(self) -> dict:
         """The settings that are set (a "mixed" one that wasn't touched is left out)."""
         out = {}
-        for f in ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "color_theme"):
+        for f in ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "show_count", "color_theme"):
             st = self._check_of(f).checkState()
             if st != Qt.CheckState.PartiallyChecked:
                 out[f] = st == Qt.CheckState.Checked
@@ -1215,7 +1222,10 @@ class BindingDialog(_ScrollDialog):
                 return
             self.test_btn.setText(T("Pressing in {n}…").format(n=self._count))
             self._count -= 1
-            QTimer.singleShot(1000, tick)
+            self._test_timer.start(1000)
+        self._test_timer = QTimer(self)               # closing the dialog ends the countdown
+        self._test_timer.setSingleShot(True)
+        self._test_timer.timeout.connect(tick)
         tick()
 
     def _accept(self):

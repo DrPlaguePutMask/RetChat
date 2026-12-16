@@ -109,6 +109,7 @@ class Binding:
     color_theme: bool = True       # the bar takes the chat theme's colour instead of `color`
     bar_scale: float = 1.0         # this trigger's bar size × (on top of Appearance ▸ bar height / text size)
     show_key: bool = False         # show "→ key" on the progress bar
+    show_count: bool = True        # show "3 / 10" on the progress bar (never when it starts at 1)
     group: str = "General"         # e.g. "CS GO", "Valorant"
     action: str = "press"          # see ACTIONS
     duration: float = 5.0          # seconds a block lasts / delay before shutdown / media time (0 = until it ends)
@@ -196,7 +197,9 @@ class Binding:
         cd = self.cooling()
         name = f"{self.title()}  →  {self.action_text()}" if self.show_key else self.title()
         from i18n import T
-        return f"{name}    " + (T("cooldown {s}s").format(s=f"{cd:.0f}") if cd else f"{self.acc} / {self.threshold}")
+        if cd:
+            return f"{name}    " + T("cooldown {s}s").format(s=f"{cd:.0f}")
+        return f"{name}    {self.acc} / {self.threshold}" if self.show_count and self.threshold > 1 else name
 
     def action_text(self) -> str:
         """Short description of what firing does, e.g. 'MouseLeft', '⛔ W 5s', '⏻ 30s'."""
@@ -224,7 +227,7 @@ class Binding:
                 "cooldown": self.cooldown, "unique_users": self.unique_users, "hold_ms": self.hold_ms,
                 "repeat": self.repeat, "enabled": self.enabled, "show_progress": self.show_progress,
                 "bar_app": self.bar_app, "bar_overlay": self.bar_overlay, "bar_obs": self.bar_obs,
-                "show_key": self.show_key, "group": self.group,
+                "show_key": self.show_key, "show_count": self.show_count, "group": self.group,
                 "color": self.color, "color_theme": self.color_theme, "bar_scale": self.bar_scale, "action": self.action, "duration": self.duration,
                 "media_path": self.media_path, "media_size": self.media_size, "media_pos": self.media_pos,
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
@@ -248,7 +251,7 @@ class Binding:
             color=d.get("color") or "#7c5cff",
             color_theme=bool(d.get("color_theme", True)),
             bar_scale=max(0.5, min(3.0, float(d.get("bar_scale", 1.0) or 1.0))),
-            show_key=bool(d.get("show_key", False)),
+            show_key=bool(d.get("show_key", False)), show_count=bool(d.get("show_count", True)),
             group=(d.get("group") or "General").strip() or "General",
             action=d.get("action") if d.get("action") in ACTIONS else "press",
             duration=max(0.0, float(d.get("duration", 5.0))),
@@ -267,7 +270,7 @@ class Binding:
 
 
 # the progress bar settings a group can set for all its triggers at once (group editor)
-BAR_FIELDS = ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "bar_scale", "color_theme", "color")
+BAR_FIELDS = ("show_progress", "bar_app", "bar_overlay", "bar_obs", "show_key", "show_count", "bar_scale", "color_theme", "color")
 
 
 def shows_on(b: "Binding", where: str) -> bool:

@@ -902,6 +902,9 @@ FA = {
     'Bars follow the chat theme': 'نوارها از تم چت پیروی کنند',
     "On: the trigger bars get the theme's colours, texture and shape.\nOff: each bar uses the colour set in its trigger.": 'روشن: نوارهای تریگر رنگ، بافت و شکل تم را می\u200cگیرند.\nخاموش: هر نوار رنگی را دارد که در تریگرش تنظیم شده.',
     # ── donation triggers and donation sites ──
+    'Show the count on the bar': 'نمایش شمارش روی نوار',
+    'On: shot    3 / 10\nOff: shot\nA trigger that starts at once (1) never shows a count.': 'روشن: shot    3 / 10\nخاموش: shot\nتریگری که با همان بار اول اجرا می\u200cشود (۱) هیچ\u200cوقت شمارش نشان نمی\u200cدهد.',
+    '{e} – written to {f}': '{e} – در {f} نوشته شد',
     'Special keys  ▾': 'کلیدهای خاص  ▾',
     "Keys that Record can't catch, because Windows or RetChat uses them: Esc, Alt+F4 …": 'کلیدهایی که «ضبط» نمی\u200cتواند بگیرد، چون ویندوز یا RetChat از آن\u200cها استفاده می\u200cکند: Esc، Alt+F4 و …',
     'closes the game or window in front': 'بازی یا پنجره\u200cی جلو را می\u200cبندد',
