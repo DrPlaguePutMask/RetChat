@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import time
 import unicodedata
@@ -122,6 +123,7 @@ class Binding:
     source: str = "word"           # what starts it, see SOURCES
     donate_from: str = "toman"     # source "donate": which donations, see DONATE_FROM
     min_amount: int = 0            # … and the smallest one that counts (0 = any), in that kind's own unit
+    exact_amount: bool = False     # … only exactly that amount counts, not more
     with_bigger: bool = False      # … it also starts when a better fitting trigger does (see best_donation)
     name: str = ""                 # … the streamer's own title for it ("" = made from the settings)
     donate_word: str = ""          # … and what the donor's message must say, see `match` ("" = anything)
@@ -148,7 +150,8 @@ class Binding:
         _label, short, unit = DONATE_FROM.get(self.donate_from, DONATE_FROM["toman"])
         s = "💰 " + T(short)
         if unit and self.min_amount > 0:
-            s = T("{what} from {n}").format(what=s, n=f"{self.min_amount:,} {T(unit)}")
+            s = T("{what} of exactly {n}" if self.exact() else "{what} from {n}").format(
+                what=s, n=f"{self.min_amount:,} {T(unit)}")
         return s + (f": ⁨{self.donate_word}⁩" if self.donate_word else "")      # isolated: it can be in either direction
 
     def same_start(self, other: "Binding") -> bool:
@@ -158,13 +161,19 @@ class Binding:
         if self.source == "word":
             return normalize(self.word) == normalize(other.word) and self.match == other.match
         amount = lambda b: b.min_amount if DONATE_FROM[b.donate_from][2] else 0
-        return (self.donate_from == other.donate_from and amount(self) == amount(other)
+        return (self.donate_from == other.donate_from and amount(self) == amount(other) and self.exact() == other.exact()
                 and normalize(self.donate_word) == normalize(other.donate_word)
                 and (not self.donate_word or self.match == other.match))
 
+    def exact(self) -> bool:
+        """Does only exactly its amount count (not more)?  Only with an amount in a unit."""
+        return self.exact_amount and self.min_amount > 0 and bool(DONATE_FROM[self.donate_from][2]) \
+            and self.donate_from != "any"
+
     def rank(self) -> tuple:
-        """How exactly a donation trigger fits: its own kind before "any", then the bigger amount."""
-        return (self.donate_from != "any", self.min_amount if DONATE_FROM[self.donate_from][2] else 0)
+        """How exactly a donation trigger fits: its own kind before "any", an exact amount before "or more", then the
+        bigger amount."""
+        return (self.donate_from != "any", self.exact(), self.min_amount if DONATE_FROM[self.donate_from][2] else 0)
 
     def why_not_donation(self, don: tuple, norm_text: str = "") -> str:
         """"" when the donation (kind, amount) with this message counts for this trigger, else why it doesn't (for the test log)."""
@@ -176,6 +185,8 @@ class Binding:
                 return "the amount isn't known in this unit"
             if amount < self.min_amount:
                 return f"{amount:,} is under its minimum of {self.min_amount:,}"
+            if self.exact() and amount != self.min_amount:
+                return f"{amount:,} is not exactly {self.min_amount:,}"
         if self.donate_word and not self._says(self.donate_word, norm_text):
             return "the donor's message doesn't say its word" if norm_text else "the donation has no message"
         return ""
@@ -203,7 +214,7 @@ class Binding:
         name = f"{self.title()}  →  {self.action_text()}" if self.show_key else self.title()
         from i18n import T
         if cd:
-            return f"{name}    " + T("cooldown {s}s").format(s=f"{cd:.0f}")
+            return f"{name}    " + T("cooldown {s}s").format(s=math.ceil(cd))      # never "0 s": it ends instead
         return f"{name}    {self.acc} / {self.threshold}" if self.show_count and self.threshold > 1 else name
 
     def action_text(self) -> str:
@@ -238,6 +249,7 @@ class Binding:
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
                 "media_obs": self.media_obs,
                 "source": self.source, "donate_from": self.donate_from, "min_amount": self.min_amount,
+                "exact_amount": self.exact_amount,
                 "donate_word": self.donate_word, "name": self.name,
                 "with_bigger": self.with_bigger}
 
@@ -270,6 +282,7 @@ class Binding:
             source=d.get("source") if d.get("source") in SOURCES else "word",
             donate_from=d.get("donate_from") if d.get("donate_from") in DONATE_FROM else "toman",
             min_amount=max(0, min(MAX_AMOUNT, int(d.get("min_amount") or 0))),
+            exact_amount=bool(d.get("exact_amount", False)),
             donate_word=str(d.get("donate_word") or "").strip(),
             name=str(d.get("name") or "").strip(), with_bigger=bool(d.get("with_bigger", False)),
         )

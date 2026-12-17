@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.0.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.1.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.0** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.1** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -153,9 +153,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.0.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.1.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.0.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.1.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -172,7 +172,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 | **🌐 English / فارسی** | Two buttons side by side; the highlighted one is the current language. Click the other one and RetChat restarts in that language. |
 | **❔** | Opens the welcome tutorial again (language, look, first trigger, donation triggers, channels, and a guide to the overlay and OBS links). |
 | **Update bar** | When a newer RetChat is out, a bar at the top says so. **Update now** asks where to save it (it starts next to your RetChat.exe, or in Downloads – just press Save), downloads it and starts the new version. It always fetches the **newest** version at that moment – never one step at a time – and RetChat looks for updates again every 6 hours while it runs. ✕ hides the bar. |
-| **🛡 Run as admin** | Games that run as administrator ignore keys from normal apps. Click this to restart RetChat with admin rights. When RetChat already has them, it shows **Admin ✓**. |
+| **🛡 Turn on admin mode** | Restarts RetChat with admin rights. Needed when a game runs as administrator (it ignores keys from normal apps), and to block the mouse inside games. When RetChat has them, the button turns into a green **Admin mode on**. |
 
 ### Channels tab
 
@@ -217,7 +217,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Group** | Which group the trigger belongs to. Type a new name to create a group. |
 | **What starts it** | Two buttons: **💬 A word in chat** or **💰 A donation**. |
 | **A word in chat** | The word, plus how it must match: whole message, contains the word, contains the text anywhere, or starts with the word. Persian and Arabic letter variants (ی/ي, ک/ك) are treated as the same. |
-| **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit and Sibmo), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Donation amount**: this amount *or more* starts it (not for Super Chats, which come in many currencies). Tick **Only when the donor's message says** to ask for a word too, e.g. `jump` – so different words in a donation can do different things. When several donation triggers fit, only the best one starts: one whose word is in the message, then the one with the biggest amount (with triggers for 1, 2 and 5, a donation of 3 starts the one for 2). Triggers for the same amount start together; **Also start on bigger donations** is for something like a GIF on every donation. **Title on the bar**: your own title instead of the automatic one. Under it you see whether a donation site is connected; sites that have a key are connected by themselves, and **Go to Donations** takes you to the keys and back to your trigger. Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
+| **A donation** | **Which** ones count: donations in Toman (Donofa, Reymit and Sibmo), Aparat rubies, Kicks, Twitch bits, YouTube Super Chats, or any of these – and the **Donation amount**: this amount *or more* starts it – or tick **Exactly this amount** so only that exact amount does (not for Super Chats, which come in many currencies). Tick **Only when the donor's message says** to ask for a word too, e.g. `jump` – so different words in a donation can do different things. When several donation triggers fit, only the best one starts: one whose word is in the message, then the one with the biggest amount (with triggers for 1, 2 and 5, a donation of 3 starts the one for 2). Triggers for the same amount start together; **Also start on bigger donations** is for something like a GIF on every donation. **Title on the bar**: your own title instead of the automatic one. Under it you see whether a donation site is connected; sites that have a key are connected by themselves, and **Go to Donations** takes you to the keys and back to your trigger. Each donation counts as 1; **Fire after this many donations** is 1 for a new trigger. A bot's "thanks for the donation" message never counts, so nothing fires twice. |
 | **…then** | What happens when the trigger fires (see *Actions* below). |
 | **Key** | For *Press a key*: the key, key combination or mouse button. Click **⏺ Record** and press it, or type it (e.g. `Ctrl+F1`, `Space`, `MouseLeft`). Keys that can't be recorded, such as `Esc`, `Alt+F4` or `Win`, are under **Special keys ▾**. For *Block keys*: one or more keys separated by commas (e.g. `W, A, S, D` or `MouseLeft`). |
 | **Hold for / Repeat** | For *Press a key*: how long the key is held (games often need 50–150 ms) and how many times it's pressed. |
@@ -240,13 +240,13 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Press a key** | Presses the key or mouse button in your game. |
 | **Block keys** | The listed keys / mouse buttons stop working for the set time, e.g. block `W, A, S, D` so you can't walk for 5 seconds. |
 | **Block the whole keyboard** | Every key stops working for the set time. Keys that RetChat itself presses for other triggers still work. |
-| **Block the mouse** | Mouse movement, buttons and wheel stop working for the set time. |
+| **Block the mouse** | Mouse movement, buttons and wheel stop working for the set time. **In games this needs admin mode**: most games read the mouse directly, past what a normal app can block. In admin mode RetChat uses Windows' own input block, which stops the mouse in every game – but it blocks the keyboard too for that time (Windows can only block both together), and **Ctrl+Alt+Del** ends it early. |
 | **Show a picture / GIF / video on screen** | Shows the file on top of everything (clicks go through it) and/or on your stream, with a fade in and out. Pictures: png, jpg, webp, bmp. GIFs. Videos with sound: mp4, webm, mov, mkv, avi. A short video repeats until the time is up. If several fire at once, they play one after another. |
 | **Shut down the PC** | Windows shuts the PC down after the delay. RetChat shows a window with **Cancel shut down**. Unsaved work is lost, so use a high threshold. |
 
 While something is blocked, or the PC is about to shut down, a **countdown** on your screen shows the seconds that are left. Change how it looks or switch it off in *Appearance ▸ Triggers*.
 
-> **Blocks always end by themselves** (at most 10 minutes). **Emergency: press Esc 5 times quickly** to unblock everything. Ctrl+Alt+Del always works too. If the game runs as administrator, click **Run as admin** so Windows lets RetChat block its input.
+> **Blocks always end by themselves** (at most 10 minutes). **Emergency: press Esc 5 times quickly** to unblock everything. Ctrl+Alt+Del always works too. If the game runs as administrator, click **Turn on admin mode** so Windows lets RetChat block its input.
 
 ### Donations tab
 
@@ -348,12 +348,12 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 
 | Problem | Fix |
 |---|---|
-| Keys don't work in the game | Click **Run as admin** if the game runs as administrator. Keep **Send keys as → Scan codes**. Raise **Hold for** to ~100 ms. Use **▶ Test** to check. |
+| Keys don't work in the game | Click **Turn on admin mode** if the game runs as administrator. Keep **Send keys as → Scan codes**. Raise **Hold for** to ~100 ms. Use **▶ Test** to check. |
 | A channel can't connect | Set its **Route** to **Proxy** (and press **Test** on the proxy) or **System proxy**. The error line tells you the exact reason. |
 | Kick chat stops after a while but still says *Connected* | Fixed in 3.7: RetChat renews Kick's connection before it expires and reconnects by itself if Kick goes quiet. Update to the latest version. |
 | A word is counted twice | Keep **Bot messages count toward triggers** off. |
-| Keyboard or mouse is still blocked | Press **Esc 5 times quickly**. Blocks also end by themselves after the set time. |
-| Blocking doesn't work in the game | Click **Run as admin** if the game runs as administrator. |
+| Keyboard or mouse is still blocked | Press **Esc 5 times quickly** (in admin mode, while the mouse is blocked: **Ctrl+Alt+Del**). Blocks also end by themselves after the set time. |
+| Blocking doesn't work in the game | Click **Turn on admin mode** if the game runs as administrator. **Only the mouse** doesn't stop in the game: blocking the mouse in games needs admin mode. |
 | A bot's messages still show, or a person is hidden as a bot | Right-click their message ▸ **Mark … as a bot** or **… is not a bot** (or edit the lists in *Appearance ▸ Bots*). |
 | Windows Security says it blocked RetChat (*Controlled folder access*) | RetChat 4.3 no longer writes to protected folders like Documents. If you export settings or pick a backup folder there, choose another folder (e.g. Downloads) or allow RetChat in Windows Security ▸ Ransomware protection. |
 | My settings are gone | Start RetChat: it offers to restore the newest daily backup. Or *Appearance ▸ Backup ▸ Import settings…* and pick an exported file or a backup from `%LOCALAPPDATA%\RetChat\Backups`. |

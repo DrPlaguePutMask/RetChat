@@ -169,6 +169,24 @@ class Triggers(unittest.TestCase):
         bm, b = self.bm()
         self.assertEqual(bm.process(event("sibmo", provider="sibmo", amount="50.00 USD")), [b])
 
+    def test_exact_amount(self):
+        bm, b = self.bm(min_amount=50000, exact_amount=True)
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=49999)), [])
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=50001)), [])
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=50000)), [b])
+        self.assertEqual(Binding.from_dict(b.to_dict()).exact_amount, True)
+        self.assertIn("exactly", b.auto_title())
+        # an exact trigger wins over "from 10,000" at its own amount; the other one still gets bigger donations
+        exact = Binding(word="", key="a", source="donate", min_amount=50000, exact_amount=True)
+        from_ = Binding(word="", key="b", source="donate", min_amount=10000)
+        bm.bindings = [from_, exact]
+        bm.ensure_groups()
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=50000)), [exact])
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=60000)), [from_])
+        self.assertEqual(bm.process(event("donofa", provider="donofa", toman=20000)), [from_])
+        # "any amount" (0) can't be exact; "Any of these" has no unit
+        self.assertFalse(Binding(word="", key="a", source="donate", exact_amount=True).exact())
+
     def test_other_kinds(self):
         for kind, msg in (("ruby", event("aparat", rubies=30)), ("kicks", event("kick", kicks=30, amount="30 Kicks")),
                           ("bits", event("twitch", bits=30, amount="30 bits"))):

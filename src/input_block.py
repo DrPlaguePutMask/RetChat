@@ -13,6 +13,14 @@ Safety:
 
 Like key presses, Windows doesn't let a normal program block input to a game
 that runs as administrator – run RetChat as administrator then.
+
+Two things Windows does that matter here:
+* A hook must answer within about 0.3 s, or Windows lets the input through (and the whole PC waits that long).
+  Python can be busy elsewhere in RetChat (drawing a theme …), so the hooks run in a small helper process of their
+  own (``RemoteBlocker`` / ``helper_main``) that does nothing else.  If it can't start, they run in RetChat itself.
+* Games read the mouse with "raw input", which a hook can't stop.  So "Block the mouse" uses Windows' full input
+  block (BlockInput) when RetChat runs as administrator: it stops the mouse in games too, but Windows can only block
+  the keyboard with it as well.  Ctrl+Alt+Del always ends it.  Without administrator rights only the hook is used.
 """
 
 from __future__ import annotations
@@ -70,6 +78,15 @@ if IS_WINDOWS:
     user32.SetTimer.restype = ctypes.c_size_t
     user32.PostThreadMessageW.argtypes = (wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
     kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    user32.BlockInput.argtypes = (wintypes.BOOL,)
+    user32.BlockInput.restype = wintypes.BOOL
+
+
+def is_admin() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
 
 
 def split_keys(text: str):
@@ -83,8 +100,11 @@ class InputBlocker:
     ``on_change(text)`` is called (from the hook thread) when blocking starts or ends.
     """
 
-    def __init__(self, on_change: Optional[Callable[[str], None]] = None):
+    def __init__(self, on_change: Optional[Callable[[str], None]] = None, full_mouse: Optional[bool] = None):
         self.on_change = on_change
+        # "Block the mouse" with Windows' full block (games too, keyboard too) – only works as administrator
+        self.full_mouse = (IS_WINDOWS and is_admin()) if full_mouse is None else full_mouse
+        self._full = False                         # the full block is on now
         self._lock = threading.Lock()
         self._keys: Dict[int, float] = {}          # vk → until
         self._buttons: Dict[str, float] = {}       # "left"/"right"/"middle"/"x1"/"x2"/"wheel…" → until
@@ -121,6 +141,8 @@ class InputBlocker:
     def block_mouse(self, seconds: float) -> None:
         with self._lock:
             self._mouse_until = max(self._mouse_until, time.time() + self._clamp(seconds))
+        if not self.full_mouse:
+            self._notify("mouse_hook_only")         # games that read the mouse directly still get it
         self._ensure()
 
     def unblock_all(self) -> None:
@@ -142,7 +164,7 @@ class InputBlocker:
             if self._kb_until > now:
                 out.append(f"keyboard {self._kb_until - now:.0f}s")
             if self._mouse_until > now:
-                out.append(f"mouse {self._mouse_until - now:.0f}s")
+                out.append(f"mouse {self._mouse_until - now:.0f}s" + (" + keyboard" if self.full_mouse else ""))
             n = sum(1 for t in list(self._keys.values()) + list(self._buttons.values()) if t > now)
             if n:
                 out.append(f"{n} key(s)")
@@ -239,15 +261,21 @@ class InputBlocker:
             self._notify("error")
             return
         self._notify("blocking")
+        self._full_check()
         user32.SetTimer(None, 0, 100, None)                  # wake up to check for expiry
         msg = wintypes.MSG()
         try:
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-                if msg.message == WM_TIMER and not self.active():
-                    break
+                if msg.message == WM_TIMER:
+                    self._full_check()
+                    if not self.active():
+                        break
                 user32.TranslateMessage(ctypes.byref(msg))
                 user32.DispatchMessageW(ctypes.byref(msg))
         finally:
+            if self._full:
+                user32.BlockInput(False)
+                self._full = False
             if h_kb:
                 user32.UnhookWindowsHookEx(h_kb)
             if h_ms:
@@ -259,3 +287,173 @@ class InputBlocker:
             self._notify("ended")
             if self.active():                                # a new block arrived while closing
                 self._ensure()
+
+
+    def _full_check(self):
+        """Switch Windows' full input block on / off with the mouse block (hook thread: only it may end the block)."""
+        want = self.full_mouse and self._mouse_until > time.time()
+        if want and not self._full:
+            if user32.BlockInput(True):
+                self._full = True
+                self._notify("blocking_full")
+            else:                                            # not allowed (no administrator rights after all)
+                self.full_mouse = False
+                self._notify("mouse_hook_only")
+        elif not want and self._full:
+            user32.BlockInput(False)
+            self._full = False
+            if self.active():
+                self._notify("blocking")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# The helper process: the hooks run in a process that does nothing else
+# ══════════════════════════════════════════════════════════════════════════════
+HELPER_ARG = "--input-blocker"
+
+
+class RemoteBlocker(InputBlocker):
+    """Same as :class:`InputBlocker`, but the hooks run in a helper process (RetChat itself started again with
+    ``--input-blocker``).  This object only keeps track of what is blocked until when (for ``describe``)."""
+
+    def __init__(self, on_change: Optional[Callable[[str], None]] = None, command=None):
+        super().__init__(on_change)
+        self._command = command or helper_command()
+        self._conn = None
+        self._send_lock = threading.Lock()
+        self._local: Optional[InputBlocker] = None       # used when the helper can't run
+        self._proc = None
+        self._ready = threading.Event()
+        threading.Thread(target=self._start, daemon=True, name="InputBlockerLink").start()
+
+    # the same public calls: remember locally, then tell the helper
+    def block_keys(self, keys: str, seconds: float) -> None:
+        InputBlocker.block_keys(self, keys, seconds)
+        self._send(("keys", keys, seconds))
+
+    def block_keyboard(self, seconds: float) -> None:
+        InputBlocker.block_keyboard(self, seconds)
+        self._send(("keyboard", seconds))
+
+    def block_mouse(self, seconds: float) -> None:
+        with self._lock:
+            self._mouse_until = max(self._mouse_until, time.time() + self._clamp(seconds))
+        self._send(("mouse", seconds))
+
+    def unblock_all(self) -> None:
+        InputBlocker.unblock_all(self)
+        self._send(("clear",))
+
+    def close(self):
+        try:
+            if self._conn is not None:
+                self._conn.close()
+        except OSError:
+            pass
+
+    def _ensure(self):                                   # the helper has the hooks
+        pass
+
+    def _send(self, cmd: tuple):
+        self._ready.wait(15)
+        if self._local is None and self._conn is not None:
+            try:
+                with self._send_lock:
+                    self._conn.send(cmd)
+                return
+            except (OSError, EOFError, ValueError):
+                self._fall_back()
+        local = self._local or self._fall_back()
+        getattr(local, {"keys": "block_keys", "keyboard": "block_keyboard", "mouse": "block_mouse",
+                        "clear": "unblock_all"}[cmd[0]])(*cmd[1:])
+
+    def _fall_back(self) -> InputBlocker:
+        if self._local is None:
+            self._local = InputBlocker(self._from_helper, self.full_mouse)
+        return self._local
+
+    def _from_helper(self, state: str):
+        if state == "unblocked":                         # Esc 5× in the helper
+            InputBlocker.unblock_all(self)
+        if state == "mouse_hook_only":
+            self.full_mouse = False
+        self._notify(state)
+
+    def _start(self):
+        try:
+            import secrets
+            import subprocess
+            from multiprocessing.connection import Listener
+            key = secrets.token_bytes(24)
+            with Listener(("127.0.0.1", 0), authkey=key) as lis:
+                host, port = lis.address
+                env = dict(__import__("os").environ, RETCHAT_BLOCKER_KEY=key.hex())
+                env.pop("PYINSTALLER_RESET_ENVIRONMENT", None)       # the helper uses RetChat's unpacked files
+                self._proc = subprocess.Popen(self._command + [str(port)], env=env, stdin=subprocess.DEVNULL,
+                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                              creationflags=0x08000000 if IS_WINDOWS else 0)   # no console window
+                lis._listener._socket.settimeout(20)
+                self._conn = lis.accept()
+            self.full_mouse = bool(self._conn.recv())        # the helper says whether it may use the full block
+        except Exception:
+            self._conn = None
+            self._fall_back()
+            self._ready.set()
+            return
+        self._ready.set()
+        try:
+            while True:
+                self._from_helper(self._conn.recv())
+        except (OSError, EOFError):                     # the helper ended: block in RetChat itself from now on
+            self._conn = None
+            self._fall_back()
+
+
+def helper_command() -> list:
+    """How to start the helper: the exe itself, or this file with Python."""
+    import os
+    if getattr(sys, "frozen", False):
+        return [sys.executable, HELPER_ARG]
+    return [sys.executable, os.path.abspath(__file__), HELPER_ARG]
+
+
+def helper_main(port: int) -> None:
+    """The helper process: block what RetChat asks for; end when RetChat ends (its link closes)."""
+    import os
+    from multiprocessing.connection import Client
+    conn = Client(("127.0.0.1", port), authkey=bytes.fromhex(os.environ.pop("RETCHAT_BLOCKER_KEY", "")))
+    lock = threading.Lock()
+
+    def tell(state: str):
+        try:
+            with lock:
+                conn.send(state)
+        except (OSError, EOFError, ValueError):
+            pass
+    b = InputBlocker(tell)
+    conn.send(b.full_mouse)
+    calls = {"keys": b.block_keys, "keyboard": b.block_keyboard, "mouse": b.block_mouse, "clear": b.unblock_all}
+    try:
+        while True:
+            cmd = conn.recv()
+            if isinstance(cmd, tuple) and cmd and cmd[0] in calls:
+                try:
+                    calls[cmd[0]](*cmd[1:])
+                except Exception:
+                    pass
+    except (OSError, EOFError):
+        pass
+    finally:                                             # RetChat is gone: never leave anything blocked
+        b.unblock_all()
+        time.sleep(0.3)
+
+
+def make_blocker(on_change: Optional[Callable[[str], None]] = None) -> InputBlocker:
+    """The blocker RetChat uses: in the helper process on Windows, else (or if it can't start) in RetChat itself."""
+    if IS_WINDOWS and not __import__("os").environ.get("RETCHAT_BLOCKER_INLINE"):
+        return RemoteBlocker(on_change)
+    return InputBlocker(on_change)
+
+
+if __name__ == "__main__" and HELPER_ARG in sys.argv:
+    helper_main(int(sys.argv[sys.argv.index(HELPER_ARG) + 1]))

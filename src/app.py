@@ -10,6 +10,7 @@ Supported:  Twitch · Kick · YouTube · Aparat · OneFa   (no browser needed)
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import sys
@@ -19,6 +20,11 @@ from pathlib import Path
 import re
 import shutil
 from typing import Dict, List, Optional
+
+if __name__ == "__main__" and "--input-blocker" in sys.argv:     # the input blocker's helper process: nothing else
+    import input_block
+    input_block.helper_main(int(sys.argv[sys.argv.index("--input-blocker") + 1]))
+    sys.exit(0)
 
 from PyQt6.QtCore import QObject, QPoint, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QPixmap
@@ -48,7 +54,7 @@ import theme_look
 import theme_tex
 import bar_look
 import game_look
-from input_block import InputBlocker
+from input_block import make_blocker
 from countdown import LOOKS as TIMER_LOOKS, PLACES as TIMER_PLACES, Countdown, for_trigger
 from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
@@ -62,7 +68,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.0"
+VERSION = "5.1"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -992,7 +998,7 @@ class BindingRow(QFrame):
         self.bar.set_color(getattr(self, "theme_color", None) or b.color if b.color_theme else b.color)
         self.bar.set_progress(b.acc, b.threshold)
         cd = b.cooling()
-        extra = (" · " + T("cooldown {s}s").format(s=f"{cd:.0f}")) if cd else \
+        extra = (" · " + T("cooldown {s}s").format(s=math.ceil(cd))) if cd else \
                 (" · " + T("fired {n}×").format(n=b.fired_count) if b.fired_count else "")
         self.info.setText(f"{b.acc}/{b.threshold}{extra}" if b.threshold > 1 else extra.removeprefix(" · "))
         on = b.enabled and getattr(self, "group_active", True)
@@ -1102,7 +1108,7 @@ class MainWindow(QMainWindow):
                                    self.bridge.message.emit, self.bridge.donation_status.emit,
                                    DonationLog(TEST_BUILD))
         self.sender = isend.InputSender(self.bridge.key_result.emit)
-        self.blocker = InputBlocker(self.bridge.block_state.emit)
+        self.blocker = make_blocker(self.bridge.block_state.emit)     # its hooks run in a helper process
         self.bridge.block_state.connect(self._on_block_state)
         self.bridge.update_found.connect(self._on_update_found)
         self.bridge.update_failed.connect(self._on_update_failed)
@@ -1231,11 +1237,10 @@ class MainWindow(QMainWindow):
             head2.addWidget(b_)
         head2.addWidget(button("❔", self.show_welcome, "iconBtn", "Show the welcome tutorial again"))
         head2.addStretch()
-        self.admin_pill = QLabel()
-        head2.addWidget(self.admin_pill)
-        self.admin_btn = button("🛡  Run as admin", self.restart_admin, "adminBtn",
-                                "Games that run as administrator ignore key presses from normal apps. "
-                                "Restart RetChat with admin rights so keys reach them.")
+        from admin_button import AdminButton
+        self.admin_btn = AdminButton()                   # off: a button that restarts as admin; on: a green badge
+        self.admin_btn.set_texts(T("Turn on admin mode"), T("Admin mode on"))
+        self.admin_btn.clicked.connect(self.restart_admin)
         head2.addWidget(self.admin_btn)
         sv.addLayout(head2)
 
@@ -3827,7 +3832,14 @@ class MainWindow(QMainWindow):
             self.log_activity(T("⏹ {n} waiting trigger action(s) dropped").format(n=n))
 
     def _on_block_state(self, state: str):
-        if state == "blocking":
+        if state == "blocking_full":                    # the mouse (and keyboard) blocked by Windows itself
+            self.last_lbl.setText(T("⛔ Mouse and keyboard blocked  ·  Ctrl+Alt+Del ends it"))
+        elif state == "mouse_hook_only":
+            if time.time() - getattr(self, "_mouse_warned", 0) > 600:      # once in a while, not on every donation
+                self._mouse_warned = time.time()
+                self.log_activity(T("⚠ Most games still get the mouse: blocking it in a game needs RetChat to run as "
+                                    "administrator (button at the top)."), error=True)
+        elif state == "blocking":
             self.last_lbl.setText(T("⛔ Blocking input: {what}  ·  press Esc 5× to unblock").format(
                 what=self.blocker.describe() or "…"))
             if isend.foreground_is_elevated() and not isend.is_admin():
@@ -3901,7 +3913,8 @@ class MainWindow(QMainWindow):
         live = sum(1 for r in self.rows.values() if r.state == "live")
         self.rate_lbl.setText(T("{live} connected · {n} msg/min").format(live=live, n=n))
         cooling = any(b.cooling() for b in self.bm.bindings)
-        if getattr(self, "_dirty_bindings", False) or cooling:
+        ended, self._was_cooling = getattr(self, "_was_cooling", False) and not cooling, cooling
+        if getattr(self, "_dirty_bindings", False) or cooling or ended:     # ended: one last look without the time
             self._dirty_bindings = False
             for r in self.brows:
                 r.refresh()
@@ -3915,20 +3928,20 @@ class MainWindow(QMainWindow):
     def _check_elevation(self):
         self._refresh_system_proxy()
         admin = isend.is_admin()
-        self.admin_pill.setVisible(admin)
-        self.admin_btn.setVisible(not admin)
-        if admin:
-            self.admin_pill.setText(T("Admin ✓"))
-            self.admin_pill.setObjectName("pillOk")
-            self.admin_pill.setToolTip(T("Running as administrator – can send keys to any game"))
-            self.admin_pill.style().unpolish(self.admin_pill)
-            self.admin_pill.style().polish(self.admin_pill)
+        if getattr(self, "_admin_shown", None) != admin:
+            self._admin_shown = admin
+            self.admin_btn.set_admin(admin)
+            self.admin_btn.setToolTip(T(
+                "RetChat runs as administrator: key presses reach every game, and \"Block the mouse\" works in games."
+                if admin else
+                "Restarts RetChat as administrator. Needed when a game runs as administrator (key presses), and to "
+                "block the mouse inside games."))
         if self.isActiveWindow():
             return
         title = isend.foreground_title()
         if not admin and title and isend.foreground_is_elevated():
             self.elev_warn.setText(T("⚠  '{title}' runs as administrator – Windows will block key presses "
-                                     "to it. Click 'Run as admin' (top right).").format(title=title[:50]))
+                                     "to it. Click 'Turn on admin mode' at the top.").format(title=title[:50]))
             self.elev_warn.show()
         else:
             self.elev_warn.hide()

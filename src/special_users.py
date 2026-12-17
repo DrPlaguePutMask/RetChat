@@ -50,6 +50,7 @@ SPECIAL_USERS = {
 # names that only count on one site (the same person has another name there)
 SITE_USERS = {
     "aparat": {"ttvgiri": "tvgirl"},              # TTVGirl's Aparat account
+    "twitch": {"ttvgirl_": "tvgirl"},             # TTVGirl's Twitch account
 }
 KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion", "chair")
 

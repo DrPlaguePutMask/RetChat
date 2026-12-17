@@ -635,12 +635,17 @@ class BindingDialog(_ScrollDialog):
         if look != self._look:
             self._look = look
             self.don_name.setPlaceholderText(b.auto_title())
-            self.don_more.setVisible(self.don_min.value() > 0 and self.don_min.isVisibleTo(self))
+            amount_shown = self.don_min.value() > 0 and self.don_min.isVisibleTo(self)
+            self.don_more.setVisible(amount_shown and not self.don_exact.isChecked())
+            if self.don_exact.isVisibleTo(self) != amount_shown or self.don_too.isVisibleTo(self) == b.exact():
+                self.don_exact.setVisible(amount_shown)
+                self.don_too.setVisible(not b.exact())        # an exact amount never fits a bigger donation
+                self._fit_soon.start(0)
             if self.sample is not None:
                 self.sample.show_trigger(b)
             bigger = sorted((x for x in self._others if b.source == x.source == "donate" and not b.with_bigger
                              and x.donate_from == b.donate_from and normalize(x.donate_word) == normalize(b.donate_word)
-                             and x.rank() > b.rank() and x.enabled), key=Binding.rank)
+                             and not x.exact() and not b.exact() and x.rank() > b.rank() and x.enabled), key=Binding.rank)
             self.don_next.setText(T("From {n} on, {name} starts instead.").format(
                 n=f"\u2068{bigger[0].min_amount:,} {T(DONATE_FROM[b.donate_from][2])}\u2069",
                 name=f"\u2068{bigger[0].title()}\u2069") if bigger else "")
@@ -925,6 +930,10 @@ class BindingDialog(_ScrollDialog):
         r.addWidget(self.don_more)
         r.addStretch()
         v.addLayout(r)
+        self.don_exact = QCheckBox("Exactly this amount")
+        self.don_exact.setToolTip("On: only a donation of exactly this amount starts the trigger, not a bigger one.\n"
+                                  "Off: this amount or more.")
+        v.addWidget(self.don_exact)
         self.don_next = WrapLabel()                      # "From 100,000 Toman on, … starts instead."
         self.don_next.setProperty("noTranslate", True)
         self.don_next.setObjectName("muted")
@@ -1141,6 +1150,7 @@ class BindingDialog(_ScrollDialog):
         self._on_word_box(bool(b.donate_word))
         self.don_name.setText(b.name)
         self.don_too.setChecked(b.with_bigger)
+        self.don_exact.setChecked(b.exact_amount)
         i = self.match.findData(b.match)
         self.match.setCurrentIndex(max(0, i))
         self.key.setText(b.key)
@@ -1204,8 +1214,10 @@ class BindingDialog(_ScrollDialog):
                            "Emergency: press Esc 5 times quickly to unblock everything."),
             "block_keyboard": T("Your whole keyboard stops working for the set time (RetChat's own trigger "
                                 "presses still work). Emergency: press Esc 5 times quickly."),
-            "block_mouse": T("Mouse movement, buttons and wheel stop working for the set time. "
-                             "Emergency: press Esc 5 times quickly."),
+            "block_mouse": T("Mouse movement, buttons and wheel stop working for the set time. In a game this needs "
+                             "RetChat to run as administrator; then the keyboard is blocked too (Windows can only "
+                             "block both together) and Ctrl+Alt+Del ends it early. Without administrator: press Esc "
+                             "5 times quickly to end it."),
             "shutdown": T("⚠ Windows shuts the PC down after the delay – unsaved work is lost. "
                           "RetChat shows a window where you can cancel it. Use a high threshold!"),
             "media": T("Shows the file on top of everything (clicks go through it). Set the time to 0 to play a "
@@ -1324,11 +1336,13 @@ class BindingDialog(_ScrollDialog):
         return Binding(
             word="" if don else self.word.text().strip(), key=self.key.text().strip(),
             source=self.source(), donate_from=self.don_from.currentData(), min_amount=self.don_min.value(),
+            exact_amount=don and self.don_exact.isChecked(),
             allowed_roles={r for r, cb in self.role_cb.items() if cb.isChecked()} or set(ROLES),
             threshold=self.threshold.value(),
             weights={r: sp.value() for r, sp in self.weight.items()},
             donate_word=self.don_word.text().strip() if don and self.don_word_on.isChecked() else "",
-            name=self.don_name.text().strip() if don else "", with_bigger=don and self.don_too.isChecked(),
+            name=self.don_name.text().strip() if don else "", with_bigger=don and self.don_too.isChecked() and not (
+                self.don_exact.isChecked() and self.don_min.value() > 0),
             match=(self.don_match if don else self.match).currentData(), cooldown=self.cooldown.value(),
             unique_users=self.unique.isChecked(), hold_ms=self.hold.value(),
             repeat=self.repeat.value(), enabled=getattr(self, "_enabled", True),
