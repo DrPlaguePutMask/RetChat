@@ -68,7 +68,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.1"
+VERSION = "5.1.1"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -3832,8 +3832,9 @@ class MainWindow(QMainWindow):
             self.log_activity(T("⏹ {n} waiting trigger action(s) dropped").format(n=n))
 
     def _on_block_state(self, state: str):
-        if state == "blocking_full":                    # the mouse (and keyboard) blocked by Windows itself
-            self.last_lbl.setText(T("⛔ Mouse and keyboard blocked  ·  Ctrl+Alt+Del ends it"))
+        if state == "blocking_full":                    # the mouse switched off (admin mode): games can't read it
+            self.last_lbl.setText(T("⛔ Mouse switched off: {what}  ·  press Esc 5× to switch it on").format(
+                what=self.blocker.describe() or "…"))
         elif state == "mouse_hook_only":
             if time.time() - getattr(self, "_mouse_warned", 0) > 600:      # once in a while, not on every donation
                 self._mouse_warned = time.time()

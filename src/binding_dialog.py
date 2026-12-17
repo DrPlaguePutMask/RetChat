@@ -1214,10 +1214,9 @@ class BindingDialog(_ScrollDialog):
                            "Emergency: press Esc 5 times quickly to unblock everything."),
             "block_keyboard": T("Your whole keyboard stops working for the set time (RetChat's own trigger "
                                 "presses still work). Emergency: press Esc 5 times quickly."),
-            "block_mouse": T("Mouse movement, buttons and wheel stop working for the set time. In a game this needs "
-                             "RetChat to run as administrator; then the keyboard is blocked too (Windows can only "
-                             "block both together) and Ctrl+Alt+Del ends it early. Without administrator: press Esc "
-                             "5 times quickly to end it."),
+            "block_mouse": T("Mouse movement, buttons and wheel stop working for the set time; the keyboard keeps "
+                             "working. In a game this needs admin mode (RetChat switches the mouse off for that time). "
+                             "Emergency: press Esc 5 times quickly."),
             "shutdown": T("⚠ Windows shuts the PC down after the delay – unsaved work is lost. "
                           "RetChat shows a window where you can cancel it. Use a high threshold!"),
             "media": T("Shows the file on top of everything (clicks go through it). Set the time to 0 to play a "

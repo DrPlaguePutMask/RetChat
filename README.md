@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.1.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.1.1.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.1** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.1.1** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -153,9 +153,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.1.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.1.1.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.1.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.1.1.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -240,7 +240,7 @@ A **trigger** does something when chat types a word enough times: press a key, b
 | **Press a key** | Presses the key or mouse button in your game. |
 | **Block keys** | The listed keys / mouse buttons stop working for the set time, e.g. block `W, A, S, D` so you can't walk for 5 seconds. |
 | **Block the whole keyboard** | Every key stops working for the set time. Keys that RetChat itself presses for other triggers still work. |
-| **Block the mouse** | Mouse movement, buttons and wheel stop working for the set time. **In games this needs admin mode**: most games read the mouse directly, past what a normal app can block. In admin mode RetChat uses Windows' own input block, which stops the mouse in every game – but it blocks the keyboard too for that time (Windows can only block both together), and **Ctrl+Alt+Del** ends it early. |
+| **Block the mouse** | Mouse movement, buttons and wheel stop working for the set time. The keyboard keeps working. **In games this needs admin mode**: most games read the mouse directly, past what a normal app can block, so in admin mode RetChat switches the mouse off for that time (like *Device Manager ▸ Disable*) and on again afterwards – also on **Esc 5 times**, when RetChat closes, and at the next start if the PC went down. |
 | **Show a picture / GIF / video on screen** | Shows the file on top of everything (clicks go through it) and/or on your stream, with a fade in and out. Pictures: png, jpg, webp, bmp. GIFs. Videos with sound: mp4, webm, mov, mkv, avi. A short video repeats until the time is up. If several fire at once, they play one after another. |
 | **Shut down the PC** | Windows shuts the PC down after the delay. RetChat shows a window with **Cancel shut down**. Unsaved work is lost, so use a high threshold. |
 
@@ -352,7 +352,7 @@ You can add `&fade=30` to a link to hide messages after 30 seconds.
 | A channel can't connect | Set its **Route** to **Proxy** (and press **Test** on the proxy) or **System proxy**. The error line tells you the exact reason. |
 | Kick chat stops after a while but still says *Connected* | Fixed in 3.7: RetChat renews Kick's connection before it expires and reconnects by itself if Kick goes quiet. Update to the latest version. |
 | A word is counted twice | Keep **Bot messages count toward triggers** off. |
-| Keyboard or mouse is still blocked | Press **Esc 5 times quickly** (in admin mode, while the mouse is blocked: **Ctrl+Alt+Del**). Blocks also end by themselves after the set time. |
+| Keyboard or mouse is still blocked | Press **Esc 5 times quickly**. Blocks also end by themselves after the set time. |
 | Blocking doesn't work in the game | Click **Turn on admin mode** if the game runs as administrator. **Only the mouse** doesn't stop in the game: blocking the mouse in games needs admin mode. |
 | A bot's messages still show, or a person is hidden as a bot | Right-click their message ▸ **Mark … as a bot** or **… is not a bot** (or edit the lists in *Appearance ▸ Bots*). |
 | Windows Security says it blocked RetChat (*Controlled folder access*) | RetChat 4.3 no longer writes to protected folders like Documents. If you export settings or pick a backup folder there, choose another folder (e.g. Downloads) or allow RetChat in Windows Security ▸ Ransomware protection. |

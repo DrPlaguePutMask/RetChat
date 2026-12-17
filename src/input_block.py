@@ -18,9 +18,12 @@ Two things Windows does that matter here:
 * A hook must answer within about 0.3 s, or Windows lets the input through (and the whole PC waits that long).
   Python can be busy elsewhere in RetChat (drawing a theme …), so the hooks run in a small helper process of their
   own (``RemoteBlocker`` / ``helper_main``) that does nothing else.  If it can't start, they run in RetChat itself.
-* Games read the mouse with "raw input", which a hook can't stop.  So "Block the mouse" uses Windows' full input
-  block (BlockInput) when RetChat runs as administrator: it stops the mouse in games too, but Windows can only block
-  the keyboard with it as well.  Ctrl+Alt+Del always ends it.  Without administrator rights only the hook is used.
+* Games read the mouse with "raw input", which a hook can't stop.  So "Block the mouse" switches the mouse devices
+  off (like Device Manager ▸ Disable) when RetChat runs as administrator, and on again when the time is up – the
+  keyboard keeps working, and a game can't read a mouse that is off.  Without administrator rights only the hook is
+  used (enough outside games).  The mouse always comes back: when the time is up, on Esc 5×, when RetChat or the
+  helper ends, and – if the PC itself went down – at the next start (``mice_off.json``); Windows also switches it on
+  again after a restart, since the switch is not saved.
 """
 
 from __future__ import annotations
@@ -78,8 +81,94 @@ if IS_WINDOWS:
     user32.SetTimer.restype = ctypes.c_size_t
     user32.PostThreadMessageW.argtypes = (wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
     kernel32.GetModuleHandleW.restype = wintypes.HMODULE
-    user32.BlockInput.argtypes = (wintypes.BOOL,)
-    user32.BlockInput.restype = wintypes.BOOL
+    cfgmgr = ctypes.WinDLL("cfgmgr32", use_last_error=True)
+    DEVINST = wintypes.DWORD
+    cfgmgr.CM_Get_Device_ID_List_SizeW.argtypes = (ctypes.POINTER(wintypes.ULONG), wintypes.LPCWSTR, wintypes.ULONG)
+    cfgmgr.CM_Get_Device_ID_ListW.argtypes = (wintypes.LPCWSTR, ctypes.c_wchar_p, wintypes.ULONG, wintypes.ULONG)
+    cfgmgr.CM_Locate_DevNodeW.argtypes = (ctypes.POINTER(DEVINST), wintypes.LPCWSTR, wintypes.ULONG)
+    cfgmgr.CM_Get_DevNode_Status.argtypes = (ctypes.POINTER(wintypes.ULONG), ctypes.POINTER(wintypes.ULONG), DEVINST,
+                                             wintypes.ULONG)
+    cfgmgr.CM_Disable_DevNode.argtypes = (DEVINST, wintypes.ULONG)
+    cfgmgr.CM_Enable_DevNode.argtypes = (DEVINST, wintypes.ULONG)
+    for _f in ("CM_Get_Device_ID_List_SizeW", "CM_Get_Device_ID_ListW", "CM_Locate_DevNodeW", "CM_Get_DevNode_Status",
+               "CM_Disable_DevNode", "CM_Enable_DevNode"):
+        getattr(cfgmgr, _f).restype = wintypes.ULONG
+
+MOUSE_CLASS = "{4d36e96f-e325-11ce-bfc1-08002be10318}"     # "Mice and other pointing devices"
+DN_STARTED, CM_PROB_DISABLED = 0x8, 0x16
+
+
+def _devnode(dev_id: str):
+    d = DEVINST()
+    return d if cfgmgr.CM_Locate_DevNodeW(ctypes.byref(d), dev_id, 0) == 0 else None
+
+
+def mouse_devices() -> list:
+    """The mice that work right now (their device ids).  A mouse the user switched off stays alone."""
+    if not IS_WINDOWS:
+        return []
+    n = wintypes.ULONG()
+    flags = 0x200 | 0x100                                  # only this class, only devices that are there
+    if cfgmgr.CM_Get_Device_ID_List_SizeW(ctypes.byref(n), MOUSE_CLASS, flags) or not n.value:
+        return []
+    buf = ctypes.create_unicode_buffer(n.value)
+    if cfgmgr.CM_Get_Device_ID_ListW(MOUSE_CLASS, buf, n.value, flags):
+        return []
+    out = []
+    for dev_id in buf[:n.value].split("\0"):
+        d = _devnode(dev_id) if dev_id else None
+        st, prob = wintypes.ULONG(), wintypes.ULONG()
+        if d is not None and cfgmgr.CM_Get_DevNode_Status(ctypes.byref(st), ctypes.byref(prob), d, 0) == 0 \
+                and st.value & DN_STARTED:
+            out.append(dev_id)
+    return out
+
+
+def _mice_file():
+    from pathlib import Path
+    import os
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "RetChat" / "mice_off.json"
+
+
+def mice_off() -> list:
+    """Switch every working mouse off (administrator only).  → the ones that are off now ([] = not allowed / none)."""
+    import json
+    ids = mouse_devices()
+    f = _mice_file()
+    try:                                                   # written first: if the PC goes down, the next start fixes it
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(ids), encoding="utf-8")
+    except OSError:
+        pass
+    done = []
+    for dev_id in ids:
+        d = _devnode(dev_id)
+        if d is not None and cfgmgr.CM_Disable_DevNode(d, 0x4) == 0:      # CM_DISABLE_UI_NOT_OK, not saved over a restart
+            done.append(dev_id)
+    if not done:
+        mice_on(ids)
+    return done
+
+
+def mice_on(ids=None) -> None:
+    """Switch the mice RetChat switched off on again (*ids* None: the ones in the file, after a crash)."""
+    import json
+    f = _mice_file()
+    if ids is None:
+        try:
+            ids = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+    for dev_id in ids or []:
+        for _try in range(3):
+            d = _devnode(dev_id)
+            if d is not None and cfgmgr.CM_Enable_DevNode(d, 0) == 0:
+                break
+            time.sleep(0.2)
+    try:
+        f.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def is_admin() -> bool:
@@ -102,9 +191,12 @@ class InputBlocker:
 
     def __init__(self, on_change: Optional[Callable[[str], None]] = None, full_mouse: Optional[bool] = None):
         self.on_change = on_change
-        # "Block the mouse" with Windows' full block (games too, keyboard too) – only works as administrator
+        # "Block the mouse" by switching the mouse off (games too, the keyboard stays free) – administrator only
         self.full_mouse = (IS_WINDOWS and is_admin()) if full_mouse is None else full_mouse
-        self._full = False                         # the full block is on now
+        self._full = False                         # the mice are switched off now
+        self._mice: list = []                      # … these ones
+        self._switching = False
+        self._on_thread: Optional[threading.Thread] = None   # switching the mice on again
         self._lock = threading.Lock()
         self._keys: Dict[int, float] = {}          # vk → until
         self._buttons: Dict[str, float] = {}       # "left"/"right"/"middle"/"x1"/"x2"/"wheel…" → until
@@ -164,7 +256,7 @@ class InputBlocker:
             if self._kb_until > now:
                 out.append(f"keyboard {self._kb_until - now:.0f}s")
             if self._mouse_until > now:
-                out.append(f"mouse {self._mouse_until - now:.0f}s" + (" + keyboard" if self.full_mouse else ""))
+                out.append(f"mouse {self._mouse_until - now:.0f}s")
             n = sum(1 for t in list(self._keys.values()) + list(self._buttons.values()) if t > now)
             if n:
                 out.append(f"{n} key(s)")
@@ -273,9 +365,8 @@ class InputBlocker:
                 user32.TranslateMessage(ctypes.byref(msg))
                 user32.DispatchMessageW(ctypes.byref(msg))
         finally:
-            if self._full:
-                user32.BlockInput(False)
-                self._full = False
+            if self._full or self._switching:
+                self._mice_back(wait=True)
             if h_kb:
                 user32.UnhookWindowsHookEx(h_kb)
             if h_ms:
@@ -290,20 +381,44 @@ class InputBlocker:
 
 
     def _full_check(self):
-        """Switch Windows' full input block on / off with the mouse block (hook thread: only it may end the block)."""
+        """Switch the mice off / on with the mouse block.  It takes a moment, so it runs beside the hooks."""
+        if self._switching:
+            return
         want = self.full_mouse and self._mouse_until > time.time()
         if want and not self._full:
-            if user32.BlockInput(True):
-                self._full = True
-                self._notify("blocking_full")
-            else:                                            # not allowed (no administrator rights after all)
-                self.full_mouse = False
-                self._notify("mouse_hook_only")
+            self._switching = True
+            threading.Thread(target=self._mice_away, daemon=True, name="MiceOff").start()
         elif not want and self._full:
-            user32.BlockInput(False)
-            self._full = False
-            if self.active():
-                self._notify("blocking")
+            self._mice_back()
+
+    def _mice_away(self):
+        try:
+            ids = mice_off()
+        except Exception:
+            ids = []
+        self._mice, self._full = ids, bool(ids)
+        self._switching = False
+        if ids:
+            self._notify("blocking_full")
+            if not self._mouse_until > time.time():          # it ended (or Esc 5×) while they were switched off
+                self._mice_back()
+        else:                                                # not allowed (no administrator rights after all)
+            self.full_mouse = False
+            self._notify("mouse_hook_only")
+
+    def _mice_back(self, wait: bool = False):
+        while wait and self._switching:
+            time.sleep(0.05)
+        ids, self._mice, self._full = self._mice, [], False
+        if not ids:
+            return
+        t = threading.Thread(target=mice_on, args=(ids,), daemon=False, name="MiceOn")
+        self._on_thread = t
+        t.start()
+        if wait:
+            t.join(10)
+        if self.active():
+            self._notify("blocking")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -431,6 +546,8 @@ def helper_main(port: int) -> None:
         except (OSError, EOFError, ValueError):
             pass
     b = InputBlocker(tell)
+    if b.full_mouse:
+        mice_on()                                        # mice a crash left switched off (normally there are none)
     conn.send(b.full_mouse)
     calls = {"keys": b.block_keys, "keyboard": b.block_keyboard, "mouse": b.block_mouse, "clear": b.unblock_all}
     try:
@@ -445,7 +562,13 @@ def helper_main(port: int) -> None:
         pass
     finally:                                             # RetChat is gone: never leave anything blocked
         b.unblock_all()
-        time.sleep(0.3)
+        t = b._thread
+        if t is not None:
+            t.join(10)                                   # its last step switches the mice on again
+        if b._on_thread is not None:
+            b._on_thread.join(10)                        # …and wait until they are on
+        if b._full or b._mice:
+            mice_on(b._mice)
 
 
 def make_blocker(on_change: Optional[Callable[[str], None]] = None) -> InputBlocker:
