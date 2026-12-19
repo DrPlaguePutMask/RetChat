@@ -40,7 +40,7 @@ import theme
 from i18n import T, translate_tree
 from binding_dialog import BindingDialog
 from bindings import BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, name_keys, shows_on
-from chat_view import FX_ROLES, ChatStyle, ChatView, RainCount, ScreenRain, _readable, effect_for, rain_symbol, rain_symbols
+from chat_view import FX_ROLES, ChatStyle, ChatView, msg_alpha, RainCount, ScreenRain, _readable, effect_for, rain_symbol, rain_symbols
 from special_users import special_for
 from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
 import packs
@@ -68,7 +68,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.2"
+VERSION = "5.3"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -1917,13 +1917,31 @@ class MainWindow(QMainWindow):
         self.fade_only_cb.toggled.connect(lambda on: self._set("fade_overlay_only", on))
         v.addWidget(self.fade_only_cb)
 
+        # direction: two separate things – where a message sits (layout) and which way its words run (text)
+        _msg_page = v
+        dir_card, v, _h = section_card("Direction", "↔")
+        _msg_page.addWidget(dir_card)
+        self.side_box = QComboBox()
+        self.side_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        for k, t in (("left", "Left"), ("right", "Right"), ("auto", "Automatic (by each message's language)")):
+            self.side_box.addItem(t, k)
+        self.side_box.setToolTip("Where the profile picture, the name and the message box sit")
+        self.side_box.currentIndexChanged.connect(lambda: self._set("side", self.side_box.currentData()))
+        row("Message side", self.side_box)
         self.dir_box = QComboBox()
         self.dir_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        for k, t in (("auto", "Automatic per message"), ("rtl", "Right-to-left (Persian)"),
-                     ("ltr", "Left-to-right")):
+        for k, t in (("auto", "Automatic (by each message's language)"), ("rtl", "Right-to-left (Persian, Arabic)"),
+                     ("ltr", "Left-to-right (English)")):
             self.dir_box.addItem(t, k)
+        self.dir_box.setToolTip("Only which way the words of a message run – where it sits is set above")
         self.dir_box.currentIndexChanged.connect(lambda: self._set("direction", self.dir_box.currentData()))
         row("Text direction", self.dir_box)
+        dir_hint = label("Message side: where the name and the message box sit. Text direction: which way the words "
+                         "run – Persian right-to-left, English left-to-right. Each can be automatic on its own, e.g. "
+                         "messages on the left with Persian text inside.", muted=True)
+        dir_hint.setWordWrap(True)
+        v.addWidget(dir_hint)
+        v = _msg_page
 
         self.max_spin = QSpinBox()
         self.max_spin.setRange(1, 1000)
@@ -2336,7 +2354,7 @@ class MainWindow(QMainWindow):
                  self.viewers_cb, self.viewers_ov_cb, self.viewers_total_cb, self.viewers_sites_cb,
                  *self.viewers_pf.values(), self.burst_box, self.burst_cb, self.train_cb,
                  self.events_cb, self.events_bot_cb, *self.event_cbs.values())
-        for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
+        for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.side_box, self.max_spin,
                   *extra, *self.checks.values()):
             w.blockSignals(True)
         self.layout_box.setCurrentIndex(max(0, self.layout_box.findData(st.layout)))
@@ -2414,10 +2432,11 @@ class MainWindow(QMainWindow):
         self.fxa_sl.blockSignals(False)
         self.fxa_lbl.setText(f"{int(round(st.fx_alpha * 100))}%")
         self.dir_box.setCurrentIndex(max(0, self.dir_box.findData(st.direction)))
+        self.side_box.setCurrentIndex(max(0, self.side_box.findData(st.side)))
         self.max_spin.setValue(st.max_messages)
         for k, cb in self.checks.items():
             cb.setChecked(getattr(st, k))
-        for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.max_spin,
+        for w in (self.font_box, self.size_sl, self.alpha_sl, self.dir_box, self.side_box, self.max_spin,
                   *extra, *self.checks.values()):
             w.blockSignals(False)
         for k, b in self.color_btns.items():
@@ -2607,9 +2626,10 @@ class MainWindow(QMainWindow):
         evs = theme_look.event_spec(st)
         cfg["evkind"] = {} if evs.get("texture") or glass.is_glass(st) else theme_tex.kind_css(evs)   # a texture per event kind (like the app)
         cfg["evcard"] = theme_look.css(evs, "none" if cfg["evkind"] else "")     # this theme's event card
-        cfg["msgtex"] = theme_tex.css_for(st)                         # this theme's own message texture
-        cfg["msgtab"] = theme_tex.css_tab_for(st)                     # …and its name-tab texture, if it has one
+        cfg["msgtex"] = theme_tex.css_for(st, msg_alpha(st))          # this theme's own message texture
+        cfg["msgtab"] = theme_tex.css_tab_for(st, msg_alpha(st))      # …and its name-tab texture, if it has one
         cfg["glass"] = glass.mode(st)                                 # iOS-style glass: "clear" / "frost" / None
+        cfg["msg_alpha"] = msg_alpha(st)                              # "Message opacity": the whole message but its text
         cfg["bars"] = bar_look.css(st)                                # trigger bars in the theme's look (None = off)
         try:                                                          # the game box in the theme's look (None = classic)
             cfg["game"] = game_look.css(st) if self.games.gm.settings.get("follow_theme", True) else None
@@ -2638,7 +2658,8 @@ class MainWindow(QMainWindow):
             "badges": m.get("badges") or [],
             "platform": m.get("platform", ""),
             "reply": m.get("reply"),
-            "rtl": self.view.is_rtl(m),
+            "rtl": self.view.side_rtl(m),               # where the message starts (layout)
+            "trtl": self.view.is_rtl(m),                # which way its text runs
             "trig": bool(m.get("_trigger") and st.highlight_triggers),
             "trig_color": m.get("_trigger_color") or "#7c5cff",
             **dict(zip(("fx", "fxc"), effect_for(m, st.effects))),

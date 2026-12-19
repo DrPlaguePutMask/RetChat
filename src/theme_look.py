@@ -367,7 +367,7 @@ def _alpha_hex(c: str, a: float) -> str:
 
 
 def _base(style) -> dict:
-    a = max(0.6, min(1.0, float(getattr(style, "bubble_alpha", 0.9) or 0.9)))
+    a = 1.0              # "Message opacity" fades the whole card (app: chat_view, OBS: its .evbg layer)
     return {**DEFAULT_EVENT, "box": _alpha_hex(style.bubble_bg, a), "box2": _alpha_hex(style.name_bg, a * 0.9),
             "border": style.border_color, "text": style.color_text, "name": style.color_user,
             "radius": max(0.0, min(20.0, float(getattr(style, "radius", 12)))), "glow_color": style.border_color}

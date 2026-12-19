@@ -520,8 +520,8 @@
   },
   {
    "id": "miss_dawn",
-   "version": "1.0.0",
-   "min_app": "5.0",
+   "version": "1.1.0",
+   "min_app": "5.2",
    "name": {
     "en": "Miss Dawn",
     "fa": "میس داون"
@@ -532,48 +532,48 @@
    "files": [
     {
      "name": "pack.json",
-     "size": 8210,
-     "sha256": "4bca55d0dd36849ae1ee03c9f5a2678b59f0e260270377a0bc053db68c1a117d"
+     "size": 8515,
+     "sha256": "b253bb21899db66664ad106da278b1814dba17cd443eb21936d087ff2097085c"
     },
     {
      "name": "badge_crown.svg",
      "size": 458,
-     "sha256": "3525f5b5e32885b8bda2c8502fe79a0e018b5697ab4d29888331110e0b04bf53"
+     "sha256": "960736f7755f790a125fb2f1cb8bad73b8e172de4c216576ec20f81b1fb8dd40"
     },
     {
      "name": "badge_rose.svg",
      "size": 624,
-     "sha256": "700cede2a847bd3e6742bcb267307247a9fd708e0d7970d57e7a58cff8974865"
+     "sha256": "805507552dc40d3ab607877a2c41d3f35c8153243edf9c0458cde38501ca1181"
     },
     {
      "name": "bokeh.svg",
      "size": 332,
-     "sha256": "c304e6d73bfa26c2e5ec6d790e7f2283db8c6a0e55c2b545ca2da5e403fbf510"
+     "sha256": "2bd045cbc0bc54f2e6aaa1404440cf9efe19899a86f2415e48a388138a8d1011"
     },
     {
      "name": "butterfly_fly.webp",
-     "size": 59514,
-     "sha256": "e4608873cc2aab37a62028a4ed2579819e75979a79660f7326ef146a145410f6"
+     "size": 56666,
+     "sha256": "f2a6b11885e699d33c74addfd3c2341188d7a6e749872390e09e651de0f720f9"
     },
     {
      "name": "butterfly_rest.webp",
-     "size": 158374,
-     "sha256": "ee75abc8f7881cf2affadc593ba4d6b7396affd09745c2961a00341ae3bc0a71"
+     "size": 149342,
+     "sha256": "24efcd2d98593ba379fec62674e569fcbe6974b3e5c914708ee236afaef33143"
     },
     {
      "name": "dawn.webp",
-     "size": 1637132,
-     "sha256": "7a4da4c82221648e1299a28498013847e4bd422070540769e1df249c4fbb0f40"
+     "size": 1723408,
+     "sha256": "e02b1ce71ae7c8e51ea9710b3e096c2c5b428e5216de3e80ccf02da94ccb3e17"
     },
     {
      "name": "flow.svg",
      "size": 10278,
-     "sha256": "66203e049292bc9ef7a91bdd9f96ddd10798fbc9d2dea8157db05317af7773f4"
+     "sha256": "c9eb911b8278aa335c653a32729d5da599a48e30c64d02f3a6818ad8422bbaa8"
     },
     {
      "name": "gem.svg",
      "size": 520,
-     "sha256": "436f6826f85075e4f87f07410c34df3dfbc7ab6c3021a1ec39f51f9fe46f2dd3"
+     "sha256": "5d8d2b22e506dccd20c3ac8beb09bfd6cfafc2a1fe7d4a8a8153373d10d52139"
     },
     {
      "name": "icon.webp",
@@ -583,22 +583,22 @@
     {
      "name": "petal.svg",
      "size": 400,
-     "sha256": "448b23d97016773aedeb3317cf926391d849643267dff96c959f4fc3fe106555"
+     "sha256": "33a84e1a0bfee21cd48bb9ca8a297e4179ba9360534a275e2bdcc1d369d53e32"
     },
     {
      "name": "silk.svg",
      "size": 535,
-     "sha256": "a032e69f016687d71a778ccbfb17153023ac4d10bb8d4383a2cde30968fb2a4b"
+     "sha256": "13a958a3b8332a260ffb224e94a644a77d67fca5d095c896dec815db355fff7c"
     },
     {
      "name": "silk_flow.webp",
-     "size": 1577866,
-     "sha256": "28a50dbcc6f821cd99ad5fcadb12047526009a0037e77b68232b893461b5d860"
+     "size": 1588962,
+     "sha256": "e118be2f28a9eb5d2c8017c5a735e5f9a914194c27f3c6ee3ae67f59d2caaf47"
     },
     {
-     "name": "strand.webp",
-     "size": 225812,
-     "sha256": "7fce5bc9ade47ee82c435d0d203ca1e97d062d55c8394bcd985aed2376f89bbb"
+     "name": "stars.webp",
+     "size": 8490,
+     "sha256": "38d1592874a4eb41e50004709e93617a7b3c3e8de11edc57bef41fbafea5adf8"
     }
    ]
   },

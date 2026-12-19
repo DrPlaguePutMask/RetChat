@@ -389,7 +389,7 @@ body:not(.bubbles) .row{align-self:stretch;margin-top:var(--gap)}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes noanim{from{opacity:1}to{opacity:1}}
 .avatar{--av:calc(var(--size) * 2.4);width:var(--av);height:var(--av);border-radius:50%;object-fit:cover;
-        flex:none;border:1px solid var(--bc,#3a4158);box-sizing:border-box;background:#2a3046;
+        flex:none;border:1px solid var(--bcraw,var(--bc,#3a4158));box-sizing:border-box;background:#2a3046;
         display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
         font-size:calc(var(--av) * .45);overflow:hidden}
 body:not(.bubbles) .avatar{--av:calc(var(--size) * 1.6)}
@@ -419,6 +419,20 @@ body.noav .avatar{display:none}
 body.evbar-top .evt::before{inset:0 0 auto 0;width:auto;height:var(--evbarw,4px)}
 body.evbar-bottom .evt::before{inset:auto 0 0 0;width:auto;height:var(--evbarw,4px)}
 body.evbar-none .evt::before{display:none}
+/* the card's look (box, border, texture, bar) in its own layer, so "Message opacity" fades it but not the words */
+.evt>.evbg{display:none}
+body:not(.glass) .evt{background:none!important;border-color:transparent!important;overflow:visible}
+body:not(.glass) .evt::before,body:not(.glass) .evt::after{display:none}
+body:not(.glass) .evt>.evbg{display:block;position:absolute;inset:calc(-1*var(--evbw,1.2px));z-index:-1;pointer-events:none;
+  border-radius:inherit;overflow:hidden;opacity:var(--ma,1);border:var(--evbw,1.2px) solid var(--evbd,color-mix(in srgb,var(--ec) 75%,transparent));
+  background:linear-gradient(90deg,color-mix(in srgb,var(--ec) 16%,transparent),transparent 60%),var(--evbg,var(--bubble,rgba(29,33,48,.9)))}
+body:not(.glass) .evt[dir=rtl]>.evbg{background:linear-gradient(270deg,color-mix(in srgb,var(--ec) 16%,transparent),transparent 60%),var(--evbg,var(--bubble,rgba(29,33,48,.9)))}
+body:not(.glass).tfx-minecraft .evt>.evbg,body:not(.glass).evc-square .evt>.evbg,body:not(.glass).evc-cut .evt>.evbg{border-radius:0}
+.evt>.evbg::after{content:"";position:absolute;inset:0;pointer-events:none;background:var(--evtex,none);opacity:var(--evtexo,.5)}
+.evt>.evbg::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:var(--evbarw,4px);background:var(--ec);z-index:1}
+body.evbar-top .evt>.evbg::before{inset:0 0 auto 0;width:auto;height:var(--evbarw,4px)}
+body.evbar-bottom .evt>.evbg::before{inset:auto 0 0 0;width:auto;height:var(--evbarw,4px)}
+body.evbar-none .evt>.evbg::before{display:none}
 body.evc-square .evt{border-radius:0}
 body.evc-cut .evt{border-radius:0;--evk:min(var(--evrad,10px),1.1em);clip-path:polygon(var(--evk) 0,calc(100% - var(--evk)) 0,100% var(--evk),
   100% calc(100% - var(--evk)),calc(100% - var(--evk)) 100%,var(--evk) 100%,0 calc(100% - var(--evk)),0 var(--evk))}
@@ -482,16 +496,18 @@ body.bubbles .msg.fx-rainbow .head,body.bubbles .msg.fx-rainbow .box,body:not(.b
 .msg.fx-pulse{animation:fxpulse 2s ease-in-out infinite}
 @keyframes fxpulse{0%,100%{filter:drop-shadow(0 0 1px var(--fxc))}50%{filter:drop-shadow(0 0 7px var(--fxc)) drop-shadow(0 0 12px var(--fxc))}}
 .msg.fx-rainbow{animation:fxrain 6s linear infinite}
-@keyframes fxrain{0%,100%{filter:drop-shadow(0 0 6px #ff4d4d)}17%{filter:drop-shadow(0 0 6px #ffb84d)}
-  33%{filter:drop-shadow(0 0 6px #e8ff4d)}50%{filter:drop-shadow(0 0 6px #4dff88)}
-  67%{filter:drop-shadow(0 0 6px #4dc3ff)}83%{filter:drop-shadow(0 0 6px #b84dff)}}
+@keyframes fxrain{0%,100%{filter:drop-shadow(0 0 6px rgb(255 77 77/var(--ma,1)))}17%{filter:drop-shadow(0 0 6px rgb(255 184 77/var(--ma,1)))}
+  33%{filter:drop-shadow(0 0 6px rgb(232 255 77/var(--ma,1)))}50%{filter:drop-shadow(0 0 6px rgb(77 255 136/var(--ma,1)))}
+  67%{filter:drop-shadow(0 0 6px rgb(77 195 255/var(--ma,1)))}83%{filter:drop-shadow(0 0 6px rgb(184 77 255/var(--ma,1)))}}
 body.bubbles .msg.fx-rborder .head,body.bubbles .msg.fx-rborder .box,body:not(.bubbles) .msg.fx-rborder
   {border-width:2px;animation:fxborder 3s linear infinite}
-@keyframes fxborder{0%,100%{border-color:#ff4d4d}17%{border-color:#ffb84d}33%{border-color:#e8ff4d}
-  50%{border-color:#4dff88}67%{border-color:#4dc3ff}83%{border-color:#b84dff}}
+@keyframes fxborder{0%,100%{border-color:rgb(255 77 77/var(--ma,1))}17%{border-color:rgb(255 184 77/var(--ma,1))}33%{border-color:rgb(232 255 77/var(--ma,1))}
+  50%{border-color:rgb(77 255 136/var(--ma,1))}67%{border-color:rgb(77 195 255/var(--ma,1))}83%{border-color:rgb(184 77 255/var(--ma,1))}}
+/* the tint of a special look follows "Message opacity" too – its character (figure, crows, picture …) stays fully visible */
+.msg .sptint,.msg .pkbox,.row .pkdec{filter:opacity(var(--ma,1))}
 body.bubbles .msg.fx-shine .box,body:not(.bubbles) .msg.fx-shine{position:relative;overflow:hidden}
 body.bubbles .msg.fx-shine .box::after,body:not(.bubbles) .msg.fx-shine::after{content:"";position:absolute;
-  top:0;bottom:0;width:40%;left:-60%;pointer-events:none;
+  top:0;bottom:0;width:40%;left:-60%;pointer-events:none;opacity:var(--ma,1);
   background:linear-gradient(105deg,transparent,rgba(255,255,255,.3),transparent);animation:fxshine 3.2s ease-in-out infinite}
 @keyframes fxshine{0%{left:-60%}28%,100%{left:120%}}
 /* long names: one line with … */
@@ -701,11 +717,21 @@ if(!showChat) chat.style.display='none'; if(!showBars) bars.style.display='none'
 const BARSONLY=!showChat&&showBars&&!RAINONLY, CHATONLY=showChat&&!showBars&&!RAINONLY;
 if(BARSONLY)document.body.classList.add('barsonly'); if(CHATONLY)document.body.classList.add('chatonly');
 let cfg={};
+// "Message opacity" (cfg.msg_alpha): everything of a message but its text – box, texture, outline, glow, decorations,
+// special looks, event cards – is that much see-through, like the app. Colours are faded here once (maC), pictures
+// and layers get opacity:var(--ma).
+let MA=1;
+function maC(c){return (!c||MA>=0.999)?c:`color-mix(in srgb,${c} ${(MA*100).toFixed(1)}%,transparent)`}
+function maRefresh(){const rs=getComputedStyle(document.documentElement),gc=rs.getPropertyValue('--evglowc').trim();
+  for(const d of document.querySelectorAll('#chat .msg')){if(d.dataset.tc)d.style.setProperty('--tc',maC(d.dataset.tc));
+    if(d.dataset.fxc)d.style.setProperty('--fxc',maC(d.dataset.fxc))}
+  for(const row of document.querySelectorAll('#chat .row.evrow'))row.style.setProperty('--evglowc',maC(gc||row.dataset.ec||'#7c5cff'))}
 const GAMEFX=['football','valorant','cs','fortnite','pubg','dota','gta','minecraft'];
 function img(src,cls,title,fallback){const i=document.createElement('img');i.src=src;if(cls)i.className=cls;
   if(title)i.title=title;if(fallback)i.onerror=()=>{i.onerror=null;i.src=fallback};return i}
 function via(u,p){return '/img?u='+encodeURIComponent(u)+'&p='+encodeURIComponent(p||'')}
 function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
+  MA=Math.max(0,Math.min(1,+(c.msg_alpha??1)));r.setProperty('--ma',MA);
   for(const k of [...document.body.classList])if(/^ev(c|bar)-|^evcaps$/.test(k))document.body.classList.remove(k);
   document.body.classList.toggle('ttex',!!c.msgtex);if(c.msgtex)r.setProperty('--ttbox',c.msgtex);else r.removeProperty('--ttbox');
   if(c.msgtab)r.setProperty('--tttab',c.msgtab);else r.removeProperty('--tttab');
@@ -738,19 +764,19 @@ function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
     r.setProperty('--font',`'${c.font_family}','Segoe UI',sans-serif`);
   }
   if(c.font_size)r.setProperty('--size',(c.font_size*1.333).toFixed(1)+'px');
-  if(c.color_text)r.setProperty('--text',c.color_text); if(c.color_user)r.setProperty('--user',c.color_user);
+  if(c.color_text)r.setProperty('--text',c.color_text); if(c.color_user){r.setProperty('--user',c.color_user);r.setProperty('--userma',maC(c.color_user))}
   if(c.bar_gap!=null)r.setProperty('--bargap',c.bar_gap+'px');
   if(c.bar_height)r.setProperty('--barh',c.bar_height+'px'); if(c.bar_font)r.setProperty('--barfont',c.bar_font+'px');
   r.setProperty('--bg',c.bg_rgba||'rgba(0,0,0,0)'); if(c.max_messages&&!Q.get('max'))maxMsgs=c.max_messages;
   r.setProperty('--bubble',c.bubble_rgba||'rgba(29,33,48,.88)'); r.setProperty('--radius',(c.radius??14)+'px');
   document.body.classList.toggle('bubbles',(c.layout||'bubbles')!=='compact');
-  r.setProperty('--bw',(c.border_width??0)+'px'); r.setProperty('--bc',c.border_color||'#3a4158');
+  r.setProperty('--bw',(c.border_width??0)+'px'); r.setProperty('--bc',maC(c.border_color||'#3a4158'));r.setProperty('--bcraw',c.border_color||'#3a4158');
   r.setProperty('--ns',c.name_scale??.8); r.setProperty('--namebg',c.name_rgba||'rgba(42,48,70,.88)');
   document.body.classList.toggle('noav',c.show_avatars===false);
   document.documentElement.lang=c.lang||'en';
   moSet(c.motion||null);
   packApply(c.pack||null);
-  shSet(c.shape||null,c.pack&&c.pack.id,c.border_width)}
+  shSet(c.shape||null,c.pack&&c.pack.id,c.border_width);maRefresh();maImgs()}
 function fadeSecs(){return fade>0?fade:(+cfg.fade_after||0)}
 function inAnim(m){const a=cfg.anim_in||'side';
   if(m.old||a==='none')return 'noanim'; if(a==='fade')return 'fadein';
@@ -764,6 +790,7 @@ function avatarEl(m){
     const ch=[...(m.username||'?')].find(c=>/[\p{L}\p{N}]/u.test(c))||'?';a.textContent=ch.toUpperCase();
     if(m.color)a.style.background=`color-mix(in srgb,${m.color} 45%,#111)`}
   return a}
+function tdir(m){return (m.trtl??m.rtl)?'rtl':'ltr'}       // the text's direction (m.rtl: the side it starts on)
 function addMsg(m){
   if(m.id){if(seen.has(m.id))return; seen.add(m.id); if(seen.size>3000)seen.clear()}
   if(m.event){                                   // ✨ [platform] Name redeemed “Hydrate”  /  “their message”
@@ -771,22 +798,24 @@ function addMsg(m){
     if(m.id)row.dataset.mid=m.id;
     const c=document.createElement('div');c.className='evt';c.dir=m.rtl?'rtl':'ltr';c.style.setProperty('--ec',e.color||'#7c5cff');
     row.style.setProperty('--ec',e.color||'#7c5cff');                 // the row's glow follows the kind
+    row.dataset.ec=e.color||'#7c5cff';row.style.setProperty('--evglowc',maC(getComputedStyle(document.documentElement).getPropertyValue('--evglowc').trim()||row.dataset.ec));
+    const lay=document.createElement('span');lay.className='evbg';c.append(lay);          // its look (faded by Message opacity)
     const kt=cfg.evkind&&(cfg.evkind[e.kind]||cfg.evkind.notice);    // every kind has its own card texture
     if(kt){c.style.setProperty('--evtex',kt);c.style.setProperty('--evtexo','.95')}
     if(cfg.show_platform!==false&&m.platform)c.append(img('/logo/'+m.platform+'.png','plat',m.platform));
     const ic=document.createElement('span');ic.className='ei';ic.textContent=e.icon||'🔔';c.append(ic);
     if(e.img)c.append(img(via(e.img,m.proxy),'eimg',''));
     if(e.user){const u=document.createElement('bdi');u.className='eu';u.textContent=e.user;c.append(u)}
-    const r=document.createElement('bdi');r.dir=m.rtl?'rtl':'ltr';r.textContent=e.rest||'';c.append(r);
+    const r=document.createElement('bdi');r.dir=tdir(m);r.textContent=e.rest||'';c.append(r);
     if(e.note){const n=document.createElement('bdi');n.className='en';n.textContent='“'+e.note+'”';c.append(n)}
     row.append(c);placeRow(row,m);glWatch(c);return}
   const bubbles=document.body.classList.contains('bubbles');
   const row=document.createElement('div');row.className='row';row.dir=m.rtl?'rtl':'ltr';
   if(m.user_key)row.dataset.uk=m.user_key; if(m.id)row.dataset.mid=m.id;
   const d=document.createElement('div');d.className='msg'+(m.trig?' trig':'');d.dir=m.rtl?'rtl':'ltr';
-  if(m.trig)d.style.setProperty('--tc',m.trig_color||'#7c5cff');
+  if(m.trig){d.dataset.tc=m.trig_color||'#7c5cff';d.style.setProperty('--tc',maC(d.dataset.tc))}
   d.style.setProperty('--td',(-Math.random()*8).toFixed(2)+'s');d.style.setProperty('--tp',(5+Math.random()*4).toFixed(2)+'s');
-  if(m.fx){d.classList.add('fx-'+m.fx);d.style.setProperty('--fxc',m.fxc||'#a78bfa')}
+  if(m.fx){d.classList.add('fx-'+m.fx);d.dataset.fxc=m.fxc||'#a78bfa';d.style.setProperty('--fxc',maC(d.dataset.fxc))}
   const replyEl=()=>{const r=document.createElement('div');r.className='reply';
     r.innerHTML='<svg viewBox="0 0 24 24"><path d="M20 22v-7a6 6 0 0 0-6-6H4"/><path d="M9 3 3 9l6 6"/></svg>';
     if(m.reply.user){const n=document.createElement('bdi');n.className='rn';n.textContent='@'+m.reply.user;r.append(n)}
@@ -809,13 +838,14 @@ function addMsg(m){
   if(after)head.append(...icons);
   if(bubbles&&cfg.show_time){const tm=document.createElement('span');tm.className='time';
     tm.textContent=new Date().toTimeString().slice(0,5);head.append(tm)}
-  const t=document.createElement('bdi');t.className='body';
+  const t=document.createElement('bdi');t.className='body';t.dir=tdir(m);   // its words run their own way
   for(const p of m.parts||[]){if(p.type==='text')t.append(p.text);
     else if(p.type==='emote'){const e=img(via(p.url,m.proxy),'emote',p.name);e.alt=p.name||'';t.append(e)}}
   if(bubbles){
     const box=document.createElement('div');box.className='box';
     if(hasReply)box.append(replyEl());
     box.append(t);d.append(head,box);
+    if(tdir(m)!==(m.rtl?'rtl':'ltr'))box.style.textAlign=tdir(m)==='rtl'?'right':'left';   // lines line up the text's way
   }else{
     if(hasReply)d.append(replyEl());
     const s=document.createElement('span');s.className='sep';s.textContent=': ';
@@ -945,7 +975,7 @@ function burst(b){if(RAINONLY||VIEWERS||BARSONLY)return;const L=document.getElem
   const row=[...chat.children].find(r=>r.dataset.mid===b.id);let x=innerWidth/2,y=innerHeight-60;
   if(row){moReact(row,new Set(['burst']));const m=row.querySelector('.msg');const r=(m||row).getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2;
     if(m){m.classList.remove('burst');void m.offsetWidth;m.classList.add('burst');setTimeout(()=>m.classList.remove('burst'),1700)}}
-  const css=getComputedStyle(document.documentElement),user=css.getPropertyValue('--user').trim()||'#7cc4ff',bc=css.getPropertyValue('--bc').trim()||user;
+  const css=getComputedStyle(document.documentElement),user=css.getPropertyValue('--user').trim()||'#7cc4ff',bc=css.getPropertyValue('--bcraw').trim()||user;
   const add=(el,ms)=>{L.append(el);setTimeout(()=>el.remove(),ms)};
   const flash=(c,ms)=>{const f=document.createElement('div');f.className='fxflash';f.style.background=c;add(f,ms||1000)};
   if(b.pack_effect){packBurst(b,x,y);return}                          // a big effect from a downloaded pack
@@ -1231,3 +1261,10 @@ from obs_streamer import (CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, LOLITA_CSS
 PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS + LOLITA_JS)
         .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS + LOLITA_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG))
         .replace("__CHAIR__", repr(CHAIR_SVG)))
+
+# "Message opacity" for the colours and pictures written straight into the themes' message rules (obs_fade.py)
+from obs_fade import MA_IMG_JS, fade as _fade  # noqa: E402
+_a, _b = PAGE.index("<style>") + 7, PAGE.index("</style>")
+_css, _imgs = _fade(PAGE[_a:_b])
+PAGE = PAGE[:_a] + _css + PAGE[_b:]
+PAGE = PAGE.replace("let cfg={};\n", "let cfg={};\nconst MA_IMGVARS=" + json.dumps(_imgs) + ";\n" + MA_IMG_JS, 1)

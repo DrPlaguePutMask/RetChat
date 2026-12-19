@@ -23,7 +23,7 @@ body.rainonly #pkbg,body.viewersonly #pkbg{display:none!important}
 body.tfx-pack #wrap{z-index:1}      /* stays position:fixed – a relative #wrap grew past the page with long chats */
 body.tfx-pack.bubbles .msg .box,body.tfx-pack.bubbles .msg .head{position:relative;isolation:isolate;border-radius:var(--pkr,var(--radius))}
 body.tfx-pack.bubbles .msg .box::after,body.tfx-pack.bubbles .msg .head::after{content:"";position:absolute;inset:0;
-  border-radius:inherit;pointer-events:none;background:var(--pktex) repeat;opacity:var(--pktexo,0);z-index:-2}   /* under the text, like the app */
+  border-radius:inherit;pointer-events:none;background:var(--pktex) repeat;opacity:calc(var(--pktexo,0) * var(--ma,1));z-index:-2}   /* under the text, like the app */
 body.tfx-pack.shp.bubbles .msg .box::after,body.tfx-pack.shp.bubbles .msg .head::after{inset:calc(-1*var(--bw,0px))}   /* also under the (see-through) border */
 .msg .pkdec.pkin{z-index:-1}   /* inside the box: behind the text, like the app */
 body.tfx-pack.bubbles .msg .head::after{background:var(--pktex2,none) repeat}
@@ -49,8 +49,8 @@ body.tfx-pack .msg .head img.badge,body.tfx-pack .msg .head img.plat{height:calc
   width:calc(1.45em * var(--bdsz,1));height:calc(1.45em * var(--bdsz,1));box-sizing:border-box}
 .msg .bd>img,.msg .bd>.pkb{margin:0!important;height:100%!important;width:100%!important;object-fit:contain}
 .msg .bd-pill{background:var(--bdbg,#000a);border-radius:30%}.msg .bd-pill>*{height:74%!important;width:74%!important}
-.msg .bd-ring{border-radius:50%;box-shadow:inset 0 0 0 max(1.2px,.09em) var(--bdring,var(--bc))}.msg .bd-ring>*{height:80%!important;width:80%!important}
-.msg .bd-glow{filter:drop-shadow(0 0 .25em var(--bdring,var(--bc)))}
+.msg .bd-ring{border-radius:50%;box-shadow:inset 0 0 0 max(1.2px,.09em) var(--bdring,var(--bcraw,var(--bc)))}.msg .bd-ring>*{height:80%!important;width:80%!important}
+.msg .bd-glow{filter:drop-shadow(0 0 .25em var(--bdring,var(--bcraw,var(--bc))))}
 @keyframes bdpulse{0%,100%{scale:1}50%{scale:var(--bda,1.08)}}@keyframes bdbob{0%,100%{translate:0 0}50%{translate:0 calc(-.08em * var(--bdam,6) / 6)}}
 @keyframes bdspin{to{rotate:360deg}}@keyframes bdfloat{0%,100%{translate:0 0}25%{translate:.04em -.05em}75%{translate:-.04em .05em}}
 .msg .pkb.bdm-pulse{animation:bdpulse var(--bdd,1.2s) ease-in-out infinite}.msg .pkb.bdm-bob{animation:bdbob var(--bdd,1.2s) ease-in-out infinite}
@@ -124,12 +124,12 @@ function packApply(pk){
     r.setProperty('--bda',1+(mo.amount??6)/100);r.setProperty('--bdam',mo.amount??6)}
   else ['--bdsz','--bdbg','--bdring'].forEach(k=>r.removeProperty(k));
   r.setProperty('--pkr',th.radius+'px');
-  r.setProperty('--pkglow',th.glow.color);r.setProperty('--pkgs',(4+th.glow.strength*10).toFixed(1)+'px');
+  r.setProperty('--pkglow',maC(th.glow.color));r.setProperty('--pkgs',(4+th.glow.strength*10).toFixed(1)+'px');
   r.setProperty('--pktex',th.textures.box?`url('${pkSrc(id,th.textures.box)}')`:'none');
   r.setProperty('--pktex2',th.textures.tab?`url('${pkSrc(id,th.textures.tab)}')`:'none');
   r.setProperty('--pktexo',(th.textures.box||th.textures.tab)?th.textures.opacity:0);
   const dr=th.textures.drift||[0,0];PKDRIFT=(th.textures.box&&(dr[0]||dr[1]))?dr:null;document.body.classList.toggle('pkdrift',!!PKDRIFT);
-  document.body.classList.toggle('pkol',!!th.outline);if(th.outline)r.setProperty('--pkolc',th.outline);
+  document.body.classList.toggle('pkol',!!th.outline);if(th.outline)r.setProperty('--pkolc',maC(th.outline));
   const nf=th.name_font;r.setProperty('--pkff',nf.family?`'${nf.family}',var(--font)`:'inherit');
   r.setProperty('--pkfw',nf.weight);r.setProperty('--pkfs',nf.italic?'italic':'normal');
   r.setProperty('--pkft',nf.caps?'uppercase':'none');r.setProperty('--pkls',(nf.spacing/100)+'em');

@@ -1,8 +1,8 @@
 {
  "format": 1,
  "id": "miss_dawn",
- "version": "1.0.0",
- "min_app": "5.0",
+ "version": "1.1.0",
+ "min_app": "5.2",
  "name": {
   "en": "Miss Dawn",
   "fa": "میس داون"
@@ -11,19 +11,19 @@
  "category": "streamer",
  "theme": {
   "colors": {
-   "text": "#fff5f1",
-   "name": "#ffb3a6",
-   "box": "#19060d",
-   "tab": "#19060d",
-   "border": "#8f3148",
-   "background": "#10040a",
+   "text": "#fff1f7",
+   "name": "#ff5fa2",
+   "box": "#1c102b",
+   "tab": "#1c102b",
+   "border": "#ff5fa2",
+   "background": "#180e25",
    "box_opacity": 0.95
   },
   "shape": {
    "radius": 18,
    "border_width": 1,
    "glow": {
-    "color": "#a01236",
+    "color": "#ff5fa2",
     "strength": 0.28,
     "pulse": 0
    },
@@ -103,71 +103,71 @@
    }
   },
   "counters": {
-   "outline": "#8f3148",
-   "fill": "#19060de6",
-   "text": "#fff5f1",
-   "accent": "#c9163f",
-   "accent2": "#7c0a25",
+   "outline": "#b40c98",
+   "fill": "#1c102be6",
+   "text": "#fff1f7",
+   "accent": "#d20d72",
+   "accent2": "#461b6f",
    "accent_text": "#ffffff",
-   "total_outline": "#8f3148",
+   "total_outline": "#b40c98",
    "radius": 12,
    "glow": false
   },
   "events": {
-   "box": "#8e0d2bf5",
-   "box2": "#2a0612f5",
-   "border": "#d8566a",
+   "box": "#611f7cf5",
+   "box2": "#221038f5",
+   "border": "#f33b8b",
    "border_width": 1,
-   "text": "#fff5f1",
+   "text": "#fff1f7",
    "name": "#ffffff",
-   "accent": "#f08a6a",
+   "accent": "#f565a3",
    "corners": "round",
    "radius": 18,
    "pattern": "none",
    "texture": "silk.svg",
    "texture_opacity": 0.35,
    "glow": 0.4,
-   "glow_color": "#c9163f",
+   "glow_color": "#d20d72",
    "font": "Segoe UI Semibold",
    "bar_width": 0
   },
   "bars": {
-   "track": "#19060de6",
+   "track": "#1c102be6",
    "palette": [
-    "#c9163f",
-    "#f08a6a",
-    "#8f2d56",
-    "#f2b8a8"
+    "#d20d72",
+    "#f565a3",
+    "#b10b9d",
+    "#f9a1c7"
    ],
-   "fill2": "#e0304f",
-   "border": "#8f3148",
+   "fill2": "#f11f7a",
+   "border": "#b40c98",
    "border_width": 1,
    "shape": "round",
    "texture_opacity": 0,
    "glow": 0.25,
-   "glow_color": "#c9163f",
+   "glow_color": "#d20d72",
    "label": "#ffffff",
    "font": "Segoe UI Semibold",
    "gloss": false,
    "complete": "gleam"
   },
   "games": {
-   "box": "#1d0710f5",
-   "box2": "#4a0b1ef5",
-   "border": "#8f3148",
+   "box": "#1e112ef5",
+   "box2": "#2f174ef5",
+   "border": "#b40c98",
    "border_width": 1,
-   "text": "#fff5f1",
-   "muted": "#cf9a98",
-   "poll": "#f08a6a",
-   "raffle": "#ff7d86",
-   "win": "#ffe9df",
+   "text": "#fff1f7",
+   "muted": "#f671ab",
+   "poll": "#f565a3",
+   "raffle": "#ff7db5",
+   "win": "#ffdfed",
    "options": [
-    "#c9163f",
-    "#f08a6a",
-    "#8f2d56",
-    "#f2b8a8",
-    "#e8694f",
-    "#b0607f"
+    "#d20d72",
+    "#f565a3",
+    "#b10b9d",
+    "#f9a1c7",
+    "#f34490",
+    "#f11f7a"
    ],
    "texture_opacity": 0,
    "tint": false
@@ -186,23 +186,39 @@
   },
   "decor": [
    {
-    "sheet": "strand.webp",
+    "sheet": "stars.webp",
     "frames": 48,
     "columns": 6,
-    "fps": 12,
+    "fps": 8,
     "on": "box",
     "anchor": "bottom-right",
-    "size": 26,
-    "opacity": 0.7,
-    "inside": true
+    "size": 30,
+    "opacity": 0.95,
+    "inside": true,
+    "slide": 0.55,
+    "phase": "random"
+   },
+   {
+    "sheet": "stars.webp",
+    "frames": 48,
+    "columns": 6,
+    "fps": 8,
+    "on": "box",
+    "anchor": "top-right",
+    "size": 24,
+    "opacity": 0.8,
+    "inside": true,
+    "slide": 0.35,
+    "phase": "random",
+    "chance": 0.6
    }
   ],
   "icon": "icon.webp",
   "background": {
    "gradient": [
-    "#0e0307",
-    "#1d0610",
-    "#3d0a1b"
+    "#170d24",
+    "#1d102f",
+    "#2a1545"
    ],
    "layers": [
     {
@@ -339,7 +355,7 @@
      },
      {
       "flash": {
-       "color": "#c9163f",
+       "color": "#d20d72",
        "strength": 0.1,
        "at": 0.5,
        "length": 2.0

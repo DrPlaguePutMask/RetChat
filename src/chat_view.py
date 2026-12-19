@@ -67,7 +67,8 @@ class ChatStyle:
     bg_alpha: float = 0.0
     fx_alpha: float = 0.8              # theme animations (falling code, lightning, embers, movers …) – their own opacity,
                                        # independent of the background (they stay when the background is 0)
-    direction: str = "auto"            # auto | rtl | ltr
+    direction: str = "auto"            # the TEXT's direction: auto (by its letters) | rtl | ltr
+    side: str = "auto"                 # the LAYOUT: where messages start – left | right | auto (follows the text)
     show_platform: bool = True
     show_badges: bool = True
     show_time: bool = False
@@ -259,7 +260,7 @@ class RainCount:
 
 
 class _Item:
-    __slots__ = ("msg", "doc", "head", "urls", "rtl", "system", "x", "y", "w", "h", "tw", "hw", "th",
+    __slots__ = ("msg", "doc", "head", "urls", "rtl", "trtl", "system", "x", "y", "w", "h", "tw", "hw", "th",
                  "ax", "av", "born", "glow", "yd", "anim", "cache", "shp", "avpm", "fx", "fxc", "nm", "fhw", "burst", "gdeco", "event",
                  "rep", "rw", "rh", "sp", "seed", "flags", "mkind", "mv", "leave", "pox", "poy")
 
@@ -268,7 +269,8 @@ class _Item:
         self.doc: Optional[QTextDocument] = None      # message text (or whole line in compact)
         self.head: Optional[QTextDocument] = None     # name tab (bubbles layout)
         self.urls: Dict[str, str] = {}                # resource name → image url
-        self.rtl = False
+        self.rtl = False                     # the layout starts on the right
+        self.trtl = False                    # the text runs right-to-left
         self.event: Optional[str] = msg.get("event") or None   # redeem / follow / sub / gift / donate / raid / notice
         self.system = bool(msg.get("system")) or bool(self.event)   # no avatar, name tab or bubble
         self.burst = 0.0                              # time of a big theme effect on this message
@@ -304,6 +306,25 @@ class _Item:
 # ══════════════════════════════════════════════════════════════════════════════
 # Canvas
 # ══════════════════════════════════════════════════════════════════════════════
+
+class _Opaque:
+    """The style as if "Message opacity" were 100 %: the message's whole decoration is drawn like that and then
+    faded at once (_Canvas: ``deco``), so its box, texture, outline, glow, decorations and the tint of a special
+    look all follow the setting – the text and a special user's own character stay fully visible."""
+    __slots__ = ("_st",)
+
+    def __init__(self, st):
+        self._st = st
+
+    def __getattr__(self, k):
+        return 1.0 if k == "bubble_alpha" else getattr(self._st, k)
+
+
+def msg_alpha(st) -> float:
+    """How visible everything but the text of a message is ("Message opacity"; the glass themes use it for
+    how milky the glass is instead)."""
+    return 1.0 if glass.is_glass(st) else max(0.0, min(1.0, float(st.bubble_alpha)))
+
 
 class _Canvas(QWidget):
     def __init__(self, view: "ChatView"):
@@ -478,9 +499,23 @@ class _Canvas(QWidget):
     def _paint_item_body(self, p, it, y, now, v, st, bubbles, bub, tabc, border, ctx, dx):
         if True:
             glow = bool(it.glow and st.highlight_triggers)
+            base, ma = p.opacity(), msg_alpha(st)
+            full = ma < 1.0                            # draw the decoration at 100 % and fade it as a whole
+            if full:
+                bub, tabc = QColor(bub), QColor(tabc)
+                bub.setAlphaF(1.0)
+                tabc.setAlphaF(1.0)
+
+            def deco():                                # everything but the text: × "Message opacity"
+                p.setOpacity(base * ma)
+
+            def text():
+                p.setOpacity(base)
             if it.system:
                 if it.event:
+                    deco()
                     v._paint_event_card(p, it, it.x + dx, y, now)
+                    text()
                 p.drawPixmap(QPointF(it.x + dx, y), v._text_pixmap(it, ctx))
                 return
             if it.ax is not None:
@@ -494,6 +529,7 @@ class _Canvas(QWidget):
                 p.translate(it.x + dx, y)
                 fx = it.fx
                 tcol = None
+                deco()
                 if glow:
                     self._glow(p, shape, QColor(it.glow), v._glow_strength(it, now))
                 elif fx in ("glow", "pulse", "rainbow"):
@@ -511,12 +547,12 @@ class _Canvas(QWidget):
                 elif game:                             # texture + outline of the game theme (cached)
                     dm = v._deco_m()
                     p.drawPixmap(QPointF(-dm, -dm), v._game_deco(it))
+                    tex_ = 1.0 if full else min(1.0, max(0.0, st.bubble_alpha) / 0.85)
                     if st.theme_fx.startswith("pack:") and pr.texture_drift(st.theme_fx):  # its moving texture
-                        pr.paint_texture_live(p, st.theme_fx, body_path, _body,
-                                              min(1.0, max(0.0, st.bubble_alpha) / 0.85), it.seed)
+                        pr.paint_texture_live(p, st.theme_fx, body_path, _body, tex_, it.seed)
                     if st.theme_fx.startswith("pack:") and pr.decor_live(st.theme_fx):     # its moving decorations
-                        pr.paint_decor(p, st.theme_fx, tab_path, body_path, _tab, _body, it.rtl,
-                                       min(1.0, max(0.0, st.bubble_alpha) / 0.85), moving=True, seed=it.seed)
+                        pr.paint_decor(p, st.theme_fx, tab_path, body_path, _tab, _body, it.rtl, tex_,
+                                       moving=True, seed=it.seed)
                 else:
                     p.fillPath(body_path, bub)
                     p.fillPath(tab_path, tabc)
@@ -556,9 +592,11 @@ class _Canvas(QWidget):
                     v._shine(p, shape, it, now)
                 if it.sp:
                     v._paint_sp_under(p, it, shape, body_path, _body, now)
+                    text()
                     p.drawPixmap(QPointF(spu.text_offset(it.sp, now, v._seed(it)), 0), v._text_pixmap(it, ctx))
-                    v._paint_sp_over(p, it, _body, now)
+                    v._paint_sp_over(p, it, _body, now)    # the special character itself: always fully visible
                 else:
+                    text()
                     p.drawPixmap(QPointF(0, 0), v._text_pixmap(it, ctx))
             else:
                 r = QRectF(it.x + dx, y, it.w, it.h)
@@ -567,6 +605,7 @@ class _Canvas(QWidget):
                 line.addRoundedRect(r, cr, cr)
                 fx = it.fx
                 glassy = glass.is_glass(st)
+                deco()
                 if glassy:
                     line = glass.outline(it.w, it.h, x=r.x(), y=r.y(), rad=glass.LINE_R)
                     p.save()
@@ -576,7 +615,7 @@ class _Canvas(QWidget):
                     p.restore()
                     glass.glint(p, line, now - it.born, float(getattr(st, "fx_alpha", 0.8)))
                 if st.theme_fx in gt.GAME_FX:
-                    gt.paint_compact(p, st.theme_fx, st, r, line, it.rtl)
+                    gt.paint_compact(p, st.theme_fx, _Opaque(st) if full else st, r, line, it.rtl)
                 if glow:
                     c = QColor(it.glow)
                     c.setAlphaF(0.22)
@@ -600,9 +639,11 @@ class _Canvas(QWidget):
                     local = QRectF(0, 0, it.w, it.h)
                     lp = line.translated(-r.x(), -r.y())
                     v._paint_sp_under(p, it, lp, lp, local, now)
+                    text()
                     p.drawPixmap(QPointF(spu.text_offset(it.sp, now, v._seed(it)), 0), v._text_pixmap(it, ctx))
-                    v._paint_sp_over(p, it, local, now)
+                    v._paint_sp_over(p, it, local, now)    # the special character itself: always fully visible
                 else:
+                    text()
                     p.drawPixmap(QPointF(r.x(), r.y()), v._text_pixmap(it, ctx))
 
     @staticmethod
@@ -1259,19 +1300,29 @@ class ChatView(QWidget):
             return False
         return True
 
-    def is_rtl(self, msg: dict) -> bool:
+    def is_rtl(self, msg: dict, by_language: bool = False) -> bool:
+        """Does the message's TEXT run right-to-left?  *by_language*: judge by its letters, whatever "Text direction"
+        says (what an automatic side uses)."""
         if msg.get("event"):
-            return self._event_rtl(msg)
-        return self._direction(msg.get("text", ""), msg.get("platform", ""))
+            return self._event_rtl(msg, by_language)
+        return self._direction(msg.get("text", ""), msg.get("platform", ""), by_language)
 
-    def _event_rtl(self, msg: dict) -> bool:
+    def side_rtl(self, msg: dict) -> bool:
+        """Does the message's LAYOUT start on the right (avatar, name tab and box on the right side)?
+        Automatic: each message by its own language – on its own, separate from "Text direction"."""
+        side = self.style_.side
+        if side in ("left", "right"):
+            return side == "right"
+        return self.is_rtl(msg, by_language=True)
+
+    def _event_rtl(self, msg: dict, by_language: bool = False) -> bool:
         """A sentence RetChat made (\"… redeemed …\") follows the app language; a site's own text its letters."""
-        if self.style_.direction in ("rtl", "ltr"):
+        if self.style_.direction in ("rtl", "ltr") and not by_language:
             return self.style_.direction == "rtl"
         lk = event_look(msg)
         if lk.get("made"):
             return i18n.LANG == "fa"
-        return self._direction(lk["rest"] or lk["note"] or lk["user"], msg.get("platform", ""))
+        return self._direction(lk["rest"] or lk["note"] or lk["user"], msg.get("platform", ""), by_language)
 
     def set_messages(self, msgs: List[dict]):
         self._msgs = list(msgs)
@@ -2018,7 +2069,8 @@ class ChatView(QWidget):
         if not (it.glow and st.highlight_triggers) and it.fx not in ("glow", "pulse", "rainbow", "rborder"):
             c, s_ = gt.glow(st.theme_fx, st)
             _Canvas._glow(q, shape, c, s_)
-        gt.paint_bubble(q, self.style_.theme_fx, self.style_, shape, tab_path, body_path, tab, body, it.rtl, it.seed)
+        sty = _Opaque(st) if msg_alpha(st) < 1.0 else st          # faded as a whole when it is drawn
+        gt.paint_bubble(q, self.style_.theme_fx, sty, shape, tab_path, body_path, tab, body, it.rtl, it.seed)
         q.end()
         it.gdeco = pm
         return pm
@@ -2279,10 +2331,10 @@ class ChatView(QWidget):
             self._scroll_anim.start()
 
     # ── building one message ──────────────────────────────────────────────────
-    def _direction(self, text: str, platform: str = "") -> bool:
-        if self.style_.direction == "rtl":
+    def _direction(self, text: str, platform: str = "", by_language: bool = False) -> bool:
+        if self.style_.direction == "rtl" and not by_language:
             return True
-        if self.style_.direction == "ltr":
+        if self.style_.direction == "ltr" and not by_language:
             return False
         rtl, ltr = len(RTL_RE.findall(text)), len(LTR_RE.findall(text))
         if rtl == ltr:                       # emote-only / numbers: follow the platform
@@ -2310,21 +2362,25 @@ class ChatView(QWidget):
         it = _Item(m)
         it.nm = name
         if it.event:
-            it.rtl = self._event_rtl(m)
+            it.trtl = self._event_rtl(m)
         else:
-            it.rtl = False if it.system else self.is_rtl(m)
+            it.trtl = False if it.system else self.is_rtl(m)
+        it.rtl = it.trtl if it.system else self.side_rtl(m)       # rtl: the layout, trtl: the text
         it.glow = (m.get("_trigger_color") or "#7c5cff") if m.get("_trigger") else None
         if not it.system:
             it.fx, it.fxc = effect_for(m, st.effects)
-        it.doc = self._new_doc(it.rtl)
+        # bubbles: the box holds only the text, so it runs the text's way; compact / cards: the line starts at the side
+        it.doc = self._new_doc(it.trtl if st.layout == "bubbles" and not it.event else it.rtl)
         proxy = m.get("proxy") or None
+        text_iso = "⁧" if it.trtl else "⁦"      # the message's own words run their own way, whatever side it is on
         if it.av and st.show_avatars:
             self.images.get(it.av, proxy)
 
-        def blk(top=0.0):
+        def blk(top=0.0, rtl=None):
+            rtl = it.rtl if rtl is None else rtl
             b = QTextBlockFormat()
-            b.setLayoutDirection(Qt.LayoutDirection.RightToLeft if it.rtl else Qt.LayoutDirection.LeftToRight)
-            b.setAlignment((Qt.AlignmentFlag.AlignRight if it.rtl else Qt.AlignmentFlag.AlignLeft)
+            b.setLayoutDirection(Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight)
+            b.setAlignment((Qt.AlignmentFlag.AlignRight if rtl else Qt.AlignmentFlag.AlignLeft)
                            | Qt.AlignmentFlag.AlignAbsolute)
             b.setTopMargin(top)
             return b
@@ -2372,8 +2428,7 @@ class ChatView(QWidget):
                     font.setCapitalization(QFont.Capitalization.AllUppercase)
                     uf.setFont(font)
                 cur.insertText("⁨" + lk["user"] + "⁩", uf)
-            iso = "⁧" if it.rtl else "⁦"          # the sentence follows the card's direction
-            cur.insertText(iso + lk["rest"] + "⁩", fmt(etext))
+            cur.insertText(text_iso + lk["rest"] + "⁩", fmt(etext))     # the sentence runs the text's way
             if lk["note"]:
                 cur.insertBlock(blk(3))
                 cur.insertText("⁨“" + lk["note"] + "”⁩", fmt(etext, max(8, fs - 1), italic=True))
@@ -2448,7 +2503,9 @@ class ChatView(QWidget):
             cur.insertText(":" + mark + " ", fmt(st.color_reply))
 
         tf = fmt(st.color_text)
-        cur.insertText("⁨", tf)
+        if bubbles:                                # the box holds only the text: its lines run and align the text's way
+            cur.setBlockFormat(blk(rtl=it.trtl))
+        cur.insertText(text_iso, tf)
         for part in m.get("parts") or [{"type": "text", "text": m.get("text", "")}]:
             if part["type"] == "text":
                 if self.main:

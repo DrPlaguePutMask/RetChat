@@ -119,8 +119,9 @@ class Welcome(QDialog):
         self.style_.fade_after = 0                     # messages stay in the preview unless a fade is picked
         if style is None:                              # first start: what most streamers want
             self.style_.bg_alpha = 0.0                 # fully transparent chat area
-            self.style_.direction = "rtl" if i18n.LANG == "fa" else "auto"   # Persian: right-to-left
-            look = {"bg_alpha": 0.0, "direction": self.style_.direction}
+            # Persian: messages on the right, text right-to-left; English: both left-to-right
+            self.style_.direction, self.style_.side = ("rtl", "right") if i18n.LANG == "fa" else ("ltr", "left")
+            look = {"bg_alpha": 0.0, "direction": self.style_.direction, "side": self.style_.side}
         else:                                          # opened again later: start from the user's settings
             look = {}
         self._dir_manual = style is not None           # True once the direction should no longer follow the language
@@ -445,7 +446,7 @@ class Welcome(QDialog):
             for k, t in items:
                 box.addItem(T(t), k)
             box.setCurrentIndex(max(0, box.findData(current)))
-            box.currentIndexChanged.connect(lambda _: (setattr(self, "_dir_manual", self._dir_manual or key == "direction"),
+            box.currentIndexChanged.connect(lambda _: (setattr(self, "_dir_manual", self._dir_manual or key in ("direction", "side")),
                                                        self._set_style({key: box.currentData()})))
             row.addWidget(box, 1)
             v.addLayout(row)
@@ -454,8 +455,11 @@ class Welcome(QDialog):
         combo("New message", "anim_in", (("side", "Slide in from its side"), ("right", "Slide in from the right"),
                                          ("left", "Slide in from the left"), ("fade", "Fade in"),
                                          ("none", "No animation")), self.style_.anim_in)
-        combo("Text direction", "direction", (("auto", "Automatic per message"), ("rtl", "Right-to-left (Persian)"),
-                                              ("ltr", "Left-to-right")), self.style_.direction)
+        combo("Message side", "side", (("left", "Left"), ("right", "Right"),
+                                              ("auto", "Automatic (by each message's language)")), self.style_.side)
+        combo("Text direction", "direction", (("auto", "Automatic (by each message's language)"),
+                                              ("rtl", "Right-to-left (Persian, Arabic)"),
+                                              ("ltr", "Left-to-right (English)")), self.style_.direction)
         combo("Fade out after", "fade_after", ((0, "never"), (5, "5 s"), (10, "10 s"), (20, "20 s")),
               int(self.style_.fade_after))
         tip = QLabel(T("New messages keep coming into the preview, so you can see how they slide in and fade out."))
@@ -679,10 +683,10 @@ class Welcome(QDialog):
     def _set_lang(self, code: str):
         i18n.LANG = code
         self.result["lang"] = code
-        if not self._dir_manual:                       # Persian: every message right-to-left by default
-            d = "rtl" if code == "fa" else "auto"
-            self.style_.direction = d
-            self.result.setdefault("look", {})["direction"] = d
+        if not self._dir_manual:                       # Persian: right side, right-to-left; English: left, left-to-right
+            d, side = ("rtl", "right") if code == "fa" else ("ltr", "left")
+            self.style_.direction, self.style_.side = d, side
+            self.result.setdefault("look", {}).update(direction=d, side=side)
         app = QApplication.instance()
         app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if code == "fa" else Qt.LayoutDirection.LeftToRight)
         import theme                                  # drop-down / number-box arrows sit on the other side in Persian
@@ -694,7 +698,7 @@ class Welcome(QDialog):
             setattr(self.style_, k, val)
         if "font_size" in values:
             self.result["font_size"] = values["font_size"]
-        for k in ("layout", "anim_in", "fade_after", "bg_alpha", "bubble_alpha", "direction"):
+        for k in ("layout", "anim_in", "fade_after", "bg_alpha", "bubble_alpha", "direction", "side"):
             if k in values:
                 self.result.setdefault("look", {})[k] = values[k]
         self.view.apply_style()

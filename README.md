@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.2.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.3.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.2** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.3** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -153,9 +153,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.2.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.3.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.2.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.3.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -290,7 +290,7 @@ The Appearance tab has eight sections – pick one with the buttons at the top:
 | **Shape** *(Messages)* | **The theme's shape**, or **My shape**: corners (round, cut, notch, square, scoop – size = corner roundness), slant, padding, name tab height, picture shape (circle, hexagon, diamond …) and size, space between messages. |
 | **Animation opacity** | Effect, game and pack themes: how strong their animations are (falling code, lightning, embers, characters …). Separate from the background, so they also show at background 0. |
 | **Fade out after** | Each message disappears after this many seconds (*never* = keep). Tick **Only fade in the overlay and OBS** to keep every message in the app window. |
-| **Text direction** | Automatic per message, always right-to-left, or always left-to-right. |
+| **Direction** | Two separate settings. **Message side** – the layout: where the profile picture, name and message box sit: **Left**, **Right**, or **Automatic** (each message on the side of its own language). **Text direction** – only which way the words run: **Automatic** (by each message's language), **Right-to-left** (Persian, Arabic) or **Left-to-right** (English). Each one's Automatic works on its own, e.g. messages always on the left with Persian text running right-to-left inside. New users who start in Persian get Right + right-to-left; in English Left + left-to-right. |
 | **Messages shown** | Only the newest N messages are shown (e.g. 5). |
 | **Show …** | Viewer name colours, platform icons, badges, time, older messages, profile pictures. |
 | **Events** *(Messages)* | Show events as coloured cards in the chat, the overlay and OBS, and tick which ones: ✨ redeems, ⭐ follows, 🎉 subscriptions, 🎁 gifted subs, 💰 donations, tips and gifts (Kicks, bits, Super Chats, Aparat rubies 💎 and donations), 🚀 raids and 📢 announcements. **Show bot announcements as events** turns KickBot / BotRix messages like "Thanks for the follow @name" into follow cards, even while bot messages are hidden. Donations can start triggers (see [Trigger editor](#trigger-editor)); the other events don't. |

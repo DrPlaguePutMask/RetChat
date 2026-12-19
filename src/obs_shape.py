@@ -83,13 +83,13 @@ function shSet(s,packId,bw){SH=s||null;const r=document.documentElement.style,b=
       octagon:[[.3,0],[.7,0],[1,.3],[1,.7],[.7,1],[.3,1],[0,.7],[0,.3]]}[av];
     css+=`body.shp .avatar{border-radius:0;border:none;clip-path:polygon(${P.map(([x,y])=>(x*100)+'% '+(y*100)+'%').join(',')})}`}
   if(ring!==1&&(av==='circle'||av==='square'||av==='rounded'))css+=`body.shp .avatar{border-width:${ring}px}`;
-  if(SH.accent){const a=SH.accent,w=a.width,c=a.color;
+  if(SH.accent){const a=SH.accent,w=a.width,c=maC(a.color);
     const sh={start:`inset ${w}px 0 0 ${c}`,end:`inset -${w}px 0 0 ${c}`,top:`inset 0 ${w}px 0 ${c}`,bottom:`inset 0 -${w}px 0 ${c}`}[a.side];
     const shr={start:`inset -${w}px 0 0 ${c}`,end:`inset ${w}px 0 0 ${c}`}[a.side]||sh;
     css+=`body.shp.bubbles .msg .box{box-shadow:${sh}!important}body.shp.bubbles .msg[dir=rtl] .box{box-shadow:${shr}!important}`}
   if(SH.frame&&packId){const [t,rr,bb,l]=SH.frame.slice;
     css+=`body.shp.bubbles .msg .box{position:relative}body.shp.bubbles .msg .box::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;`+
-      `box-sizing:border-box;border-style:solid;border-width:${t}px ${rr}px ${bb}px ${l}px;border-image:url('/packs/${packId}/${SH.frame.image}') ${t} ${rr} ${bb} ${l} fill stretch}`}
+      `opacity:var(--ma,1);box-sizing:border-box;border-style:solid;border-width:${t}px ${rr}px ${bb}px ${l}px;border-image:url('/packs/${packId}/${SH.frame.image}') ${t} ${rr} ${bb} ${l} fill stretch}`}
   st.textContent=css;
   for(const d of document.querySelectorAll('#chat .msg'))shWatch(d)}
 function shTick(){if(SH&&SH.live)for(const d of document.querySelectorAll('#chat .msg'))shApply(d)}

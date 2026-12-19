@@ -879,9 +879,18 @@ def game_image(fx: str, part: str = "body") -> Optional[QImage]:
     return img
 
 
-def data_uri(img: Optional[QImage]) -> str:
+def data_uri(img: Optional[QImage], alpha: float = 1.0) -> str:
+    """The picture as CSS url(); *alpha* < 1 makes it that much see-through ("Message opacity" on the OBS page)."""
     if img is None:
         return ""
+    if alpha < 0.999:
+        out = QImage(img.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        out.fill(Qt.GlobalColor.transparent)
+        q = QPainter(out)
+        q.setOpacity(max(0.0, alpha))
+        q.drawImage(0, 0, img)
+        q.end()
+        img = out
     ba = QByteArray()
     buf = QBuffer(ba)
     buf.open(QIODevice.OpenModeFlag.WriteOnly)
@@ -889,19 +898,19 @@ def data_uri(img: Optional[QImage]) -> str:
     return "url('data:image/png;base64," + base64.b64encode(bytes(ba)).decode("ascii") + "')"
 
 
-def css_for(style) -> str:
+def css_for(style, alpha: float = 1.0) -> str:
     """The message-box tile for the OBS page (colour / effect themes, plus the game tiles in GAME_TILES)."""
     img = image(style)
     if img is None:
         img = game_image(getattr(style, "theme_fx", ""))
-    return data_uri(img)
+    return data_uri(img, alpha)
 
 
-def css_tab_for(style) -> str:
+def css_tab_for(style, alpha: float = 1.0) -> str:
     """The name-tab tile for the OBS page when the game has its own (Football net, Minecraft grass); else ""."""
     if image(style) is not None:
         return ""
-    return data_uri(game_image(getattr(style, "theme_fx", ""), "tab"))
+    return data_uri(game_image(getattr(style, "theme_fx", ""), "tab"), alpha)
 
 
 def kind_image(kind: str, ink: str, acc: str) -> Optional[QImage]:
