@@ -39,22 +39,43 @@ function chPick(C,msgId,boxes){const rule=C.R.target;if(!boxes.length)return nul
   if(rule==='newest')return boxes[0].id;if(rule==='random')return boxes[Math.floor(Math.random()*boxes.length)].id;
   const key={newest_special:'special',trigger:'trigger',event:'event'}[rule];const b=boxes.find(b=>b.kinds.has(key));return b?b.id:null}
 function chBox(C,boxes){return boxes.find(b=>b.id===C.target)||null}
+function chAt(C,st){return C.rat!=null?C.rat:st.at}
+const CH_HOPS=['target','next','up','down','random'];
+// one message up or down from where it stands (never skipping any), inside the routine's reach (characters._hop)
+function chHop(C,boxes,mode){const ids=boxes.map(b=>b.id);let i=ids.indexOf(C.target);if(i<0)i=0;
+  const top=Math.min(C.R.reach||30,ids.length)-1,ways=[];
+  if((mode==='up'||mode==='random')&&i+1<=top&&boxes[i+1].y>C.size*.9)ways.push(i+1);
+  if((mode==='down'||mode==='random')&&i-1>=0)ways.push(i-1);
+  if(ways.length)C.target=ids[ways[Math.floor(Math.random()*ways.length)]];else if(ids.length)C.target=ids[Math.min(i,ids.length-1)];
+  C.rat=.2+Math.random()*.65}
 function chTop(C,b,at){const s=C.size;return [b.x+Math.max(s/2,Math.min(b.w-s/2,b.w*at)),b.y]}
 function chNextHop(C,boxes){const i=boxes.findIndex(b=>b.id===C.target);
   if(i>=0)C.target=i+1<boxes.length?boxes[i+1].id:null;else if(boxes.length)C.target=boxes[0].id}
 function chBegin(C,now,boxes,W,H){C.st0=now;C.sx=C.x;C.sy=C.y;C.clip=null;C.skip=false;if(C.si>=C.steps.length)return;
-  const st=C.steps[C.si],k=st.kind,floor=H-2;
+  let st=C.steps[C.si],k=st.kind;const floor=H-2;
+  if(k==='go'||k==='jump'||k==='hop_messages')C.rat=null;
+  if((st.chance??1)<1&&Math.random()>=st.chance){C.skip=true;C.dur=0;return}      // left out this time
+  if((C.R.reach||30)<30&&(k==='go'||k==='jump')&&st.arg==='target'&&boxes.length){   // with a reach: from the floor only onto the bottom message
+    const j=boxes.findIndex(b=>b.id===C.target);if(!(j>=0&&Math.abs(C.y-boxes[j].y)<4))C.target=boxes[0].id}
+  if(k==='jump'&&st.arg==='floor'&&C.target!==null){const ids=boxes.map(b=>b.id),i=Math.max(0,ids.indexOf(C.target));
+    if(i>0&&Math.abs(C.y-boxes[i].y)<4){                 // standing high up: hop down one message at a time
+      const dn={kind:'jump',arg:'down',height:st.height,duration:st.duration,at:st.at,state:null,chance:1};
+      C.steps.splice(C.si,0,...Array.from({length:i},()=>Object.assign({},dn)));st=C.steps[C.si];k=st.kind}}
+  if(k==='jump'&&(st.arg==='up'||st.arg==='down'||st.arg==='random'))chHop(C,boxes,st.arg);
   if(k==='hop_messages'){C.hops=st.arg|0;chNextHop(C,boxes)}else if(k==='jump'&&st.arg==='next')chNextHop(C,boxes);
   const b=chBox(C,boxes);
   if(k==='go'){if(st.arg==='target'&&b){C.dx=chTop(C,b,st.at)[0];C.dy=floor}
     else if(st.arg==='offscreen'){C.dx=C.x<W/2?-C.size*1.2:W+C.size*1.2;C.dy=floor}else{C.dx=C.x;C.dy=floor}
     C.dur=Math.max(.05,Math.hypot(C.dx-C.x,C.dy-C.y)/Math.max(1,st.speed))}
   else if(k==='jump'||k==='hop_messages')C.dur=st.duration;else C.dur=typeof st.arg==='number'?st.arg:1;
-  const needs=CH_NEED.includes(k)||((k==='go'||k==='jump')&&(st.arg==='target'||st.arg==='next'));C.skip=needs&&!b}
-function chStart(C,tgt,now,W,H,boxes){C.active=true;C.target=tgt;C.si=0;C.steps=C.R.steps.slice();C.leftOff=false;
+  const needs=CH_NEED.includes(k)||((k==='go'||k==='jump')&&CH_HOPS.includes(st.arg));C.skip=needs&&!b}
+function chStart(C,tgt,now,W,H,boxes){C.active=true;C.target=tgt;C.si=0;C.rat=null;C.steps=C.R.steps.slice();C.leftOff=false;
   if(C.x===null||C.x<-C.size||C.x>W+C.size){C.x=Math.random()<.5?-C.size:W+C.size;C.y=H-2}chBegin(C,now,boxes,W,H)}
-function chAbort(C,now,W,H){C.steps=[{kind:'jump',arg:'floor',height:20,duration:.45,at:.5,state:'fall'},
-  {kind:'go',arg:'offscreen',speed:160,at:.5,state:null}];C.si=0;C.target=null;chBegin(C,now,[],W,H)}
+// the target left: hop onto the nearest message below (then down one by one), or drop to the floor when there is none
+function chAbort(C,now,W,H,boxes){boxes=boxes||[];const below=boxes.filter(b=>b.y>C.y+2);
+  C.steps=[{kind:'jump',arg:'floor',height:20,duration:.5,at:.5,state:null},{kind:'go',arg:'offscreen',speed:160,at:.5,state:null}];C.target=null;
+  if(below.length){const n=below.reduce((a,b)=>b.y<a.y?b:a);C.target=n.id;C.steps.unshift({kind:'jump',arg:'target',height:16,duration:.5,at:.5,state:null})}
+  C.si=0;chBegin(C,now,boxes,W,H)}
 function chTrigger(kinds,msgId){if(!CHR.length)return;const c=document.getElementById('chat');if(!c)return;
   const W=c.clientWidth,H=c.clientHeight,boxes=chBoxes(),now=moNow();
   for(const C of CHR){if(C.active||now<C.cool||!C.R.when.some(w=>kinds.has(w)))continue;if(Math.random()>C.R.chance)continue;
@@ -68,17 +89,17 @@ function chStep(C,now,boxes,W,H){
         C.steps.push({kind:'go',arg:'offscreen',speed:140,at:.5,state:null});chBegin(C,now,boxes,W,H);continue}
       C.active=false;C.cool=now+C.R.cooldown;return null}
     const st=C.steps[C.si],k=st.kind;
-    if(C.skip){if(C.target!==null&&!chBox(C,boxes)&&k!=='hop_messages')chAbort(C,now,W,H);else{C.si++;chBegin(C,now,boxes,W,H)}continue}
-    const b=chBox(C,boxes),needs=CH_NEED.includes(k)||((k==='go'||k==='jump')&&(st.arg==='target'||st.arg==='next'));
-    if(needs&&!b){chAbort(C,now,W,H);continue}
+    if(C.skip){if(C.target!==null&&!chBox(C,boxes)&&k!=='hop_messages')chAbort(C,now,W,H,boxes);else{C.si++;chBegin(C,now,boxes,W,H)}continue}
+    const b=chBox(C,boxes),needs=CH_NEED.includes(k)||((k==='go'||k==='jump')&&CH_HOPS.includes(st.arg));
+    if(needs&&!b){chAbort(C,now,W,H,boxes);continue}
     const t=now-C.st0,p=C.dur>0?Math.min(1,t/C.dur):1,px=C.x,floor=H-2;let state=st.state||CH_DEF[k];
     if(k==='go'){C.x=C.sx+(C.dx-C.sx)*p;C.y=C.sy+(C.dy-C.sy)*p;if(!st.state&&st.speed>200)state='run'}
-    else if(k==='jump'||k==='hop_messages'){const [ex,ey]=(k==='jump'&&st.arg==='floor')?[C.sx,floor]:chTop(C,b,st.at);
-      C.x=C.sx+(ex-C.sx)*p;C.y=C.sy+(ey-C.sy)*p-st.height*4*p*(1-p);if(!st.state)state=p<.5?'jump':'fall'}
-    else if(k==='stay'){[C.x,C.y]=chTop(C,b,st.at)}
+    else if(k==='jump'||k==='hop_messages'){const [ex,ey]=(k==='jump'&&st.arg==='floor')?[C.sx,floor]:chTop(C,b,chAt(C,st));
+      const hg=st.height*(ey>C.sy+4?.45:1);C.x=C.sx+(ex-C.sx)*p;C.y=C.sy+(ey-C.sy)*p-hg*4*p*(1-p);if(!st.state)state=p<.5?'jump':'fall'}
+    else if(k==='stay'){[C.x,C.y]=chTop(C,b,chAt(C,st))}
     else if(k==='walk_top'){const s=C.size,lo=b.x+s/2,hi=b.x+Math.max(s/2,b.w-s/2),span=Math.max(1,hi-lo);
       const u0=Math.max(0,Math.min(1,(C.sx-lo)/span)),u=(u0+t*st.speed/span)%2;C.x=lo+span*(u<=1?u:2-u);C.y=b.y}
-    else if(k==='peek'){const [tx,ty]=chTop(C,b,st.at);C.x=tx;C.y=ty+C.size*(1-Math.sin(Math.PI*p));C.clip=ty}
+    else if(k==='peek'){const [tx,ty]=chTop(C,b,chAt(C,st));C.x=tx;C.y=ty+C.size*(1-Math.sin(Math.PI*p));C.clip=ty}
     else if(k==='free'){const V={t,p,d:C.dur,W,H,dir:C.face,seed:C.seed,x:C.sx,y:C.sy,size:C.size};
       if(b)Object.assign(V,{mx:b.x,my:b.y,mw:b.w,mh:b.h});
       if(st.x_js){C._fx=C._fx||{};const f=C._fx[st.x_js]||(C._fx[st.x_js]=mkF(st.x_js));C.x=f(V)}

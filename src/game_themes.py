@@ -346,13 +346,19 @@ def tile(fx: str, part: str) -> Optional[QPixmap]:
     return _tile(("tile", fx, part), w, h, draw)
 
 
-def _texture(p: QPainter, path: QPainterPath, rect: QRectF, pm: Optional[QPixmap], op: float):
+def _texture(p: QPainter, path: QPainterPath, rect: QRectF, pm: Optional[QPixmap], op: float, shift: float = -1.0):
+    """shift 0–1: start at that spot of the tile (a pack's textures.scatter), -1: the tile's own grid."""
     if pm is None or op <= 0.01:
         return
     p.save()
     p.setClipPath(path, Qt.ClipOperation.IntersectClip)
     p.setOpacity(p.opacity() * op)
-    p.fillRect(rect, QBrush(pm))
+    br = QBrush(pm)
+    if shift >= 0:
+        sz = pm.deviceIndependentSize()
+        br.setTransform(QTransform.fromTranslate(rect.left() - shift * sz.width(),
+                                                 rect.top() - ((shift * 7.31) % 1.0) * sz.height()))
+    p.fillRect(rect, br)
     p.restore()
 
 
@@ -506,7 +512,7 @@ def style_name_font(fx: str, f: QFont) -> QFont:
 
 
 def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPainterPath, body_path: QPainterPath,
-                 tab: QRectF, body: QRectF, rtl: bool):
+                 tab: QRectF, body: QRectF, rtl: bool, seed: float = 0.0):
     """Message box + name tab of a game theme: colour, texture, outline and the little details."""
     a = max(0.0, min(1.0, st.bubble_alpha))
     tex = min(1.0, a / 0.85)
@@ -523,7 +529,9 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
     else:
         p.fillPath(tab_path, _rgba(st.name_bg, a))
     top = pr.texture_opacity(fx) / 0.5 if packs.is_pack_fx(fx) else 1.0   # packs set their own texture strength
-    _texture(p, body_path, body, tile(fx, "body"), min(1.0, tex * top))
+    if not (packs.is_pack_fx(fx) and pr.texture_drift(fx)):         # a moving pack texture is drawn live
+        _texture(p, body_path, body, tile(fx, "body"), min(1.0, tex * top),
+                 seed if packs.is_pack_fx(fx) and pr.texture_scatter(fx) else -1.0)
     _texture(p, tab_path, tab, tile(fx, "tab"), min(1.0, tex * top))
     end_x = tab.left() if rtl else tab.right()
     sgn = 1 if rtl else -1                            # from the tab's end towards its start
@@ -678,7 +686,7 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
     elif fx in sth.STREAMER_FX:
         sth.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex)
     elif packs.is_pack_fx(fx):
-        pr.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex)
+        pr.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex, seed)
     else:                                             # pubg
         p.save()
         p.setClipPath(tab_path)

@@ -163,6 +163,7 @@ bubble, a ticket …). Leave them out for the usual rounded box.
 | `avatar.ring` | 0–6 px | the line around the picture |
 | `gap` | 0–40 px | space between messages |
 | `compact_radius` | 0–20 px | corner roundness in the *Compact* layout |
+| `variants` | up to 8 × `{"box": {"corners": …}, "tab": {"corners": …}}` | **(5.2)** each message gets one of these corner sets, so the messages are not all the same shape; only the corners it names change, `{}` = the theme's own. Example: `[{}, {"box": {"corners": {"bottom-end": 26}}}, {"tab": {"corners": {"top-start": 20}}}]` |
 
 The streamer can still override all of this with *Appearance ▸ Messages ▸ Shape ▸ My shape*.
 
@@ -341,6 +342,10 @@ normal chat font is used), `weight` 100–900, `italic` true/false, `caps` true/
 
 ### textures
 Small seamless tile pictures repeated over the message `box` and/or name `tab`; `opacity` 0–1.
+`drift` (5.2): `[x, y]` px per second (−40…40) – the box texture slowly moves (e.g. `[2.5, -4]`: dots float up and a
+little sideways); each message is a little out of step.
+`scatter` (5.2): `true` – every message starts at its own random spot of the box tile, so no two messages look alike.
+Draw a big tile (e.g. 160 × 160) with the dots / marks placed at random and it never looks like a pattern.
 
 ### decor – pictures stuck to every message
 ```json
@@ -358,6 +363,15 @@ Small seamless tile pictures repeated over the message `box` and/or name `tab`; 
 | `inside` | true/false | true = cut to the box shape, false = may stick out half its size |
 | `mirror_rtl` | true/false | flip for right-to-left (Persian) messages |
 | `opacity`, `motion` | | see *Motion* |
+| `group` | a name | **variety (5.2)**: of all decors with the same group, each message shows only one (picked at random) – ears on one message, a flower on the next |
+| `chance` | 0–1 | the share of messages that show it (default 1 = all) |
+| `slide` | 0–1 | it sits at a random spot along its edge, up to this part of the free room (from its corner toward the other side) |
+| `phase` | `same` · `random` | `random`: each message starts its animation and motion at another moment, so they don't all move together |
+
+```json
+{"sheet": "ears.webp", "frames": 24, "columns": 6, "fps": 12, "on": "tab", "anchor": "top-left", "size": 30,
+ "inside": false, "group": "tab", "chance": 0.75, "slide": 0.8, "phase": "random"}
+```
 
 ### icon
 The picture on the theme button (shown round). Without it RetChat uses the first mover or layer.
@@ -443,6 +457,7 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   | `target` | `self` (the message that started it) `newest` `newest_special` `trigger` `event` `random` | which message it goes to |
   | `cooldown` | 0–600 s | rest after a routine |
   | `chance` | 0–1 | how often it reacts (0.3 = about every third time) |
+| `reach` | 1–30 | (5.2) the highest message, counted from the newest, that `up` / `down` / `random` jumps may go to – never more than the messages on screen (default 30). With a reach below 30 the character also only jumps up from the floor onto the **bottom** message, so it climbs one message at a time |
   | `steps` | up to 16 | each step is an object with ONE of the keys below, plus optional `state` (which animation), `speed`, `height`, `duration`, `at` (where on the message, 0 = start … 1 = end, default 0.7) |
 
   For a routine mover `bounds`, `count` (always 1), `speed`, `every` and `points` are not used – it moves over the
@@ -452,13 +467,17 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   | Step | Value | What it does | Shows (unless `state` says otherwise) | Defaults |
   |---|---|---|---|---|
   | `go` | `target` · `offscreen` · `floor` | walks along the floor (bottom of the chat) to below the message / off the nearest side / straight down to the floor | `walk`, or `run` when `speed` > 200 | `speed` 140 |
-  | `jump` | `target` · `floor` · `next` | jumps in an arc onto the message, down to the floor, or up to the next older message (which then becomes the target) | `jump` while rising, `fall` while coming down | `height` 50, `duration` 0.6 |
+  | `jump` | `target` · `floor` · `next` · `up` · `down` · `random` | jumps in an arc onto the message, down to the floor, up to the next older message; (5.2) `up` / `down` = onto the message just above / below, `random` = one of the two, at a random spot (that message becomes the target). It never skips a message, and `floor` from a higher message first hops down one message at a time | `jump` while rising, `fall` while coming down | `height` 50 (a down hop uses less), `duration` 0.6 |
   | `stay` | seconds | sits on the message, following it as chat scrolls | `sit` | |
   | `walk_top` | seconds | walks back and forth on top of the message | `walk` | `speed` 60 |
   | `hop_messages` | 1–10 | jumps up from message to message; each jump makes that message the target, so later steps (`stay`, `walk_top` …) use the last one. `{"hop_messages": 1}` is the same as `{"jump": "next"}` | `jump` / `fall` | `height` 40, `duration` 0.55 per jump |
   | `peek` | seconds | pops up from behind the message's top edge and sinks again | `idle` | |
   | `free` | seconds | any path: `x` and `y` formulas (*Maths*) with `t` `p` `d`, the message `mx` `my` `mw` `mh`, start `x` `y`, `size`, `W` `H`, `seed`, `dir` | `walk` | |
   | `wait` | seconds | stands still (rides along if it stands on a message) | `idle` | |
+
+  Any step may also give `"chance"` (0–1, 5.2): it is left out the other times, so the routine is not the same every
+  time. With `"when": ["always"]`, `"target": "newest"`, a `reach` and a few `{"jump": "random"}` steps the character
+  wanders up and down the chat in a random order, one message at a time.
 
   `land` and `react` (and your own names) only play when a step asks for them with `"state"`. A `"loop": false`
   animation starts when its state starts: for a jump, make it last about the jump's `duration`
@@ -663,4 +682,7 @@ To publish for everybody: put the folder in `packs/` of the RetChat repository, 
   badges, counter colours, and **a hot dog that runs to special messages, jumps on top and sits there**.
 - `ocean_jelly/` – theme: drifting waves layer, rising bubbles, floating jellyfish, 2 big effects; since 1.1 messages
   arrive as strips like a wave, float while shown, sink away, and have a scooped name tab with round pictures.
+- `lolitadiary/` – a streamer theme (5.2): a fawn that jumps from message to message in a random order and lies down on
+  them, messages that differ from each other (`group` / `chance` / `slide` / `phase` decor and shape `variants`),
+  falling strawberries.
 - `demo_robot/` – a look for the name `retchat_demo`: a blinking robot pacing in its corner, speech bubbles, sparks.

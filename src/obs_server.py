@@ -821,7 +821,8 @@ function addMsg(m){
     const s=document.createElement('span');s.className='sep';s.textContent=': ';
     d.append(head,s,t);
   }
-  if(PK)packDecor(d,d.querySelector('.box'),d.querySelector('.head'),bubbles,m.rtl);
+  if(PK){packDecor(d,d.querySelector('.box'),d.querySelector('.head'),bubbles,m.rtl);
+    const bx=d.querySelector('.box');if(bx&&PK.theme.textures.scatter)bx.style.setProperty('--pktexp',`${-Math.floor(Math.random()*400)}px ${-Math.floor(Math.random()*400)}px`)}
   if(m.special)addSpecial(m,d,d.querySelector('.box'),bubbles);
   row.append(avatarEl(m),d);
   placeRow(row,m);
@@ -1175,6 +1176,8 @@ function addSpecial(m,d,box,bubbles){
     spScorpion(c,x,tn,d,box,bubbles);
   }else if(k==='chair'){
     c.innerHTML=SP_CHAIR;
+  }else if(k==='lolita'){
+    spLolita(c,tn);
   }else if(k==='sausage'){
     c.innerHTML=SP_SAUSAGE;c.classList.add('ss');c.style.setProperty('--ssd',-(Math.random()*18.9).toFixed(2)+'s');
     // the run goes along the top edge of the box (bubbles) / the line (compact), toward the text and back
@@ -1223,7 +1226,8 @@ from obs_games import CHATGAME_CSS, CHATGAME_JS        # chat games: poll / raff
 PAGE = PAGE.replace("/*CHATGAMECSS*/", CHATGAME_CSS + BARFX_CSS + GLASS_CSS).replace("/*CHATGAMEJS*/", CHATGAME_JS)
 PAGE = PAGE.replace("/*GLASSJS*/", GLASS_JS)
 PAGE = PAGE.replace("/*BARFXJS*/", BARFX_JS)
-from obs_streamer import CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, SAUSAGE_CSS, STREAMER_CSS, STREAMER_JS   # streamer themes + specials  # noqa: E402
-PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS)
-        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG))
+from obs_streamer import (CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, LOLITA_CSS, LOLITA_JS, SAUSAGE_CSS,  # noqa: E402
+                          STREAMER_CSS, STREAMER_JS)   # streamer themes + specials  # noqa: E402
+PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS + LOLITA_JS)
+        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS + LOLITA_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG))
         .replace("__CHAIR__", repr(CHAIR_SVG)))

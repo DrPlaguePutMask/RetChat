@@ -4,13 +4,18 @@ while it scrolls, then walk away.  Data only; the OBS page runs the same rules (
 
 Steps (each may also give "state": which animation to show, else a sensible one is picked):
     {"go": "target" | "offscreen" | "floor", "speed": 140}         walk on the floor (bottom of the chat)
-    {"jump": "target" | "floor" | "next", "height": 50, "duration": 0.6, "at": 0.7}
+    {"jump": "target" | "floor" | "next" | "up" | "down" | "random", "height": 50, "duration": 0.6, "at": 0.7}
+                                    up / down = onto the next message above / below, random = one of the two (at a random
+                                    spot); "floor" from a higher message first hops down message by message
+The routine's "reach" (1–30) is the highest message (counted from the newest) up / down / random may go to – never
+more than the messages on screen.
     {"stay": 4, "at": 0.7}                                          sit on the target, following it as chat scrolls
     {"walk_top": 3, "speed": 60}                                    walk back and forth on top of the target
     {"hop_messages": 3, "height": 40, "duration": 0.55}             jump up from message to message
     {"peek": 2, "at": 0.8}                                          pop up from behind the target and sink again
     {"free": 2, "x": "mx + mw*p", "y": "my - sin(p*pi)*40"}         any path from formulas
     {"wait": 1}
+Any step may give "chance": 0–1 – it is skipped the other times, so the routine isn't the same every time.
 A character that is still on screen at the end walks off; then it waits "cooldown" seconds.
 """
 from __future__ import annotations
@@ -29,6 +34,7 @@ STATES_DEFAULT = {"go": "walk", "jump": "jump", "stay": "sit", "walk_top": "walk
                   "peek": "idle", "free": "walk", "wait": "idle"}
 FALLBACK = {"run": "walk", "fall": "jump", "land": "idle", "sit": "idle", "react": "idle", "jump": "walk"}
 NEEDS_TARGET = ("stay", "walk_top", "hop_messages", "peek")
+HOPS = ("target", "next", "up", "down", "random")           # go / jump args that need a message
 
 
 def state_art(mover: dict, state: str) -> dict:
@@ -78,6 +84,7 @@ class Runner:
         self.left_off = False
         self.skip = False
         self.state_t0 = 0.0                               # when the current animation state began
+        self.rat: Optional[float] = None                  # a random "at" after a jump to a random message
 
     # ── starting ──────────────────────────────────────────────────────────────
     def trigger(self, kinds: set, msg_id, boxes: List[Box], now: float, W: float, H: float) -> bool:
@@ -106,6 +113,7 @@ class Runner:
 
     def _start(self, tgt, now, W, H, boxes=()):
         self.active, self.target, self.si = True, tgt, 0
+        self.rat = None
         self.steps = list(self.r["steps"])
         self.left_off = False
         if self.x is None or self.x < -self.size or self.x > W + self.size:
@@ -116,6 +124,25 @@ class Runner:
     # ── helpers ───────────────────────────────────────────────────────────────
     def _box(self, boxes: List[Box]) -> Optional[Box]:
         return next((b for b in boxes if b.id == self.target), None)
+
+    def _at(self, st: dict) -> float:
+        return self.rat if self.rat is not None else st["at"]
+
+    def _hop(self, boxes: List[Box], mode: str):
+        """One message up or down from where it stands (never skipping any), inside the routine's reach."""
+        ids = [b.id for b in boxes]
+        i = ids.index(self.target) if self.target in ids else 0
+        top = min(int(self.r.get("reach", 30)), len(ids)) - 1
+        ways = []
+        if mode in ("up", "random") and i + 1 <= top and boxes[i + 1].y > self.size * 0.9:
+            ways.append(i + 1)
+        if mode in ("down", "random") and i - 1 >= 0:
+            ways.append(i - 1)
+        if ways:
+            self.target = ids[self.rnd.choice(ways)]
+        elif ids:
+            self.target = ids[min(i, len(ids) - 1)]          # nowhere to go: another spot on the same message
+        self.rat = self.rnd.uniform(0.2, 0.85)
 
     def _top(self, b: Box, at: float) -> Tuple[float, float]:
         s = self.size
@@ -131,6 +158,27 @@ class Runner:
         st = self.steps[self.si]
         k = st["kind"]
         floor = H - 2
+        if k in ("go", "jump", "hop_messages"):
+            self.rat = None
+        if st.get("chance", 1.0) < 1.0 and self.rnd.random() >= st["chance"]:
+            self.skip, self.dur = True, 0.0             # left out this time
+            return
+        if self.r.get("reach", 30) < 30 and k in ("go", "jump") and st["arg"] == "target" and boxes:
+            ids = [b.id for b in boxes]                 # with a reach: from the floor only onto the bottom message
+            on = self.target in ids and abs(self.y - boxes[ids.index(self.target)].y) < 4
+            if not on:
+                self.target = boxes[0].id
+        if k == "jump" and st["arg"] == "floor" and self.target is not None:
+            ids = [b.id for b in boxes]
+            i = ids.index(self.target) if self.target in ids else 0
+            if i > 0 and abs(self.y - boxes[i].y) < 4:          # standing high up: hop down one message at a time
+                down = {"kind": "jump", "arg": "down", "height": st["height"], "duration": st["duration"],
+                        "at": st["at"], "state": None, "chance": 1.0, "x": None, "y": None, "speed": 60.0}
+                self.steps[self.si:self.si] = [dict(down) for _ in range(i)]
+                st = self.steps[self.si]
+                k = st["kind"]
+        if k == "jump" and st["arg"] in ("up", "down", "random"):
+            self._hop(boxes, st["arg"])
         if k == "hop_messages":
             self.hops = int(st["arg"])
             self._next_hop(boxes)
@@ -149,16 +197,23 @@ class Runner:
             self.dur = st["duration"]
         else:
             self.dur = float(st["arg"]) if isinstance(st["arg"], (int, float)) else 1.0
-        needs = k in NEEDS_TARGET or (k in ("go", "jump") and st["arg"] in ("target", "next"))
+        needs = k in NEEDS_TARGET or (k in ("go", "jump") and st["arg"] in HOPS)
         self.skip = needs and b is None
 
-    def _abort(self, now, W, H):
-        """The target left the chat: drop to the floor and walk off."""
-        self.steps = [{"kind": "jump", "arg": "floor", "height": 20.0, "duration": 0.45, "at": 0.5, "state": "fall"},
+    def _abort(self, now, W, H, boxes=()):
+        """The target left the chat: hop onto the nearest message below (then down message by message), or drop to
+        the floor when there is none, and walk off."""
+        below = [b for b in boxes if b.y > self.y + 2]
+        self.steps = [{"kind": "jump", "arg": "floor", "height": 20.0, "duration": 0.5, "at": 0.5, "state": None},
                       {"kind": "go", "arg": "offscreen", "speed": 160.0, "at": 0.5, "state": None}]
-        self.si = 0
         self.target = None
-        self._begin(now, [], W, H)
+        if below:
+            near = min(below, key=lambda b: b.y - self.y)
+            self.target = near.id
+            self.steps.insert(0, {"kind": "jump", "arg": "target", "height": 16.0, "duration": 0.5, "at": 0.5, "state": None})
+            self.rat = max(0.2, min(0.85, (self.x - near.x) / max(1.0, near.w)))
+        self.si = 0
+        self._begin(now, list(boxes), W, H)
 
     def _next(self, now, boxes, W, H):
         self.si += 1
@@ -185,14 +240,14 @@ class Runner:
             k = st["kind"]
             if self.skip:                                      # its message isn't there (yet / any more)
                 if self.target is not None and self._box(boxes) is None and k != "hop_messages":
-                    self._abort(now, W, H)
+                    self._abort(now, W, H, boxes)
                 else:
                     self._next(now, boxes, W, H)
                 continue
             b = self._box(boxes)
-            needs = k in NEEDS_TARGET or (k in ("go", "jump") and st["arg"] in ("target", "next"))
+            needs = k in NEEDS_TARGET or (k in ("go", "jump") and st["arg"] in HOPS)
             if needs and b is None:                            # it scrolled away / was deleted meanwhile
-                self._abort(now, W, H)
+                self._abort(now, W, H, boxes)
                 continue
             t = now - self.st0
             p = min(1.0, t / self.dur) if self.dur > 0 else 1.0
@@ -205,13 +260,14 @@ class Runner:
                 if not st.get("state") and st["speed"] > 200:
                     state = "run"
             elif k in ("jump", "hop_messages"):
-                ex, ey = (self.sx, floor) if (k == "jump" and st["arg"] == "floor") else self._top(b, st["at"])
+                ex, ey = (self.sx, floor) if (k == "jump" and st["arg"] == "floor") else self._top(b, self._at(st))
                 self.x = self.sx + (ex - self.sx) * p
-                self.y = self.sy + (ey - self.sy) * p - st["height"] * 4 * p * (1 - p)
+                hgt = st["height"] * (0.45 if ey > self.sy + 4 else 1.0)    # a small hop going down, a real jump going up
+                self.y = self.sy + (ey - self.sy) * p - hgt * 4 * p * (1 - p)
                 if not st.get("state"):
                     state = "jump" if p < 0.5 else "fall"
             elif k == "stay":
-                self.x, self.y = self._top(b, st["at"])
+                self.x, self.y = self._top(b, self._at(st))
             elif k == "walk_top":
                 s = self.size
                 lo, hi = b.x + s / 2, b.x + max(s / 2, b.w - s / 2)
@@ -221,7 +277,7 @@ class Runner:
                 self.x = lo + span * (u if u <= 1 else 2 - u)
                 self.y = b.y
             elif k == "peek":
-                tx, ty = self._top(b, st["at"])
+                tx, ty = self._top(b, self._at(st))
                 self.x, self.y = tx, ty + self.size * (1 - math.sin(math.pi * p))
                 self.clip = ty
             elif k == "free":

@@ -390,6 +390,135 @@
    ]
   },
   {
+   "id": "lolitadiary",
+   "version": "1.0.0",
+   "min_app": "5.2",
+   "name": {
+    "en": "LolitaDiary",
+    "fa": "لولیتا دایری"
+   },
+   "author": "RetChat",
+   "theme": true,
+   "users": [],
+   "files": [
+    {
+     "name": "pack.json",
+     "size": 12905,
+     "sha256": "f7ca83a05579f4262ccaba0c5b689992b8f586bf514de88dee03d7de872cb5c3"
+    },
+    {
+     "name": "badge_mod.svg",
+     "size": 487,
+     "sha256": "584e2c8d3878196ac60c3441b87de17a875f51e4329a5e8527a3cc94b21ba9cc"
+    },
+    {
+     "name": "badge_sub.svg",
+     "size": 974,
+     "sha256": "fc9c65d8a7cb79869b3bc7f173f7fdc4e877091d74691a387357fe65bd98bfa7"
+    },
+    {
+     "name": "badge_vip.svg",
+     "size": 8441,
+     "sha256": "8ccd91178875de5c8c49e0f2e65d9cf125f46984894cf32a4395b52086cf9ab9"
+    },
+    {
+     "name": "bar_seeds.svg",
+     "size": 212,
+     "sha256": "ab389645af8b92fdc3fe35bb95610bb59ed42828307d823814a2f632e0081d82"
+    },
+    {
+     "name": "coat.svg",
+     "size": 17118,
+     "sha256": "d551ce51445e1cbc6d19cdb54d9d59aaeee001e278de9f96e95dabeb0f346676"
+    },
+    {
+     "name": "ears.webp",
+     "size": 20358,
+     "sha256": "23590db85f4a1390deabaa340332a7e5b15f5e365407612ea6b7bd263c084e5f"
+    },
+    {
+     "name": "ears_flower.webp",
+     "size": 29554,
+     "sha256": "b5d1a36ca579ad2ecd84dade5e968c0a97552427a1a776bc9cb50835d7b36908"
+    },
+    {
+     "name": "fawn_fall.webp",
+     "size": 36226,
+     "sha256": "49f8e866b9896e627eddd1e92066c160e6889a2ab34c2ca1f3c8911e34cce1a4"
+    },
+    {
+     "name": "fawn_hello.webp",
+     "size": 415524,
+     "sha256": "3a25af726f98b882a9cc1b260ccd26def3c2d334fe3d2baf53423288b490c79a"
+    },
+    {
+     "name": "fawn_idle.webp",
+     "size": 210642,
+     "sha256": "7f277652c6f2a9298c454077d366b82991bc62ac94da14eda29c37a41b05eb9a"
+    },
+    {
+     "name": "fawn_jump.webp",
+     "size": 79120,
+     "sha256": "664e6b4c8e5f2cc877459bfda6f6c65a98eb8c2e9ea130307c65e707457bc59d"
+    },
+    {
+     "name": "fawn_leap.webp",
+     "size": 77378,
+     "sha256": "ad8cf639e8b7a0d1f7624bfc711d941beb6b9f8db30c46a9361637edb2f713d9"
+    },
+    {
+     "name": "fawn_sit.webp",
+     "size": 197460,
+     "sha256": "e7e7e1622fd6f98a331afae04e75a46218906c0ec338d1bb48cd64b349a0009f"
+    },
+    {
+     "name": "fawn_walk.webp",
+     "size": 165238,
+     "sha256": "d09f4b9e0325b1281a05fd8ae0329eae07f029ef065dc97b93f9a591cb36a743"
+    },
+    {
+     "name": "flower.svg",
+     "size": 907,
+     "sha256": "649604a72794888297763bc710dff9ee7f166026c09a21efcb3a69bba1bbe0ad"
+    },
+    {
+     "name": "heart.svg",
+     "size": 236,
+     "sha256": "7b81d45048d10411b37e8098be4547c1a9710951f6e866d4766a66085e385acc"
+    },
+    {
+     "name": "hills.svg",
+     "size": 23751,
+     "sha256": "7c7e568ab6e03c86af0e5a635e5db09a547508347be6e0bb2e1e10be52f4c03a"
+    },
+    {
+     "name": "icon.webp",
+     "size": 5810,
+     "sha256": "59c64c8b5e3326d291810ae3bebe67ac07e5f56be38df5dccce8edc7f3400e6b"
+    },
+    {
+     "name": "seeds.svg",
+     "size": 209,
+     "sha256": "4ebb76e5126a632aae7f8d44105e14f64ad2f1a76045f1be7063b28e90abc204"
+    },
+    {
+     "name": "spots.svg",
+     "size": 8336,
+     "sha256": "d5603dcd966f99beede7e9f43b19307fc34888c172b5cc363907e2eb0a15e625"
+    },
+    {
+     "name": "sprig.svg",
+     "size": 2418,
+     "sha256": "f25a33d7d1921e237b61530cb5d32c3f32e56ca182f783d75a51d6c68f65a143"
+    },
+    {
+     "name": "strawberry.svg",
+     "size": 2200,
+     "sha256": "9923eb87ce2e520a361be57af0d6a156d95e964941c252ed67f548bf9a4e34d2"
+    }
+   ]
+  },
+  {
    "id": "miss_dawn",
    "version": "1.0.0",
    "min_app": "5.0",

@@ -8,6 +8,8 @@ is in use (any platform, both layouts, both directions):
 * ``tvgirl``  (ttvgirl)  – creepy TV-headed girl: static, scanlines, a rolling bar, flicker and glitches,
   and every few seconds a wide smile on the TV screen.
 * ``sausage`` (r3stive)  – a cartoon sausage that dances and laughs, with "haha" bubbles and a candy border.
+* ``lolita`` (lolitadiary, Kick only) – strawberry-milk pink with fawn spots, a soft light passing over, and
+  her own animated anime picture with fawn ears (blinks, twitches an ear, eats a strawberry, smiles).
 
 The other artwork is drawn here with QPainter paths (the OBS page draws the same characters in SVG/CSS
 and shows the same GIF).
@@ -51,8 +53,12 @@ SPECIAL_USERS = {
 SITE_USERS = {
     "aparat": {"ttvgiri": "tvgirl"},              # TTVGirl's Aparat account
     "twitch": {"ttvgirl_": "tvgirl"},             # TTVGirl's Twitch account
+    "kick": {"lolitadiary": "lolita"},             # LolitaDiary (only her Kick account)
 }
-KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion", "chair")
+KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion", "chair", "lolita")
+
+# a bigger character strip for these looks (a detailed picture needs the room)
+BIGGER = {"lolita": 1.3}
 
 # the detective's lines – always English (also when RetChat is in Persian)
 DETECTIVE_LINES = ("Interesting...", "I already knew.", "Obviously.", "Case closed.", "Hmm... clever.")
@@ -97,7 +103,7 @@ def strip_width(kind: Optional[str], fs: float, bubbles: bool) -> float:
         return 0.0
     if packs.is_pack_fx(kind):
         return pr.strip_width(kind, fs, bubbles)
-    return float(round(fs * (3.9 if bubbles else 2.8)))
+    return float(round(fs * (3.9 if bubbles else 2.8) * BIGGER.get(kind, 1.0)))
 
 
 def min_height(kind: Optional[str], fs: float, bubbles: bool) -> float:
@@ -105,7 +111,7 @@ def min_height(kind: Optional[str], fs: float, bubbles: bool) -> float:
         return 0.0
     if packs.is_pack_fx(kind):
         return pr.min_height(kind, fs, bubbles)
-    return float(round(fs * (5.0 if bubbles else 3.4)))
+    return float(round(fs * (5.0 if bubbles else 3.4) * BIGGER.get(kind, 1.0)))
 
 
 def _say_font(fs: float) -> QFont:
@@ -186,6 +192,8 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
         _under_scorpion(p, shape, body_path, body, now, seed)
     elif kind == "chair":
         _under_chair(p, shape, body_path, body, now, seed)
+    elif kind == "lolita":
+        _under_lolita(p, shape, body_path, body, now, seed)
     p.restore()
 
 
@@ -332,6 +340,8 @@ def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, 
         art.draw_hamid(p, QRectF(strip.left() - strip.width() * 0.1, strip.top(), strip.width() * 1.2, strip.height()), now, seed)
     elif kind == "chair":
         _in_box(p, cx, base, sc, False, lambda: art.draw_chair(p, now, seed))
+    elif kind == "lolita":
+        _in_box(p, cx, base, sc, False, lambda: art.draw_lolita(p, now, seed))
     p.restore()
 
 
@@ -1084,3 +1094,40 @@ def _under_chair(p, shape, body_path, body, now, seed):
     pen.setDashPattern([2.5, 2.0])
     p.setPen(pen)
     p.drawRoundedRect(body.adjusted(3.5, 3.5, -3.5, -3.5), 5, 5)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# lolitadiary: strawberry-milk pink with fawn spots, her animated picture (the one strawberry is in her hands)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _under_lolita(p, shape, body_path, body, now, seed):
+    g = QLinearGradient(body.topLeft(), body.bottomRight())
+    g.setColorAt(0, _c("#ff8fb1", 0.84))
+    g.setColorAt(1, _c("#f39a5c", 0.76))
+    p.fillPath(shape, QBrush(g))
+    p.save()
+    p.setClipPath(body_path)
+    p.setPen(Qt.PenStyle.NoPen)
+    rnd = random.Random(int(seed * 7919))
+    n = max(5, min(28, int(body.width() * body.height() / 700)))
+    for _ in range(n):                                  # fawn spots
+        x = body.left() + rnd.random() * body.width()
+        y = body.top() + rnd.random() * body.height()
+        r = 1.5 + rnd.random() * 1.8
+        p.setBrush(_c("#fff6ee", 0.3))
+        p.drawEllipse(QPointF(x, y), r, r * 0.8)
+    # a soft light passing over, like milk
+    ph = _wave(now, 5.0, seed)
+    x = body.left() - 50 + ph * (body.width() + 100)
+    lg = QLinearGradient(QPointF(x - 40, 0), QPointF(x + 40, 0))
+    lg.setColorAt(0, _c("#ffffff", 0))
+    lg.setColorAt(0.5, _c("#ffffff", 0.1))
+    lg.setColorAt(1, _c("#ffffff", 0))
+    p.fillRect(body, QBrush(lg))
+    p.restore()
+    pulse = 0.6 + 0.3 * math.sin(now * 2.2 + seed * 6)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(_c("#ff8fb1", 0.3 * pulse), 5))
+    p.drawPath(shape)
+    p.setPen(QPen(_c("#ffd3df", 0.95), 1.6))
+    p.drawPath(shape)

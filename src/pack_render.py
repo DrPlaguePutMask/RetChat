@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QImageReader, QLinearGradient, QPainter,
-                         QPainterPath, QPen, QPixmap)
+                         QPainterPath, QPen, QPixmap, QTransform)
 from PyQt6.QtSvg import QSvgRenderer
 
 import i18n
@@ -411,6 +411,37 @@ def tile(fx: str, part: str) -> Optional[QPixmap]:
     return pixmap(pack, name, 0.0, w * sc, h * sc, 1.0)
 
 
+def texture_drift(fx: str) -> Optional[Tuple[float, float]]:
+    """(x, y) px/s when the box texture moves (theme.textures.drift), else None – then it is drawn live."""
+    th = packs.theme_of_fx(fx)
+    d = th["textures"].get("drift") if th else None
+    return (float(d[0]), float(d[1])) if d and (d[0] or d[1]) and th["textures"]["box"] else None
+
+
+def paint_texture_live(p: QPainter, fx: str, body_path: QPainterPath, body: QRectF, tex: float, seed: float = 0.0):
+    """The moving box texture (each message a little out of step, so they don't look stamped)."""
+    d = texture_drift(fx)
+    pm = tile(fx, "body") if d else None
+    if pm is None:
+        return
+    op = min(1.0, tex * texture_opacity(fx) / 0.5)
+    if op <= 0.01:
+        return
+    t = time.time() % 100000 + seed * 97.0
+    b = QBrush(pm)
+    b.setTransform(QTransform.fromTranslate(body.left() + (t * d[0]) % pm.width(), body.top() + (t * d[1]) % pm.height()))
+    p.save()
+    p.setClipPath(body_path, Qt.ClipOperation.IntersectClip)
+    p.setOpacity(p.opacity() * op)
+    p.fillRect(body, b)
+    p.restore()
+
+
+def texture_scatter(fx: str) -> bool:
+    th = packs.theme_of_fx(fx)
+    return bool(th and th["textures"].get("scatter"))
+
+
 def texture_opacity(fx: str) -> float:
     th = packs.theme_of_fx(fx)
     return th["textures"]["opacity"] if th else 0.5
@@ -462,22 +493,63 @@ def decor_live(fx: str) -> bool:
     return bool(th) and any(_decor_moves(d) for d in th["decor"])
 
 
+def decor_for(decor: list, seed: float) -> list:
+    """The decor this message shows → [(decor, slide 0–1, phase 0–1)].  A *group* shows one of its pictures,
+    *chance* leaves some messages without, *slide* moves it along its edge, *phase* "random" starts its animation at
+    another moment – so the messages don't all look the same (picked once per message from its seed)."""
+    if not any(d.get("group") or d.get("chance", 1) < 1 or d.get("slide") or d.get("phase") == "random" for d in decor):
+        return [(d, 0.0, 0.0) for d in decor]
+    rnd = random.Random(int(seed * 1_000_003) + 17)
+    chosen = {}
+    for i, d in enumerate(decor):
+        if d.get("group"):
+            chosen.setdefault(d["group"], []).append(i)
+    chosen = {g: rnd.choice(ix) for g, ix in chosen.items()}
+    out = []
+    for i, d in enumerate(decor):
+        r1, r2, r3 = rnd.random(), rnd.random(), rnd.random()      # always three draws: picks stay put
+        if d.get("group") and chosen[d["group"]] != i:
+            continue
+        if r1 >= d.get("chance", 1):
+            continue
+        out.append((d, r2 * d.get("slide", 0.0), r3 if d.get("phase") == "random" else 0.0))
+    return out
+
+
+def _slid(r: QRectF, anchor: str, area: QRectF, slide: float, rtl: bool) -> QRectF:
+    """Move a decor rect along its edge by *slide* (0–1) of the free room, away from its corner."""
+    if not slide or anchor.startswith("stretch"):
+        return r
+    a = anchor
+    if rtl:
+        a = a.replace("left", "§").replace("right", "left").replace("§", "right")
+    free = max(0.0, area.width() - r.width())
+    if a.endswith("left"):
+        return r.translated(slide * free, 0)
+    if a.endswith("right"):
+        return r.translated(-slide * free, 0)
+    if a in ("top", "bottom", "center"):
+        return r.translated((slide - 0.5) * free * 0.9, 0)
+    return r
+
+
 def paint_decor(p: QPainter, fx: str, tab_path: QPainterPath, body_path: QPainterPath, tab: QRectF, body: QRectF,
-                rtl: bool, tex: float, moving: bool):
+                rtl: bool, tex: float, moving: bool, seed: float = 0.0):
     """The pictures stuck to a message: the still ones (moving=False) or the animated ones, behind the text."""
     th = packs.theme_of_fx(fx)
     pack = packs.pack_of_fx(fx)
     if not th:
         return
     now = time.time()
-    for d in th["decor"]:
+    for d, slide, ph in decor_for(th["decor"], seed):
         if _decor_moves(d) != moving:
             continue
         area, clip = (tab, tab_path) if d["on"] == "tab" else (body, body_path)
         aw, ah = art_size(pack, d["art"])
+        t = now + ph * 7.0
         if d["anchor"].startswith("stretch"):
             r = _anchor_rect(d["anchor"], area, 0, d["size"], rtl, d["inside"])
-            pm = pixmap(pack, d["art"], now, r.width(), r.height())
+            pm = pixmap(pack, d["art"], t, r.width(), r.height())
             if pm is None:
                 continue
             p.save()
@@ -489,22 +561,22 @@ def paint_decor(p: QPainter, fx: str, tab_path: QPainterPath, body_path: QPainte
             continue
         h = d["size"]
         w = h * aw / max(1.0, ah)
-        r = _anchor_rect(d["anchor"], area, w, h, rtl, d["inside"])
-        dx, dy, rot, sc, op = motion_at(d["motion"], now)
+        r = _slid(_anchor_rect(d["anchor"], area, w, h, rtl, d["inside"]), d["anchor"], area, slide, rtl)
+        dx, dy, rot, sc, op = motion_at(d["motion"], t, ph)
         p.save()
         if d["inside"]:
             p.setClipPath(clip, Qt.ClipOperation.IntersectClip)
-        draw_at(p, pixmap(pack, d["art"], now, w, h), r.center().x() + dx, r.center().y() + dy,
+        draw_at(p, pixmap(pack, d["art"], t, w, h), r.center().x() + dx, r.center().y() + dy,
                 mirror=rtl and d["mirror_rtl"], rot=rot, scale=sc, opacity=d["opacity"] * op * tex)
         p.restore()
 
 
 def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPainterPath, body_path: QPainterPath,
-                 tab: QRectF, body: QRectF, rtl: bool, tex: float):
+                 tab: QRectF, body: QRectF, rtl: bool, tex: float, seed: float = 0.0):
     th = packs.theme_of_fx(fx)
     if not th:
         return
-    paint_decor(p, fx, tab_path, body_path, tab, body, rtl, tex, moving=False)
+    paint_decor(p, fx, tab_path, body_path, tab, body, rtl, tex, moving=False, seed=seed)
     bw = max(0.0, float(th["border_width"]))
     p.setBrush(Qt.BrushStyle.NoBrush)
     if th["outline"]:

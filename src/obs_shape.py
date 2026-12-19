@@ -45,7 +45,14 @@ function shBox(w,hb,tw,t,rtl){const bx=SH.box;if(bx.path_js)return shPath(bx.pat
   const c=Object.assign({},bx.corners,{ts:['square',0]});return shRect(c,w,hb,w-tw)}
 function shPoly(pts,width,rtl,slant,oy,H){return 'polygon('+pts.map(([x,y])=>{if(slant)x+=slant*(1-(y+oy)/H);if(rtl)x=width-x;
   return x.toFixed(2)+'px '+y.toFixed(2)+'px'}).join(',')+')'}
-function shApply(d){if(!SH||!d.isConnected)return;const head=d.querySelector('.head'),box=d.querySelector('.box');if(!head||!box)return;
+// theme.shape.variants: each message keeps one corner set of its own (msg_shape.variant)
+function shApply(d){if(!SH||!d.isConnected)return;const S0=SH,V=SH.variants;
+  if(V&&V.length){if(d._shsrc!==S0){if(d._shv==null)d._shv=Math.floor(Math.random()*V.length);const v=V[d._shv%V.length];
+      d._shs=Object.assign({},S0,{box:v.box?Object.assign({},S0.box,{corners:Object.assign({},S0.box.corners,v.box)}):S0.box,
+        tab:v.tab?Object.assign({},S0.tab,{corners:Object.assign({},S0.tab.corners,v.tab)}):S0.tab});d._shsrc=S0}
+    SH=d._shs}
+  try{shApply0(d)}finally{SH=S0}}
+function shApply0(d){const head=d.querySelector('.head'),box=d.querySelector('.box');if(!head||!box)return;
   const rtl=d.getAttribute('dir')==='rtl',t=performance.now()/1000%3600,tw=head.offsetWidth,th=head.offsetHeight,w=box.offsetWidth,hb=box.offsetHeight;
   if(!tw||!w)return;const H=th-1+hb,sl=SH.box.slant||0;
   if(SH.tab.full){d.style.setProperty('--shth',th+'px');head.style.clipPath=SH.tab.bar?shPoly(shRect(Object.assign({},SH.tab.corners,{be:['square',0],bs:['square',0]}),tw,th,null),tw,rtl,sl,0,H):'';      // one card (its box is behind the name)

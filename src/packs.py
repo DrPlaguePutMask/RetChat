@@ -551,7 +551,7 @@ def _routine(c: _Check, v, where: str) -> Optional[dict]:
         if kind == "go":
             arg = c.choice(arg, ("target", "offscreen", "floor"), "target", f"{w}.go")
         elif kind == "jump":
-            arg = c.choice(arg, ("target", "floor", "next"), "target", f"{w}.jump")
+            arg = c.choice(arg, ("target", "floor", "next", "up", "down", "random"), "target", f"{w}.jump")
         elif kind == "hop_messages":
             arg = int(c.num(arg, 1, 10, 2, f"{w}.hop_messages"))
         else:
@@ -561,7 +561,8 @@ def _routine(c: _Check, v, where: str) -> Optional[dict]:
                 "speed": c.num(st.get("speed"), 5, 900, 140 if kind == "go" else 60, f"{w}.speed"),
                 "height": c.num(st.get("height"), 0, 400, 50 if kind == "jump" else 40, f"{w}.height"),
                 "duration": c.num(st.get("duration"), 0.1, 5, 0.6 if kind == "jump" else 0.55, f"{w}.duration"),
-                "at": c.num(st.get("at"), 0, 1, 0.7, f"{w}.at"), "x": None, "y": None}
+                "at": c.num(st.get("at"), 0, 1, 0.7, f"{w}.at"), "x": None, "y": None,
+                "chance": c.num(st.get("chance"), 0, 1, 1, f"{w}.chance")}
         if kind == "free":
             for key in ("x", "y"):
                 if st.get(key) is not None:
@@ -576,7 +577,8 @@ def _routine(c: _Check, v, where: str) -> Optional[dict]:
         return None
     return {"when": when, "target": c.choice(v.get("target"), ch.TARGETS, "self", f"{where}.target"),
             "cooldown": c.num(v.get("cooldown"), 0, 600, 6, f"{where}.cooldown"),
-            "chance": c.num(v.get("chance"), 0, 1, 1, f"{where}.chance"), "steps": steps}
+            "chance": c.num(v.get("chance"), 0, 1, 1, f"{where}.chance"),
+            "reach": int(c.num(v.get("reach"), 1, 30, 30, f"{where}.reach")), "steps": steps}
 
 
 def _decor(c: _Check, v, where: str) -> List[dict]:
@@ -598,7 +600,12 @@ def _decor(c: _Check, v, where: str) -> List[dict]:
                     "opacity": c.num(d.get("opacity"), 0, 1, 0.85, f"{w}.opacity"),
                     "inside": bool(d.get("inside", True)),
                     "mirror_rtl": bool(d.get("mirror_rtl", True)),
-                    "motion": _motion(c, d.get("motion"), f"{w}.motion")})
+                    "motion": _motion(c, d.get("motion"), f"{w}.motion"),
+                    # variety (5.2): so the messages don't all look the same
+                    "group": str(d.get("group") or "")[:24],          # one of the decors with this group per message
+                    "chance": c.num(d.get("chance"), 0, 1, 1, f"{w}.chance"),     # share of messages that show it
+                    "slide": c.num(d.get("slide"), 0, 1, 0, f"{w}.slide"),        # random spot along its edge
+                    "phase": c.choice(d.get("phase"), ("same", "random"), "same", f"{w}.phase")})
     return out
 
 
@@ -677,7 +684,11 @@ def _theme(c: _Check, t: dict) -> dict:
                       "spacing": c.num(nf.get("spacing"), -10, 40, 0, "theme.name_font.spacing")},
         "textures": {"box": c.image(tex.get("box"), "theme.textures.box"),
                      "tab": c.image(tex.get("tab"), "theme.textures.tab"),
-                     "opacity": c.num(tex.get("opacity"), 0, 1, 0.5, "theme.textures.opacity")},
+                     "opacity": c.num(tex.get("opacity"), 0, 1, 0.5, "theme.textures.opacity"),
+                     # 5.2: the box texture slowly moves, [x, y] px per second
+                     "drift": list(c.pair(tex.get("drift"), -40, 40, (0.0, 0.0), "theme.textures.drift")),
+                     # 5.2: each message starts at its own random spot of the box tile (no two look alike)
+                     "scatter": bool(tex.get("scatter", False))},
         "icon": c.image(t.get("icon"), "theme.icon"),
         "background": {"gradient": [c.color(g, "#000000", "theme.background.gradient") for g in
                                     (bg.get("gradient") or [])[:4]] if isinstance(bg.get("gradient"), list) else [],

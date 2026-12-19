@@ -1,0 +1,737 @@
+{
+ "format": 1,
+ "id": "lolitadiary",
+ "version": "1.0.0",
+ "min_app": "5.2",
+ "name": {
+  "en": "LolitaDiary",
+  "fa": "لولیتا دایری"
+ },
+ "author": "RetChat",
+ "category": "streamer",
+ "theme": {
+  "colors": {
+   "text": "#fff3e8",
+   "name": "#4a2216",
+   "box": "#b04a6c",
+   "tab": "#e47c3c",
+   "border": "#ffd3df",
+   "background": "#f6c3cf",
+   "box_opacity": 0.94
+  },
+  "shape": {
+   "radius": 16,
+   "border_width": 1.8,
+   "glow": {
+    "color": "#ff8fb1",
+    "strength": 0.3,
+    "pulse": 0
+   },
+   "box": {
+    "corners": {
+     "all": 16
+    },
+    "padding": [
+     8,
+     15
+    ]
+   },
+   "tab": {
+    "corners": {
+     "top-start": 14,
+     "top-end": 14
+    },
+    "padding": [
+     4,
+     14
+    ],
+    "extra": 6
+   },
+   "avatar": {
+    "shape": "circle",
+    "size": 1.06,
+    "ring": 2
+   },
+   "gap": 13,
+   "compact_radius": 12,
+   "variants": [
+    {},
+    {
+     "box": {
+      "corners": {
+       "bottom-end": 26,
+       "bottom-start": 9
+      }
+     },
+     "tab": {
+      "corners": {
+       "top-end": 20
+      }
+     }
+    },
+    {
+     "box": {
+      "corners": {
+       "top-end": 24,
+       "bottom-end": 8,
+       "bottom-start": 22
+      }
+     },
+     "tab": {
+      "corners": {
+       "top-start": 20,
+       "top-end": 8
+      }
+     }
+    },
+    {
+     "box": {
+      "corners": {
+       "all": 22
+      }
+     },
+     "tab": {
+      "corners": {
+       "top-start": 9,
+       "top-end": 18
+      }
+     }
+    }
+   ]
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.75,
+    "y": "(1-bounce(clamp(p*1.1)))*-24",
+    "scale": "0.88+0.12*ease_out(p)",
+    "opacity": "clamp(p*4)"
+   },
+   "stack": {
+    "duration": 0.4,
+    "ease": "back(p)"
+   },
+   "exit": {
+    "duration": 0.5,
+    "y": "-ease_in(p)*20",
+    "scale": "1-0.12*ease_in(p)",
+    "opacity": "1-ease_in(p)"
+   },
+   "react": [
+    {
+     "on": [
+      "donate",
+      "sub",
+      "gift",
+      "raid"
+     ],
+     "target": "self",
+     "duration": 1.0,
+     "y": "-abs(sin(p*pi*3))*9*(1-p)"
+    },
+    {
+     "on": [
+      "trigger",
+      "burst"
+     ],
+     "target": "self",
+     "duration": 0.6,
+     "scale": "1+sin(p*pi)*0.05"
+    }
+   ]
+  },
+  "badges": {
+   "size": 1.25,
+   "style": "plain",
+   "images": {
+    "subscriber": "badge_sub.svg",
+    "founder": "badge_sub.svg",
+    "vip": "badge_vip.svg",
+    "broadcaster": "badge_vip.svg",
+    "moderator": "badge_mod.svg"
+   },
+   "motion": {
+    "type": "bob",
+    "amount": 2,
+    "speed": 6
+   }
+  },
+  "counters": {
+   "outline": "#ffd3df",
+   "fill": "#8f3756e6",
+   "text": "#fff3e8",
+   "accent": "#ff8fb1",
+   "accent2": "#e8803a",
+   "accent_text": "#3a1d12",
+   "total_outline": "#ffe0e8",
+   "radius": 14,
+   "glow": true
+  },
+  "events": {
+   "box": "#b04a6cf2",
+   "box2": "#8f3756f2",
+   "border": "#ffd3df",
+   "border_width": 1.8,
+   "text": "#fff3e8",
+   "name": "#ffd3a6",
+   "corners": "round",
+   "radius": 18,
+   "texture": "spots.svg",
+   "texture_opacity": 0.7,
+   "glow": 0.45,
+   "glow_color": "#ff8fb1",
+   "font": "Trebuchet MS",
+   "bar_width": 0
+  },
+  "bars": {
+   "track": "#8f3756e6",
+   "palette": [
+    "#ff8fb1",
+    "#e8803a",
+    "#f7c873",
+    "#ea3a52"
+   ],
+   "fill2": "#ffc2d4",
+   "border": "#ffd3df",
+   "border_width": 1.6,
+   "shape": "round",
+   "texture": "bar_seeds.svg",
+   "texture_opacity": 0.35,
+   "glow": 0.4,
+   "glow_color": "#ff8fb1",
+   "label": "#4a1a2a",
+   "font": "Trebuchet MS",
+   "gloss": true,
+   "complete": "jelly",
+   "complete_image": "strawberry.svg"
+  },
+  "games": {
+   "box": "#8f3756f5",
+   "box2": "#b04a6cf5",
+   "border": "#ffd3df",
+   "border_width": 1.8,
+   "text": "#fff3e8",
+   "muted": "#f3c2d0",
+   "poll": "#ff8fb1",
+   "raffle": "#f0a35e",
+   "win": "#ffd36e",
+   "options": [
+    "#ff8fb1",
+    "#e8803a",
+    "#f7c873",
+    "#ea3a52",
+    "#9fd48a",
+    "#c9a0ff"
+   ],
+   "texture": "spots.svg",
+   "texture_opacity": 0.6,
+   "tint": false
+  },
+  "name_font": {
+   "family": "Trebuchet MS",
+   "weight": 700,
+   "italic": false,
+   "caps": false,
+   "spacing": 1
+  },
+  "textures": {
+   "box": "spots.svg",
+   "tab": "seeds.svg",
+   "opacity": 1.0,
+   "scatter": true
+  },
+  "decor": [
+   {
+    "sheet": "ears.webp",
+    "frames": 24,
+    "columns": 6,
+    "fps": 12,
+    "on": "tab",
+    "anchor": "top-left",
+    "size": 30,
+    "opacity": 1,
+    "inside": false,
+    "group": "tab",
+    "slide": 0.8,
+    "phase": "random",
+    "chance": 0.75
+   },
+   {
+    "sheet": "ears_flower.webp",
+    "frames": 24,
+    "columns": 6,
+    "fps": 12,
+    "on": "tab",
+    "anchor": "top-left",
+    "size": 30,
+    "opacity": 1,
+    "inside": false,
+    "group": "tab",
+    "slide": 0.8,
+    "phase": "random",
+    "chance": 0.75
+   },
+   {
+    "image": "sprig.svg",
+    "on": "tab",
+    "anchor": "top-left",
+    "size": 30,
+    "opacity": 1,
+    "inside": false,
+    "group": "berry",
+    "slide": 0.8,
+    "phase": "random",
+    "chance": 0.8,
+    "motion": [
+     {
+      "t": 0,
+      "rotate": -4
+     },
+     {
+      "t": 0.5,
+      "rotate": 4
+     },
+     {
+      "t": 1,
+      "rotate": -4
+     }
+    ]
+   },
+   {
+    "image": "strawberry.svg",
+    "on": "box",
+    "anchor": "bottom-right",
+    "size": 21,
+    "opacity": 1,
+    "inside": false,
+    "group": "berry",
+    "slide": 0.35,
+    "phase": "random",
+    "chance": 0.8,
+    "motion": [
+     {
+      "t": 0,
+      "rotate": -12,
+      "y": 0
+     },
+     {
+      "t": 0.25,
+      "rotate": 0,
+      "y": -2.5
+     },
+     {
+      "t": 0.5,
+      "rotate": 12,
+      "y": 0
+     },
+     {
+      "t": 0.75,
+      "rotate": 0,
+      "y": -2.5
+     },
+     {
+      "t": 1,
+      "rotate": -12,
+      "y": 0
+     }
+    ]
+   },
+   {
+    "image": "flower.svg",
+    "on": "box",
+    "anchor": "top-right",
+    "size": 17,
+    "opacity": 1,
+    "inside": false,
+    "chance": 0.3,
+    "phase": "random",
+    "motion": {
+     "type": "spin",
+     "speed": 3
+    }
+   }
+  ],
+  "icon": "icon.webp",
+  "background": {
+   "gradient": [
+    "#fde3e9",
+    "#f9cbd6",
+    "#f3b3c3"
+   ],
+   "layers": [
+    {
+     "image": "coat.svg",
+     "anchor": "tile",
+     "opacity": 0.9
+    },
+    {
+     "image": "hills.svg",
+     "anchor": "bottom",
+     "height": 0.17,
+     "opacity": 1
+    }
+   ],
+   "particles": [
+    {
+     "image": "strawberry.svg",
+     "count": 5,
+     "size": [
+      13,
+      20
+     ],
+     "direction": "down",
+     "speed": [
+      12,
+      24
+     ],
+     "spin": 30,
+     "fade": true,
+     "opacity": 0.9
+    },
+    {
+     "image": "heart.svg",
+     "count": 4,
+     "size": [
+      7,
+      12
+     ],
+     "direction": "up",
+     "speed": [
+      8,
+      15
+     ],
+     "fade": true,
+     "opacity": 0.55
+    },
+    {
+     "image": "flower.svg",
+     "count": 3,
+     "size": [
+      8,
+      12
+     ],
+     "direction": "float",
+     "speed": [
+      4,
+      8
+     ],
+     "spin": 20,
+     "fade": true,
+     "opacity": 0.7
+    }
+   ],
+   "movers": [
+    {
+     "art": {
+      "sheet": "fawn_idle.webp",
+      "frames": 36,
+      "columns": 6,
+      "fps": 12
+     },
+     "size": 66,
+     "path": "routine",
+     "face": "right",
+     "flip": true,
+     "opacity": 1,
+     "states": {
+      "walk": {
+       "sheet": "fawn_walk.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 16
+      },
+      "run": {
+       "sheet": "fawn_leap.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 16
+      },
+      "idle": {
+       "sheet": "fawn_idle.webp",
+       "frames": 36,
+       "columns": 6,
+       "fps": 12
+      },
+      "sit": {
+       "sheet": "fawn_sit.webp",
+       "frames": 36,
+       "columns": 6,
+       "fps": 12
+      },
+      "jump": {
+       "sheet": "fawn_jump.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 20,
+       "loop": false
+      },
+      "fall": {
+       "sheet": "fawn_fall.webp",
+       "frames": 6,
+       "columns": 6,
+       "fps": 12
+      }
+     },
+     "routine": {
+      "when": [
+       "always"
+      ],
+      "target": "newest",
+      "cooldown": 4,
+      "chance": 1,
+      "reach": 4,
+      "steps": [
+       {
+        "go": "target",
+        "speed": 110
+       },
+       {
+        "jump": "target",
+        "height": 60,
+        "duration": 0.6
+       },
+       {
+        "stay": 3.2
+       },
+       {
+        "jump": "random",
+        "height": 46,
+        "duration": 0.6
+       },
+       {
+        "stay": 2.6,
+        "chance": 0.7
+       },
+       {
+        "walk_top": 2.2,
+        "speed": 38,
+        "chance": 0.6
+       },
+       {
+        "jump": "random",
+        "height": 46,
+        "duration": 0.6
+       },
+       {
+        "stay": 3.0
+       },
+       {
+        "jump": "random",
+        "height": 46,
+        "duration": 0.6,
+        "chance": 0.6
+       },
+       {
+        "wait": 1.4,
+        "chance": 0.6
+       },
+       {
+        "jump": "random",
+        "height": 46,
+        "duration": 0.6,
+        "chance": 0.5
+       },
+       {
+        "stay": 2.4
+       },
+       {
+        "jump": "floor",
+        "height": 34,
+        "duration": 0.6
+       },
+       {
+        "go": "offscreen",
+        "speed": 260
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "The fawn leaps by",
+     "fa": "بچه‌آهو می‌پرد"
+    },
+    "duration": 3.0,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "fawn_leap.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 16,
+       "from": "random-side",
+       "to": "right",
+       "y": 0.62,
+       "size": 120,
+       "route": "hop",
+       "face": "right",
+       "flip": true,
+       "length": 2.6
+      }
+     },
+     {
+      "burst": {
+       "image": "strawberry.svg",
+       "count": 10,
+       "speed": [
+        120,
+        300
+       ],
+       "size": [
+        14,
+        24
+       ],
+       "spin": 220,
+       "gravity": 480,
+       "at": 0.3,
+       "length": 1.6
+      }
+     },
+     {
+      "burst": {
+       "image": "heart.svg",
+       "count": 8,
+       "speed": [
+        60,
+        160
+       ],
+       "size": [
+        9,
+        16
+       ],
+       "spin": 0,
+       "gravity": -80,
+       "at": 0.35,
+       "length": 1.6
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Strawberry shower",
+     "fa": "باران توت‌فرنگی"
+    },
+    "duration": 2.8,
+    "steps": [
+     {
+      "flash": {
+       "color": "#ff8fb1",
+       "strength": 0.12,
+       "length": 0.4
+      }
+     },
+     {
+      "burst": {
+       "image": "strawberry.svg",
+       "count": 26,
+       "speed": [
+        150,
+        420
+       ],
+       "size": [
+        14,
+        30
+       ],
+       "spin": 300,
+       "gravity": 520,
+       "length": 2.2
+      }
+     },
+     {
+      "burst": {
+       "image": "flower.svg",
+       "count": 10,
+       "speed": [
+        80,
+        220
+       ],
+       "size": [
+        10,
+        16
+       ],
+       "spin": 180,
+       "gravity": 200,
+       "at": 0.1,
+       "length": 2.0
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "Sweet!",
+        "fa": "شیرین!"
+       },
+       "color": "#fff3e8",
+       "outline": "#c2385c",
+       "size": 42,
+       "pop": true,
+       "at": 0.15,
+       "length": 2.2
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Hello from the fawn",
+     "fa": "سلام بچه‌آهو"
+    },
+    "duration": 3.4,
+    "steps": [
+     {
+      "ring": {
+       "color": "#ff8fb1",
+       "max_radius": 220,
+       "width": 5,
+       "length": 0.7
+      }
+     },
+     {
+      "sprite": {
+       "sheet": "fawn_hello.webp",
+       "frames": 48,
+       "columns": 8,
+       "fps": 12,
+       "from": "center",
+       "to": "center",
+       "y": 0.55,
+       "size": 190,
+       "flip": false,
+       "length": 3.3,
+       "motion": {
+        "type": "bob",
+        "amount": 4,
+        "speed": 5
+       }
+      }
+     },
+     {
+      "burst": {
+       "image": "heart.svg",
+       "count": 14,
+       "speed": [
+        70,
+        200
+       ],
+       "size": [
+        10,
+        20
+       ],
+       "spin": 0,
+       "gravity": -60,
+       "at": 0.8,
+       "length": 1.8
+      }
+     }
+    ]
+   }
+  ],
+  "rain": {
+   "image": "strawberry.svg",
+   "size": 30
+  }
+ }
+}

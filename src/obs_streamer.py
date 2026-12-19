@@ -418,3 +418,33 @@ setInterval(()=>{if(!document.querySelector('.chsp'))return;const t=performance.
   document.documentElement.style.setProperty('--cfx',((i%12)/11*100)+'%');
   document.documentElement.style.setProperty('--cfy',(Math.floor(i/12)/3*100)+'%')},45);
 """
+
+
+# ── lolitadiary (Kick): strawberry-milk pink, fawn spots, her animated picture ──────────────────────────────
+# 15 frames in logo/lolita_girl.png (5 × 3), played by the same timeline as the app (streamer_art.LOLITA_SEQ)
+from streamer_art import LOLITA_SEQ  # noqa: E402
+LOLITA_CSS = r"""
+/* special message: lolitadiary – strawberry-milk pink with fawn spots, her animated picture */
+.sp-lolita .sptint{overflow:hidden;border:1.6px solid #ffd3df;box-shadow:0 0 7px rgba(255,143,177,.45);
+  background:radial-gradient(circle at 12px 10px,rgba(255,246,238,.3) 0 2.2px,transparent 2.8px),
+    radial-gradient(circle at 34px 27px,rgba(255,246,238,.3) 0 1.8px,transparent 2.4px),
+    radial-gradient(circle at 25px 4px,rgba(255,246,238,.26) 0 1.5px,transparent 2px),
+    linear-gradient(135deg,rgba(255,143,177,.84),rgba(243,154,92,.76));
+  background-size:46px 38px,46px 38px,46px 38px,100% 100%;animation:lfglow 2.9s ease-in-out infinite}
+@keyframes lfglow{50%{box-shadow:0 0 11px rgba(255,143,177,.6)}}
+.sp-lolita .sptint::after{content:"";position:absolute;top:0;bottom:0;width:80px;left:-80px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.1),transparent);animation:chsweep 5s linear infinite}
+.sp-lolita .spc{aspect-ratio:auto;width:100%;display:flex;justify-content:center}
+.lfsp{position:relative;height:100%;aspect-ratio:180/234;flex:none;background:url(/logo/lolita_girl.png) 0% 0%/500% 300% no-repeat}
+.lfsp::before{content:"";position:absolute;inset:2% -12% 2%;z-index:-1;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(255,248,242,.75),rgba(255,228,236,.45) 60%,transparent)}
+.msg.sp.sp-lolita{--spw:5.07em;--sph:6.5em}                       /* a bigger strip: 1.3 × (special_users.BIGGER) */
+body:not(.bubbles) .msg.sp.sp-lolita{--spw:3.64em;--sph:4.42em}
+"""
+LOLITA_JS = r"""
+// lolitadiary: her picture (12 fps, each copy at its own moment)
+const LF_SEQ=__LFSEQ__;
+function spLolita(c,tn){const s=document.createElement('div');s.className='lfsp';s._ph=Math.random()*37;c.append(s)}
+setInterval(()=>{const t=performance.now()/1000;for(const s of document.querySelectorAll('.lfsp')){const i=LF_SEQ[Math.floor((t+s._ph)*12)%LF_SEQ.length];
+  s.style.backgroundPosition=((i%5)/4*100)+'% '+(Math.floor(i/5)/2*100)+'%'}},1000/12);
+""".replace("__LFSEQ__", str(LOLITA_SEQ))

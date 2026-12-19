@@ -139,7 +139,27 @@ def parse(d, radius: float, warn: list, color_check=None, image_check=None, wher
             "gap": _num(d.get("gap"), 0, 40, None, f"{where}.gap", warn) if d.get("gap") is not None else None,
             "compact_radius": _num(d.get("compact_radius"), 0, 20, None, f"{where}.compact_radius", warn)
             if d.get("compact_radius") is not None else None,
-            "accent": None, "frame": None}
+            "accent": None, "frame": None, "variants": None}
+    vs = d.get("variants")
+    if isinstance(vs, list) and vs:                      # 5.2: each message gets one of these corner sets
+        out = []
+        for i, v in enumerate(vs[:8]):
+            if not isinstance(v, dict):
+                continue
+            one = {}
+            for part, keys, rad in (("box", ("ts", "te", "be", "bs"), radius), ("tab", ("ts", "te"), min(radius, 12.0))):
+                pv = v.get(part) if isinstance(v.get(part), dict) else {}
+                if "corners" in pv:
+                    given = pv["corners"]
+                    got = _corners(given, rad, keys, f"{where}.variants[{i}].{part}.corners", warn)
+                    if isinstance(given, dict) and "all" not in given:   # only the corners it names
+                        named = {CORNER_KEYS.get(k) for k in given}
+                        got = {k: c for k, c in got.items() if k in named}
+                    one[part] = got
+            out.append(one)                          # {} = the theme's own corners
+        spec["variants"] = out if any(out) else None
+    elif vs is not None:
+        warn.append(f"{where}.variants: a list of {{\"box\": {{\"corners\": …}}, \"tab\": {{\"corners\": …}}}}")
     if av.get("shape") is not None and av.get("shape") not in AVATARS:
         warn.append(f"{where}.avatar.shape: '{av.get('shape')}' – use {', '.join(AVATARS)}")
     acc = box.get("accent")
@@ -262,10 +282,36 @@ def live(spec: Optional[dict]) -> bool:
     return False
 
 
-def paths(spec: dict, x: float, y: float, w: float, h: float, tw: float, th: float, rtl: bool, t: float = 0.0):
+_VARIANT_CACHE: dict = {}
+
+
+def variant(spec: dict, seed: float) -> dict:
+    """The spec with this message's own corner set (theme.shape.variants), picked by its seed 0–1."""
+    vs = spec.get("variants")
+    if not vs:
+        return spec
+    i = int(seed * len(vs)) % len(vs)
+    key = (id(spec), i)
+    got = _VARIANT_CACHE.get(key)
+    if got is None or got[0] is not spec:
+        v = vs[i]
+        sp = dict(spec)
+        for part in ("box", "tab"):
+            if v.get(part):
+                sp[part] = dict(spec[part])
+                sp[part]["corners"] = {**spec[part]["corners"], **v[part]}
+        if len(_VARIANT_CACHE) > 256:
+            _VARIANT_CACHE.clear()
+        got = _VARIANT_CACHE[key] = (spec, sp)
+    return got[1]
+
+
+def paths(spec: dict, x: float, y: float, w: float, h: float, tw: float, th: float, rtl: bool, t: float = 0.0,
+          seed: float = 0.0):
     """(tab rect, body rect, outline, tab path, body path) – the same tuple game_themes.shapes() gives."""
     from PyQt6.QtCore import QPointF, QRectF
     from PyQt6.QtGui import QPainterPath, QPolygonF
+    spec = variant(spec, seed)
     hb = h - th + 1
     sl = spec["box"].get("slant", 0.0)
     tp = _slant(tab_pts(spec, tw, th, t, rtl), sl, 0.0, h)

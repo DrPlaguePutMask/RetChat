@@ -180,7 +180,8 @@ FX_COLORS = {"og": "#fbbf24", "vip": "#f472b6", "sub": "#a78bfa"}
 FX_ROLES = ("sub", "vip", "og")
 FX_ANIMATED = {"pulse", "rainbow", "rborder", "shine"}
 # effect themes that move (+ pack themes with a pulsing glow)
-THEME_FX_ANIMATED = gt.plus_packs({"matrix", "thunder", "fire", "aurora"}, lambda fx: pr.glow_live(fx, 0) is not None or pr.decor_live(fx))
+THEME_FX_ANIMATED = gt.plus_packs({"matrix", "thunder", "fire", "aurora"}, lambda fx: pr.glow_live(fx, 0) is not None or pr.decor_live(fx)
+                                  or pr.texture_drift(fx) is not None)
 THEME_FX_BG = gt.plus_packs({"matrix", "thunder", "fire"} | set(gt.GAME_FX))  # …and draw behind the chat
 THEME_FX_BG_ANIM = gt.plus_packs({"matrix", "thunder", "fire"} | set(gt.GAME_BG_ANIMATED), pr.has_motion)  # …moving
 MATRIX_CHARS = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789Z:=*+-<>"
@@ -510,9 +511,12 @@ class _Canvas(QWidget):
                 elif game:                             # texture + outline of the game theme (cached)
                     dm = v._deco_m()
                     p.drawPixmap(QPointF(-dm, -dm), v._game_deco(it))
+                    if st.theme_fx.startswith("pack:") and pr.texture_drift(st.theme_fx):  # its moving texture
+                        pr.paint_texture_live(p, st.theme_fx, body_path, _body,
+                                              min(1.0, max(0.0, st.bubble_alpha) / 0.85), it.seed)
                     if st.theme_fx.startswith("pack:") and pr.decor_live(st.theme_fx):     # its moving decorations
                         pr.paint_decor(p, st.theme_fx, tab_path, body_path, _tab, _body, it.rtl,
-                                       min(1.0, max(0.0, st.bubble_alpha) / 0.85), moving=True)
+                                       min(1.0, max(0.0, st.bubble_alpha) / 0.85), moving=True, seed=it.seed)
                 else:
                     p.fillPath(body_path, bub)
                     p.fillPath(tab_path, tabc)
@@ -2014,7 +2018,7 @@ class ChatView(QWidget):
         if not (it.glow and st.highlight_triggers) and it.fx not in ("glow", "pulse", "rainbow", "rborder"):
             c, s_ = gt.glow(st.theme_fx, st)
             _Canvas._glow(q, shape, c, s_)
-        gt.paint_bubble(q, self.style_.theme_fx, self.style_, shape, tab_path, body_path, tab, body, it.rtl)
+        gt.paint_bubble(q, self.style_.theme_fx, self.style_, shape, tab_path, body_path, tab, body, it.rtl, it.seed)
         q.end()
         it.gdeco = pm
         return pm
@@ -2077,7 +2081,7 @@ class ChatView(QWidget):
         fx = self.style_.theme_fx
         if self._shape:                              # a pack's / the user's own shape
             return msg_shape.paths(self._shape, x, y, it.w, it.h, it.tw, it.th, it.rtl,
-                                   time.time() % 3600 if self._shape_live else 0.0)
+                                   time.time() % 3600 if self._shape_live else 0.0, seed=it.seed)
         if fx in gt.GAME_FX:
             g = gt.shapes(fx, x, y, it.w, it.h, it.tw, it.th, it.rtl)
             if g is not None:

@@ -420,6 +420,12 @@
          "items": {
           "$ref": "#/$defs/routineStep"
          }
+        },
+        "reach": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 30,
+         "description": "highest message up/down/random jumps may go to (5.2)"
         }
        }
       }
@@ -475,6 +481,30 @@
       },
       "motion": {
        "$ref": "#/$defs/motion"
+      },
+      "group": {
+       "type": "string",
+       "maxLength": 24,
+       "description": "decors with the same group: each message shows one of them (5.2)"
+      },
+      "chance": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1,
+       "description": "share of messages that show it (5.2)"
+      },
+      "slide": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1,
+       "description": "a random spot along its edge, up to this part of the free room (5.2)"
+      },
+      "phase": {
+       "enum": [
+        "same",
+        "random"
+       ],
+       "description": "random = each message starts its animation at another moment (5.2)"
       }
      }
     }
@@ -703,6 +733,29 @@
        "type": "number",
        "minimum": 0,
        "maximum": 20
+      },
+      "variants": {
+       "type": "array",
+       "maxItems": 8,
+       "description": "each message gets one of these corner sets; {} = the theme's own (5.2)",
+       "items": {
+        "type": "object",
+        "properties": {
+         "box": {
+          "type": "object",
+          "properties": {
+           "corners": {}
+          }
+         },
+         "tab": {
+          "type": "object",
+          "properties": {
+           "corners": {}
+          }
+         }
+        },
+        "additionalProperties": false
+       }
       }
      }
     },
@@ -741,6 +794,21 @@
       },
       "opacity": {
        "$ref": "#/$defs/unit"
+      },
+      "drift": {
+       "type": "array",
+       "items": {
+        "type": "number",
+        "minimum": -40,
+        "maximum": 40
+       },
+       "minItems": 2,
+       "maxItems": 2,
+       "description": "px/s the box texture moves (5.2)"
+      },
+      "scatter": {
+       "type": "boolean",
+       "description": "each message starts at its own random spot of the box tile (5.2)"
       }
      }
     },
@@ -1788,7 +1856,10 @@
      "enum": [
       "target",
       "floor",
-      "next"
+      "next",
+      "up",
+      "down",
+      "random"
      ]
     },
     "stay": {
@@ -1832,6 +1903,12 @@
     },
     "y": {
      "$ref": "#/$defs/formula"
+    },
+    "chance": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "the step is left out the other times (5.2)"
     }
    }
   }

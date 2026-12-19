@@ -27,6 +27,8 @@ body.tfx-pack.bubbles .msg .box::after,body.tfx-pack.bubbles .msg .head::after{c
 body.tfx-pack.shp.bubbles .msg .box::after,body.tfx-pack.shp.bubbles .msg .head::after{inset:calc(-1*var(--bw,0px))}   /* also under the (see-through) border */
 .msg .pkdec.pkin{z-index:-1}   /* inside the box: behind the text, like the app */
 body.tfx-pack.bubbles .msg .head::after{background:var(--pktex2,none) repeat}
+body.tfx-pack.bubbles .msg .box::after{background-position:var(--pktexp,0 0)}   /* textures.scatter: a random spot per message */
+body.pkdrift.tfx-pack.bubbles .msg .box::after{background-position:var(--pkoff,0 0)}   /* textures.drift: the dots move */
 body.tfx-pack .msg{filter:drop-shadow(0 0 var(--pkgs,6px) var(--pkglow,transparent))}
 body.tfx-pack.pkol.bubbles .msg .box,body.tfx-pack.pkol.bubbles .msg .head{box-shadow:0 0 0 2.5px var(--pkolc)}
 body.tfx-pack .msg .name{font-family:var(--pkff,inherit);font-weight:var(--pkfw,700);font-style:var(--pkfs,normal);
@@ -126,6 +128,7 @@ function packApply(pk){
   r.setProperty('--pktex',th.textures.box?`url('${pkSrc(id,th.textures.box)}')`:'none');
   r.setProperty('--pktex2',th.textures.tab?`url('${pkSrc(id,th.textures.tab)}')`:'none');
   r.setProperty('--pktexo',(th.textures.box||th.textures.tab)?th.textures.opacity:0);
+  const dr=th.textures.drift||[0,0];PKDRIFT=(th.textures.box&&(dr[0]||dr[1]))?dr:null;document.body.classList.toggle('pkdrift',!!PKDRIFT);
   document.body.classList.toggle('pkol',!!th.outline);if(th.outline)r.setProperty('--pkolc',th.outline);
   const nf=th.name_font;r.setProperty('--pkff',nf.family?`'${nf.family}',var(--font)`:'inherit');
   r.setProperty('--pkfw',nf.weight);r.setProperty('--pkfs',nf.italic?'italic':'normal');
@@ -201,11 +204,29 @@ function pkTickBg(t){if(!PKST||!PK)return;pkFitBg();const B=document.getElementB
     pkArtTick(e.el,t+e.seed*3);pkPlace(e.el,p[0]+dx,p[1]+dy,e.s,e.s,mir,rot,sc,m.opacity*o)}}
 
 // decorations on each message box / name tab
+// which decor a message shows (like pack_render.decor_for): a group shows one of its pictures, chance leaves some
+// messages without, slide moves it along its edge, phase "random" starts its animation at another moment
+function pkDecorFor(list){const out=[],grp={};
+  list.forEach((dc,i)=>{if(dc.group)(grp[dc.group]=grp[dc.group]||[]).push(i)});
+  for(const g in grp)grp[g]=grp[g][Math.floor(Math.random()*grp[g].length)];
+  list.forEach((dc,i)=>{if(dc.group&&grp[dc.group]!==i)return;if(Math.random()>=(dc.chance??1))return;
+    out.push([dc,Math.random()*(dc.slide||0),dc.phase==='random'?Math.random():0])});return out}
+const PKDEC=new Set();let PKDRIFT=null;
+function driftTick(t){if(PKDRIFT)document.documentElement.style.setProperty('--pkoff',`${(t*PKDRIFT[0]).toFixed(1)}px ${(t*PKDRIFT[1]).toFixed(1)}px`)}
+function pkDecTf(el,mo){const m=mo||[0,0,0,1,1];
+  el.style.transform=`translate(${((el._off||0)+m[0]).toFixed(1)}px,${m[1].toFixed(1)}px) rotate(${m[2].toFixed(1)}deg) scale(${m[3]})`+(el._mir?' scaleX(-1)':'');
+  if(mo)el.style.opacity=(el._op*m[4]).toFixed(3)}
+function decTick(t){for(const el of PKDEC){if(!el.isConnected){if(el._seen)PKDEC.delete(el);continue}el._seen=1;
+  const tt=t+el._ph*7;pkArtTick(el,tt);pkDecTf(el,el._mo?pkMotion(el._mo,tt,el._ph):null)}}
 function packDecor(d,box,head,bubbles,rtl){if(!PK||!bubbles)return;
-  for(const dc of PK.theme.decor){const host=dc.on==='tab'?head:box;if(!host)continue;
+  for(const [dc,slide,ph] of pkDecorFor(PK.theme.decor)){const host=dc.on==='tab'?head:box;if(!host)continue;
     const el=pkArtEl(PK.id,dc.art,dc.size);el.className=dc.inside?'pkdec pkin':'pkdec';el.style.opacity=dc.opacity;let dw=dc.size;       // dw = its real width (size is the height)
     let a=dc.anchor;if(rtl)a=a.replace('left','§').replace('right','left').replace('§','right');
-    el.style.transform=(rtl&&dc.mirror_rtl?'scaleX(-1) ':'');
+    el._mir=!!(rtl&&dc.mirror_rtl);el._op=dc.opacity;el._ph=ph;el._mo=(dc.motion&&dc.motion.type&&dc.motion.type!=='none')?dc.motion:null;
+    el._k=a.startsWith('stretch')?0:a.includes('left')?slide:a.includes('right')?-slide:(slide-.5*(dc.slide||0))*.9;pkDecTf(el,null);
+    if(el._mo||dc.art.sheet||dc.art.frames)PKDEC.add(el);
+    if(el._k){const meas=()=>{el._off=el._k*Math.max(0,host.offsetWidth-(el.offsetWidth||dw));if(!PKDEC.has(el))pkDecTf(el,null)};
+      requestAnimationFrame(meas);setTimeout(meas,400);setTimeout(meas,1500)}
     const o=dc.inside?'0':(-dc.size/2)+'px';
     if(a.startsWith('stretch')){el.style.left='4px';el.style.right='4px';el.style.width='auto';el.style.height=dc.size+'px';
       el.style.objectFit='fill';el.style[a==='stretch-bottom'?'bottom':'top']='0';el.style.top=a==='stretch-bottom'?'auto':'0'}
@@ -318,5 +339,5 @@ function packBurst(b,x,y){const e=b.pack_effect,id=b.pack_id;if(!e||!id)return;
         el.style.opacity=live?(u<.7?1:Math.max(0,1-(u-.7)/.3)):0}}
     if(t<e.duration+2.5)requestAnimationFrame(frame);else L.remove()}
   requestAnimationFrame(frame)}
-(function pkLoop(){const t=pkNow();try{pkTickBg(t);pkTickLooks(t)}catch(e){}try{chTick()}catch(e){}try{bdTick(t)}catch(e){}requestAnimationFrame(pkLoop)})();
+(function pkLoop(){const t=pkNow();try{pkTickBg(t);pkTickLooks(t)}catch(e){}try{chTick()}catch(e){}try{bdTick(t)}catch(e){}try{decTick(t)}catch(e){}try{driftTick(t)}catch(e){}requestAnimationFrame(pkLoop)})();
 """

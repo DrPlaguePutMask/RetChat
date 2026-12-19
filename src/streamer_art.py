@@ -566,3 +566,47 @@ def draw_chair(p: QPainter, now: float, seed: float):
             al = 0.55 * math.sin(math.pi * ph)
             p.setPen(QPen(_c("#ffffff", al), 1.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawArc(QRectF(50 - w - 6, y - 6, 2 * w + 12, 12), (200 + int(ph * 120)) * 16, 70 * 16)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# lolitadiary: her own animated picture (anime, fawn ears, a strawberry) – 15 frames made with an
+# image generator, green screen removed, in logo/lolita_girl.png
+# ══════════════════════════════════════════════════════════════════════════════
+
+LOLITA_SPRITE = {"file": "lolita_girl.png", "w": 180, "h": 234, "cols": 5, "fps": 12}
+# frames: 0 base, 1 eyes closed, 2 ⅓ closed, 3 ⅔ closed, 4-6 ear twitch, 7-11 eats the strawberry, 12-14 happy smile
+LOLITA_SEQ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 1, 1, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5, 6, 6, 6, 6, 5, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 7, 8, 8, 9, 9, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 13, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 13, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 1, 1, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+_LOLITA_PM: list = []
+
+
+def _lolita_sheet():
+    if not _LOLITA_PM:
+        import sys
+        from pathlib import Path
+        from PyQt6.QtGui import QPixmap
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        _LOLITA_PM.append(QPixmap(str(base / "logo" / LOLITA_SPRITE["file"])))
+    return _LOLITA_PM[0]
+
+
+def lolita_frame(now: float, seed: float) -> int:
+    return LOLITA_SEQ[int((now + seed * 37.0) * LOLITA_SPRITE["fps"]) % len(LOLITA_SEQ)]
+
+
+def draw_lolita(p: QPainter, now: float, seed: float):
+    """Her picture in the 100 × 130 box, with a soft pink glow behind it."""
+    p.setPen(Qt.PenStyle.NoPen)
+    g = QRadialGradient(QPointF(50, 66), 58)            # a soft light behind her, so the pink picture stands out
+    g.setColorAt(0, _c("#fff8f2", 0.75))
+    g.setColorAt(0.6, _c("#ffe4ec", 0.45))
+    g.setColorAt(1, _c("#ffd3e0", 0.0))
+    p.setBrush(QBrush(g))
+    p.drawEllipse(QPointF(50, 66), 58, 62)
+    sh = LOLITA_SPRITE
+    pm = _lolita_sheet()
+    if pm.isNull():
+        return
+    i = lolita_frame(now, seed)
+    src = QRectF((i % sh["cols"]) * sh["w"], (i // sh["cols"]) * sh["h"], sh["w"], sh["h"])
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.drawPixmap(QRectF(0, 0, 100, 130), pm, src)
