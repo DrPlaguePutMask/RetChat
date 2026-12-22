@@ -30,6 +30,7 @@ KINDS = {"name": ("👤", "Name", "#7cc4ff"), "amount": ("💰", "Donation amoun
 START = {"name": (0.80, 0.105), "amount": (0.92, 0.085), "message": (0.15, 0.065), "words": (0.5, 0.08)}   # y, size: of the height
 ENTER = (("none", "Is just there", 1.0, 0.15), ("fade", "Fades in", 1.0, 0.5), ("grow", "Grows", 0.3, 0.18),
          ("slam", "Flies in big", 3.2, 0.13))
+LETTERINGS = (("", "Bold"), ("calligraphy", "Calligraphy"))              # media_names.LETTERINGS
 # ready-made colours: (letters, edge, glow) of the name, the amount and the rest
 LOOKS = {
     "Clean": (("#f4f1fb", "#3a2a66", "rgba(0,0,0,0.6)"), ("#ffd23c", "#6a2c00", "rgba(0,0,0,0.6)")),
@@ -59,6 +60,11 @@ def colours(letters: str, edge: str, glow: str) -> dict:
             "outline": edge, "outline2": _mix(QColor(edge), "#000000", 0.82), "glow": glow}
 
 
+def _lettering(style: dict) -> dict:
+    """What stays when a style gets other colours."""
+    return {"lettering": style["lettering"]} if style.get("lettering") else {}
+
+
 def letters_of(style: dict) -> str:
     fill = style["fill"]
     return min(fill, key=lambda s: abs(s[0] - 0.48))[1]
@@ -85,7 +91,8 @@ def use_look(d: dict, look: str):
     for kind in KINDS:
         d["styles"].setdefault(kind, {})
     for name in d["styles"]:
-        d["styles"][name] = colours(*(second if name.split(".")[0] == "amount" else first))
+        old = d["styles"][name]
+        d["styles"][name] = {**colours(*(second if name.split(".")[0] == "amount" else first)), **_lettering(old)}
 
 
 def tidy(raw: dict) -> dict:
@@ -458,6 +465,12 @@ class DonateMaker(QDialog):
         self.size_.setSuffix(" %")
         self.size_.valueChanged.connect(lambda n: self._set(size=self.design["size"][1] * n / 100))
         row("Size", self.size_)
+        self.lettering = QComboBox()
+        for key, text in LETTERINGS:
+            self.lettering.addItem(text, key)
+        self.lettering.setToolTip("It counts everywhere these words show.")
+        self.lettering.currentIndexChanged.connect(lambda _: self.set_lettering(self.lettering.currentData()))
+        row("Lettering", self.lettering)
         self.enter = QComboBox()
         for key, text, *_ in ENTER:
             self.enter.addItem(text, key)
@@ -670,6 +683,7 @@ class DonateMaker(QDialog):
         self.bpm.setValue(round(60 / self.design["beat"]["every"]))
         self.bpm.setEnabled(L["pulse"] > 0)
         st = self.design["styles"][L["style"]]
+        self.lettering.setCurrentIndex(max(0, self.lettering.findData(st.get("lettering", ""))))
         for key, colour in (("letters", letters_of(st)), ("outline", st["outline"]), ("glow", st["glow"])):
             c = media_names.qcolor(colour)
             self.swatch[key].setStyleSheet(f"background:rgb({c.red()},{c.green()},{c.blue()});border:1px solid #59617a;border-radius:7px")
@@ -722,7 +736,7 @@ class DonateMaker(QDialog):
     def set_colour(self, key: str, c: QColor):
         """The colours count for every place these words show."""
         st = self.design["styles"][self._now()["style"]]
-        new = colours(c.name(), st["outline"], st["glow"]) if key == "letters" else dict(st)
+        new = {**colours(c.name(), st["outline"], st["glow"]), **_lettering(st)} if key == "letters" else dict(st)
         if key == "letters":
             new["outline2"] = st["outline2"]
         elif key == "outline":
@@ -732,6 +746,16 @@ class DonateMaker(QDialog):
         self.design["styles"][self._now()["style"]] = new
         self._changed()
         self._fill()
+
+    def set_lettering(self, lettering: str):
+        """Like the colours, it counts for every place these words show."""
+        if self._loading or self.selected < 0:
+            return
+        st = self.design["styles"][self._now()["style"]]
+        st.pop("lettering", None)
+        if lettering:
+            st["lettering"] = lettering
+        self._changed()
 
     def _look(self, name: str):
         use_look(self.design, name)

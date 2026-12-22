@@ -10,7 +10,8 @@ canvas covers the video), the moment it comes and goes in the video's own time, 
 Without such a file the words stand at the lower edge of the picture for as long as it shows.
 
 The file is data from outside: everything in it is checked and limited here (:func:`load`), and no font or other file it
-names is opened – the words are always written in RetChat's own bold font (font/names.ttf).  Names are other people's
+names is opened – the words are always written in RetChat's own fonts: bold (font/names.ttf), or the one a style picks by
+name with ``"lettering"`` (:data:`LETTERINGS`).  Names are other people's
 text: they are cleaned and shortened (:func:`clean`) and only ever drawn, never read as HTML.
 
 :func:`build` makes one plain dict with the finished words.  The window (:class:`NamePainter`) and the OBS page
@@ -49,6 +50,10 @@ DEFAULT_STYLES = {
     "amount": {"fill": [[0, "#fff6c4"], [0.45, "#ffd23c"], [0.52, "#f79a10"], [1, "#ffdf6b"]],
                "outline": "#6a2c00", "outline2": "#0d0818", "glow": "rgba(0,0,0,0.6)"},
 }
+# the letterings a style can ask for, by RetChat's own names (never a font name or file from outside).  up, down: how far the
+# letters may reach over and under their line, compared with the size – calligraphy climbs high, so tall words get smaller;
+# edge: how thick the edges are, compared with the bold letters
+LETTERINGS = {"calligraphy": {"file": "calligraphy.ttf", "up": 1.3, "down": 0.5, "edge": 0.5}}
 SIZES = {"name": 1.0, "amount": 0.8, "message": 0.5}      # without a file: compared with the name
 
 _RTL = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")
@@ -126,8 +131,11 @@ def _style(d, base: dict) -> dict:
     for stop in (d.get("fill") if isinstance(d.get("fill"), list) else [])[:6]:
         if isinstance(stop, list) and len(stop) == 2:
             fill.append([_num(stop[0], 0, 1, 0), _color(stop[1], "#ffffff")])
-    return {"fill": sorted(fill, key=lambda s: s[0]) or base["fill"],
-            **{k: _color(d.get(k), base[k]) for k in ("outline", "outline2", "glow")}}
+    out = {"fill": sorted(fill, key=lambda s: s[0]) or base["fill"],
+           **{k: _color(d.get(k), base[k]) for k in ("outline", "outline2", "glow")}}
+    if isinstance(d.get("lettering"), str) and d["lettering"] in LETTERINGS:         # anything else: the bold letters
+        out["lettering"] = d["lettering"]
+    return out
 
 
 def _dict(v) -> dict:
@@ -198,17 +206,32 @@ def rows_of(text: str) -> List[str]:
     return rows
 
 
-def _width(rows: List[str]) -> float:
+def _width(rows: List[str], lettering: str = "") -> float:
     """The widest row's width when the letters are 1 pixel big."""
-    f = QFont(family())
-    f.setPixelSize(200)
+    f = font(lettering)
     return max(QFontMetricsF(f).horizontalAdvance(r) for r in rows) / 200
 
 
-def _message(L: dict, rows: List[str]) -> List[dict]:
+def _fit(rows: List[str], lettering: str) -> float:
+    """How much smaller words must be to stay within their lettering's "up" and "down" (1 = they do).  Smaller words are
+    drawn around a point a third of their size above the line, see _draw_line."""
+    if lettering not in LETTERINGS:
+        return 1.0
+    face, k = LETTERINGS[lettering], 1.0
+    for r in rows:
+        b = text_path(r, 1, is_rtl(r), lettering).boundingRect()
+        k = min(k, (face["up"] - 0.33) / max(-b.top() - 0.33, 0.01), (face["down"] + 0.33) / max(b.bottom() + 0.33, 0.01))
+    return k
+
+
+def _message(L: dict, rows: List[str], lettering: str = "") -> List[dict]:
     """A ``{message}`` line as rows of one size, around the place of the line."""
-    size = min(L["size"], L["max_width"] / max(_width(rows), 0.01))
-    return [{**L, "text": r, "rtl": is_rtl(r), "size": size, "y": L["y"] + (i - (len(rows) - 1) / 2) * size * 1.2}
+    fit, high = _fit(rows, lettering), 1.2
+    if lettering in LETTERINGS:                                   # the rows of tall letters need more room
+        boxes = [text_path(r, 1, is_rtl(r), lettering).boundingRect() for r in rows]
+        high = max(1.2, (max(b.bottom() for b in boxes) - min(b.top() for b in boxes)) * fit)
+    size = min(L["size"], L["max_width"] / max(_width(rows, lettering) * fit, 0.01))
+    return [{**L, "text": r, "rtl": is_rtl(r), "size": size, "fit": fit, "y": L["y"] + (i - (len(rows) - 1) / 2) * size * high}
             for i, r in enumerate(rows)]
 
 
@@ -264,15 +287,16 @@ def build(media: str, name: str = "", amount: str = "", message: str = "",
         lines += [{**L, "n": -1} for L in _message_places(data)]
     for L in lines:
         text = L["text"].get(i18n.LANG) or L["text"].get("en") or next(iter(L["text"].values()))
+        lettering = data["styles"][L["style"]].get("lettering", "")
         if ("{name}" in text and not name) or ("{amount}" in text and not amount) or ("{message}" in text and not rows):
             continue
         if "{message}" in text:                                   # always on its own
-            out += _message(L, rows)
+            out += _message(L, rows, lettering)
             continue
         # one pass, so a donor called "{amount}" stays that
         text = clean(re.sub(r"\{(name|amount)\}", lambda m: name if m.group(1) == "name" else amount, text), 160)
         if text:
-            out.append({**L, "text": text, "rtl": is_rtl(text)})
+            out.append({**L, "text": text, "rtl": is_rtl(text), "fit": _fit([text], lettering)})
     return ({**data, "auto": False, "lines": out} if out else None), wrong
 
 
@@ -316,21 +340,30 @@ def auto_place(lines: List[dict], r: Tuple[float, float, float, float], W: float
 
 
 # ── drawing in the window ─────────────────────────────────────────────────────
-_family = ""
+_families: Dict[str, str] = {}
 
 
-def font_file() -> Path:
+def font_file(lettering: str = "") -> Path:
     base = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parent)
-    return base / "font" / "names.ttf"
+    return base / "font" / (LETTERINGS[lettering]["file"] if lettering in LETTERINGS else "names.ttf")
 
 
-def family() -> str:
-    global _family
-    if not _family:
-        i = QFontDatabase.addApplicationFont(str(font_file()))
+def family(lettering: str = "") -> str:
+    if lettering not in _families:
+        i = QFontDatabase.addApplicationFont(str(font_file(lettering)))
         got = QFontDatabase.applicationFontFamilies(i) if i >= 0 else []
-        _family = got[0] if got else "Segoe UI Black"
-    return _family
+        _families[lettering] = got[0] if got else family() if lettering else "Segoe UI Black"
+    return _families[lettering]
+
+
+def font(lettering: str = "") -> QFont:
+    """200 pixels big: widths are exact at any size, the letters are scaled afterwards."""
+    f = QFont(family(lettering))
+    if lettering:
+        f.setFamilies([family(lettering), family()])              # letters it doesn't have: bold
+    f.setPixelSize(200)
+    f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    return f
 
 
 def qcolor(s: str) -> QColor:
@@ -342,14 +375,14 @@ def qcolor(s: str) -> QColor:
     return QColor(s)
 
 
-def text_path(text: str, px: float, rtl: bool) -> QPainterPath:
-    f = QFont(family())
-    f.setPixelSize(200)                                           # exact widths at any size: scaled afterwards
-    f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+def text_path(text: str, px: float, rtl: bool, lettering: str = "") -> QPainterPath:
+    f = font(lettering)
     p = QPainterPath()
     p.addText(QPointF(0, 0), f, ("\u200f" + text) if rtl else text)
     w = QFontMetricsF(f).horizontalAdvance(text)
-    return QTransform().scale(px / 200, px / 200).translate(-w / 2, 0).map(p)
+    p = QTransform().scale(px / 200, px / 200).translate(-w / 2, 0).map(p)
+    p.setFillRule(Qt.FillRule.WindingFill)                        # parts of a letter overlap: no holes where they do
+    return p
 
 
 class NamePainter:
@@ -382,7 +415,7 @@ class NamePainter:
         if i not in self._pics:
             L = self._lines[i]
             st = self.data["styles"][L["style"]]
-            key = (L["text"], round(L["size"], 1), round(L["max_width"]), L["rtl"], repr(st)) if self._cache is not None else None
+            key = (L["text"], round(L["size"], 1), round(L["max_width"]), L["rtl"], L.get("fit"), repr(st)) if self._cache is not None else None
             if key is None or key not in self._cache:
                 pic = _draw_line(L, st)
                 if key is None:
@@ -440,11 +473,12 @@ class NamePainter:
 
 
 def _draw_line(L: dict, st: dict) -> Tuple[QImage, float, float, float]:
-    z = L["size"]
-    path = text_path(L["text"], z, L["rtl"])
+    z, lettering = L["size"], st.get("lettering", "")
+    edge = z * LETTERINGS[lettering]["edge"] if lettering in LETTERINGS else z
+    path = text_path(L["text"], z, L["rtl"], lettering)
     br = path.boundingRect()
     wide = 2 * max(-br.left(), br.right(), 1.0)
-    f = min(1.0, L["max_width"] / wide)
+    f = min(1.0, L["max_width"] / wide, L.get("fit", 1.0))
     pad = z * 0.62                                                # outline + glow
     left, top = br.left() - pad, br.top() - pad
     w, h = math.ceil((br.width() + 2 * pad) * f) + 2, math.ceil((br.height() + 2 * pad) * f) + 2
@@ -460,12 +494,12 @@ def _draw_line(L: dict, st: dict) -> Tuple[QImage, float, float, float]:
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(Qt.PenStyle.NoPen)
-    dark, line = stroke(z * 0.23), stroke(z * 0.12)
-    _glow(p, dark.translated(-left, -top + z * 0.03), w, h, f, z * 0.19, qcolor(st["glow"]))
+    dark, line = stroke(edge * 0.23), stroke(edge * 0.12)
+    _glow(p, dark.translated(-left, -top + edge * 0.03), w, h, f, z * 0.19, qcolor(st["glow"]))
     p.scale(f, f)
     p.translate(-left, -top)
-    p.fillPath(dark.translated(0, z * 0.03), qcolor(st["outline2"]))
-    p.fillPath(line.translated(0, z * 0.045), qcolor(st["outline"]))
+    p.fillPath(dark.translated(0, edge * 0.03), qcolor(st["outline2"]))
+    p.fillPath(line.translated(0, edge * 0.045), qcolor(st["outline"]))
     g = QLinearGradient(0, -z * 0.78, 0, z * 0.16)
     for at, c in st["fill"]:
         g.setColorAt(at, qcolor(c))

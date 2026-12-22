@@ -50,6 +50,23 @@ the words go to the lower edge.
 | `enter` | `slam` (flies in from big), `grow` (from small), `fade` (fades in) or `none`; `from` = size at the start, `secs` = how long. |
 | `fade_out` | Seconds it takes to fade before `end`. |
 | `pulse`, `beat` | Grows a little on every beat: `first` beat, one `every` … seconds, `decay` = how fast it calms down. |
-| `styles` | Colours: `fill` from top (0) to bottom (1), `outline`, `outline2` (outer), `glow`. `#rrggbb` or `rgba(r,g,b,a)`. |
+| `styles` | Colours: `fill` from top (0) to bottom (1), `outline`, `outline2` (outer), `glow`. `#rrggbb` or `rgba(r,g,b,a)`. And the `lettering`, see below. |
 
-The words are always written in RetChat's own bold font, which has Persian and Latin letters.
+## Lettering
+
+The words are written in RetChat's own bold font, which has Persian and Latin letters. A style can ask for another lettering:
+
+```json
+"name": {"lettering": "calligraphy", "fill": [[0, "#fffaf0"], [1, "#f3cf95"]], "outline": "rgba(0,0,0,0)", "outline2": "rgba(14,22,54,0.32)", "glow": "rgba(255,214,150,0.7)"}
+```
+
+| `lettering` | Looks like |
+|---|---|
+| (not there) | RetChat's bold letters. |
+| `calligraphy` | Persian in calligraphy (Nastaliq), Latin letters and digits in an elegant italic. The edges are half as thick. |
+
+- It is a name from this list, never a font name or a font file. Anything else gives the bold letters, and so does a RetChat
+  older than this key.
+- Calligraphy climbs high, most of all with گ and ک. Words that would reach more than 1.3 × `size` over their line (or
+  0.5 × `size` under it) get smaller, so leave about that much room. The rows of a `{message}` stand further apart.
+- It is best for the name and the amount. A long `{message}` is easier to read in the bold letters.

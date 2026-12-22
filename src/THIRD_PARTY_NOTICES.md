@@ -11,6 +11,14 @@ The donor's name over a donation's video is written in **Vazirmatn** (`font/name
 "RetChat Names") – https://github.com/rastikerdar/vazirmatn – Copyright 2015 The Vazirmatn Project Authors, under the
 SIL Open Font License 1.1 (`font/Vazirmatn-OFL.txt`).
 
+The calligraphy lettering (`font/calligraphy.ttf`, "RetChat Calligraphy") is made from two fonts, both under the SIL Open
+Font License 1.1, and is itself under that license. Changes: one weight each, resized, joined into one font, renamed.
+
+- **Noto Nastaliq Urdu** (Persian and Arabic letters) – https://github.com/notofonts/nastaliq – Copyright 2022 The Noto
+  Project Authors (`font/NotoNastaliqUrdu-OFL.txt`)
+- **Playfair Display Italic** (everything else) – https://github.com/clauseggers/Playfair-Display – Copyright 2017 The
+  Playfair Display Project Authors, with Reserved Font Name "Playfair Display" (`font/PlayfairDisplay-OFL.txt`)
+
 ## MIT License (Liquid Glass)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated

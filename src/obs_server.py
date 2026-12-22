@@ -85,6 +85,7 @@ class ObsServer:
                 app.router.add_get("/font/{key}", self._font)
                 app.router.add_get("/media/{name}", self._media_file)
                 app.router.add_get("/names.ttf", self._names_font)
+                app.router.add_get("/names-{lettering}.ttf", self._names_font)
                 app.router.add_get("/packs/{pid}/{name}", self._pack_file)
                 app.router.add_get("/gameart/{name}", self._game_art)
                 self._runner = web.AppRunner(app, access_log=None)
@@ -327,10 +328,13 @@ class ObsServer:
             return web.Response(status=204, headers=head)
         return web.Response(body=jpg, content_type="image/jpeg", headers={**head, "X-Map": json.dumps(where)})
 
-    async def _names_font(self, _request):
-        """The bold font for the donor's name over a video."""
-        from media_names import font_file
-        return web.Response(body=font_file().read_bytes(), content_type="font/ttf", headers={"Cache-Control": "max-age=86400"})
+    async def _names_font(self, request):
+        """The bold font for the donor's name over a video, or another of RetChat's own letterings."""
+        from media_names import LETTERINGS, font_file
+        lettering = request.match_info.get("lettering", "")
+        if lettering and lettering not in LETTERINGS:
+            raise web.HTTPNotFound()
+        return web.Response(body=font_file(lettering).read_bytes(), content_type="font/ttf", headers={"Cache-Control": "max-age=86400"})
 
     async def _media_file(self, request):
         path = self._media.get(Path(request.match_info["name"]).stem)

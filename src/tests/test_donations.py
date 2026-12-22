@@ -598,6 +598,101 @@ class NamesOnMedia(unittest.TestCase):
         self.assertAlmostEqual(lines[1]["y"], 500)
         self.assertIsNone(self.n.build(self.video, "Ali", "$5", "")[0])
 
+    def ink(self, path, rule=None):
+        """Which pixels the letters cover (0-255 each)."""
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtGui import QColor, QImage, QPainter
+        if rule is not None:
+            path.setFillRule(rule)
+        img = QImage(900, 260, QImage.Format.Format_Grayscale8)
+        img.fill(Qt.GlobalColor.black)
+        p = QPainter(img)
+        p.translate(450, 170)
+        p.fillPath(path, QColor("white"))
+        p.end()
+        bits = img.constBits()
+        bits.setsize(img.sizeInBytes())
+        return bytes(bits)
+
+    def test_letters_have_no_holes(self):
+        from PyQt6.QtCore import Qt
+        for lettering in ("", *self.n.LETTERINGS):
+            for text in ("Miss_Dawn", "500,000 Toman", "سهیل محمدی"):
+                path = lambda: self.n.text_path(text, 100, self.n.is_rtl(text), lettering)
+                full = self.ink(path(), Qt.FillRule.WindingFill)
+                self.assertEqual(self.ink(path()), full, (lettering, text))
+                if not lettering:                                     # its letters are made of parts that overlap
+                    self.assertLess(sum(self.ink(path(), Qt.FillRule.OddEvenFill)), sum(full), text)
+
+    def calligraphy(self, **line):
+        self.write(styles={"name": {"lettering": "calligraphy"}},
+                   lines=[{"text": "{name}", "x": 900, "y": 500, "size": 100, "max_width": 800, **line}])
+
+    def test_lettering_is_one_of_ours(self):
+        for v in ("Arial", "../../x.ttf", "calligraphy.ttf", "Calligraphy", "", None, 5, True, ["calligraphy"], {"calligraphy": 1}):
+            self.write(styles={"name": {"lettering": v}})
+            data, wrong = self.n.build(self.video, "Ali", "$5")
+            self.assertEqual((wrong, data["styles"]["name"].get("lettering")), ("", None), v)
+            self.assertEqual({x["fit"] for x in data["lines"]}, {1.0})
+        self.calligraphy()
+        data = self.n.load(self.video)
+        self.assertEqual(data["styles"]["name"]["lettering"], "calligraphy")
+        self.assertNotIn("lettering", data["styles"]["amount"])
+        self.assertEqual(self.n.check(self.n.raw_of(data)), data)      # kept in the settings and in saved files
+
+    def test_letterings_are_in_the_box(self):
+        from PyQt6.QtGui import QRawFont
+        for k in self.n.LETTERINGS:
+            self.assertTrue(self.n.font_file(k).is_file())
+            self.assertNotEqual(self.n.family(k), self.n.family())
+            raw = QRawFont(str(self.n.font_file(k)), 20)
+            for ch in "ABCxyz019$_-.,!آبپتجچحخدذرزژسشصضطظعغفقکگلمنوهیئأ۰۱۲۳۴۵۶۷۸۹٬،؟\u200c ":
+                self.assertTrue(raw.supportsCharacter(ord(ch)), (k, ch))
+        with unittest.mock.patch.dict(self.n._families, {"calligraphy": self.n.family()}):       # its file is gone: bold
+            self.assertEqual(self.n.text_path("Ali", 50, False, "calligraphy"), self.n.text_path("Ali", 50, False))
+
+    def test_calligraphy_stays_in_its_place(self):
+        self.calligraphy()
+        face = self.n.LETTERINGS["calligraphy"]
+        for name in ("Miss_Dawn", "سهیل", "گچ‌کار پژمان", "Ali علی 123", "۵۰۰٬۰۰۰", "محمدرضا حسینی‌نژاد تهرانی پور", "W" * 32, "گ" * 32, "i"):
+            data = self.n.build(self.video, name)[0]
+            L = data["lines"][0]
+            img, dx, dy, half = self.n._draw_line(L, data["styles"]["name"])
+            self.assertFalse(img.isNull())
+            self.assertLessEqual(half * 2, 801, name)
+            b, f = self.n.text_path(L["text"], 100, L["rtl"], "calligraphy").boundingRect(), L["fit"]
+            self.assertLessEqual((-b.top() - 33) * f + 33, face["up"] * 100 + 0.5, name)
+            self.assertLessEqual((b.bottom() + 33) * f - 33, face["down"] * 100 + 0.5, name)
+        self.assertEqual(self.n.build(self.video, "Ali")[0]["lines"][0]["fit"], 1)
+        self.assertLess(self.n.build(self.video, "گچ‌کار")[0]["lines"][0]["fit"], 1)
+
+    def test_calligraphy_rows_dont_touch(self):
+        self.calligraphy(text="{message}")
+        lines = self.n.build(self.video, "", "", "گل من گچ‌کار همیشه همین‌قدر باحال بمون " * 3)[0]["lines"]
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(len({(x["size"], x["fit"]) for x in lines}), 1)
+        self.assertAlmostEqual(lines[1]["y"], 500)
+        box = [self.n.text_path(x["text"], x["size"] * x["fit"], True, "calligraphy").boundingRect() for x in lines]
+        for i in (0, 1):
+            self.assertLessEqual(lines[i]["y"] + box[i].bottom(), lines[i + 1]["y"] + box[i + 1].top() + 0.5)
+
+    def test_letterings_on_the_obs_page(self):
+        from types import SimpleNamespace
+
+        import obs_names
+        import obs_server
+        self.assertEqual(set(obs_names.FACES), {"", *self.n.LETTERINGS})
+        self.assertNotIn("__FACES__", obs_names.NAMES_JS)
+        get = lambda **m: asyncio.run(obs_server.ObsServer._names_font(None, SimpleNamespace(match_info=m)))
+        self.assertEqual(get().body, self.n.font_file().read_bytes())
+        for k, (_name, url, _edge) in obs_names.FACES.items():
+            self.assertIn(url, obs_names.NAMES_JS)
+            if k:
+                self.assertEqual(get(lettering=k).body, self.n.font_file(k).read_bytes())
+        for bad in ("../names", "nope"):
+            with self.assertRaises(web.HTTPNotFound):
+                get(lettering=bad)
+
 
 class Gifts(unittest.TestCase):
     """gifts.py: one amount → its own video."""
@@ -825,6 +920,11 @@ class Gifts(unittest.TestCase):
             dm.use_look(d, look)
             self.assertEqual(dm.letters_of(d["styles"]["name"]), dm.LOOKS[look][0][0])
             self.assertEqual(dm.letters_of(d["styles"]["amount"]), dm.LOOKS[look][1][0])
+        self.assertEqual({k for k, _name in dm.LETTERINGS}, {"", *media_names.LETTERINGS})
+        d["styles"]["name"]["lettering"] = "calligraphy"
+        dm.use_look(d, "Ice")                                         # other colours: the lettering stays
+        self.assertEqual([d["styles"][k].get("lettering") for k in ("name", "amount")], ["calligraphy", None])
+        self.assertEqual(dm.tidy(d)["styles"]["name"], d["styles"]["name"])
         g = self.g.new_gift(media_path="x.webm", words=self.g.design(d))
         again = self.g.load(json.loads(json.dumps([g.to_dict()])))[0]
         self.assertEqual(again.words, g.words)

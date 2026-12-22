@@ -34,7 +34,7 @@ a = Analysis(
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
-    name='RetChat_5.6' + ('_test' if _test else ''),
+    name='RetChat_5.7' + ('_test' if _test else ''),
     debug=False,
     strip=False,
     upx=True,
