@@ -18,7 +18,7 @@ from PyQt6.QtCore import QObject, Qt, QUrl
 from PyQt6.QtGui import QImage
 
 KEEP = 12                          # copies kept on the disk; the ones not used for longest go first
-WAIT = 8                           # pictures that may wait for their other half
+WAIT, ROOM = 24, 100_000_000       # pictures that may wait for their other half, and the memory they may take
 NEAR = 8_000                       # µs: the two halves of one picture may differ by this much (60 fps = 16 667 apart)
 
 SEGMENT, CLUSTER, INFO, TRACKS, TRACK = 0x18538067, 0x1F43B675, 0x1549A966, 0x1654AE6B, 0xAE
@@ -259,6 +259,9 @@ class SeeThrough(QObject):
         elif self._colours and self._solids and now - self._joined > 0.5:      # one of them fell behind (a busy PC)
             self._joined = now
             self._player.setPosition(self._main.position())
+        most = WAIT
+        if self._colours:
+            most = max(6, min(WAIT, ROOM // max(1, next(iter(self._colours.values())).sizeInBytes())))
         for d in (self._colours, self._solids):
-            while len(d) > WAIT:
+            while len(d) > most:
                 del d[min(d)]

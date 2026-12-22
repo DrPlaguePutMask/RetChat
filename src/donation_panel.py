@@ -106,13 +106,10 @@ class DonationPanel(QWidget):
             test.addWidget(self._log_card())
         for page in self._pages.values():
             page.addStretch()
-        for w in self.findChildren(QWidget):         # the wheel scrolls the page, it doesn't change a box it passes
-            if isinstance(w, (QAbstractSpinBox, QComboBox)):
-                w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-                w.installEventFilter(self)
-            if isinstance(w, QComboBox):             # long choices must not make the page wider than the side bar
-                w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-                w.setMinimumContentsLength(6)
+        self._tame(self)
+        for w in self.findChildren(QComboBox):       # long choices must not make the page wider than the side bar
+            w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            w.setMinimumContentsLength(6)
         for p in PROVIDERS:
             self.refresh(p)
         if show_log:
@@ -125,8 +122,20 @@ class DonationPanel(QWidget):
         self.nav[key].setChecked(True)
         self.stack.setCurrentIndex(list(self.nav).index(key))
 
+    def _tame(self, inside: QWidget):
+        """The wheel scrolls the page, it doesn't change a box it passes."""
+        for w in inside.findChildren(QWidget):
+            if isinstance(w, (QAbstractSpinBox, QComboBox)):
+                w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                w.installEventFilter(self)
+
     def add_gifts(self, w: QWidget):
         self._pages["gifts"].insertWidget(0, w)
+        self._tame(w)
+
+    def add_list(self, w: QWidget):
+        self._pages["test"].insertWidget(0, w)
+        self._tame(w)
 
     def show_back(self, cb):
         """Came here from the trigger editor: a button that leads back (None = hide it)."""

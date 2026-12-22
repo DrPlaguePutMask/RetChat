@@ -20,7 +20,8 @@ from media_view import media_kind
 
 SMALL = QSize(288, 162)            # shown at a third to a half of it: sharp on every screen
 KEEP = 300                         # small pictures kept on the disk
-PATIENCE = 6_000                   # ms for one video
+PATIENCE = 12_000                  # ms for one video
+TRIES = 3                          # a PC that is busy just now: it is tried again later
 
 
 def fingerprint(path: str) -> str:
@@ -171,6 +172,7 @@ class Thumbs(QObject):
         self._queue: deque = deque()
         self._grab: Optional[Grab] = None
         self._now = ""
+        self._tries: Dict[str, int] = {}
 
     def get(self, path: str) -> Optional[QImage]:
         """The picture if there is one yet; else it is made and ready(path) follows."""
@@ -203,6 +205,11 @@ class Thumbs(QObject):
                     old.unlink(missing_ok=True)
             except OSError:
                 pass                                            # it is made again next time
+        elif media_kind(path) == "video" and self._tries.get(key, 1) < TRIES:
+            self._tries[key] = self._tries.get(key, 1) + 1
+            self._queue.append((key, path))
+            QTimer.singleShot(1500, self._next)
+            return
         self._have[key] = img
         self.ready.emit(path)
         QTimer.singleShot(0, self._next)

@@ -40,7 +40,7 @@ import input_sender as isend
 import theme
 from i18n import T, translate_tree
 from binding_dialog import BindingDialog
-from bindings import BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, name_keys, shows_on
+from bindings import donation_of, BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, name_keys, shows_on
 from chat_view import FX_ROLES, ChatStyle, ChatView, msg_alpha, RainCount, ScreenRain, _readable, effect_for, rain_symbol, rain_symbols
 import special_users
 from special_users import special_for
@@ -66,6 +66,7 @@ from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
 from obs_server import ObsServer
 from progress import GlowBar, ProgressStrip
+import donation_book
 from donation_line import DonationLine, Turn
 from donations import NAMES as DONATION_SITES, DonationLog, Donations
 from connectors import PLATFORM_NAMES, PLATFORMS, ChatHub, Target, parse_target, proxy_label, resolve_proxy
@@ -74,7 +75,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.5.1"
+VERSION = "5.6"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -449,7 +450,7 @@ def label(text="", obj=None, muted=False) -> QLabel:
 SETTING_PARTS = (
     ("style", "Appearance (theme, colours, layout, effects, viewer counters)",
      ("style", "animate", "viewer_windows", "overlay_geo", "look_section")),
-    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line", "gifts", "gift_order")),
+    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line", "gifts", "gift_order", "gift_groups")),
     ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
     ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
     ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs", "games")),
@@ -1111,7 +1112,10 @@ class MainWindow(QMainWindow):
         self.bridge.donation_status.connect(self.on_donation_status)
         self.line = DonationLine(self._start_turn, self._turn_busy)      # donations take turns
         self.gifts: List[gifts.Gift] = []                     # one amount → its own video (gifts.py)
+        self.gift_groups = gifts.Groups()                     # their groups: by platform, and the streamer's own
         self.gift_order = "new"                               # how their list is sorted (gifts.ORDERS)
+        self.book = donation_book.DonationBook(SETTINGS.with_name(".retchat2_donation_list.db"))     # every donation
+        self._line_places: dict = {}                          # its places in the line, as the list shows them
         self._line_timer = QTimer(self)
         self._line_timer.setInterval(100)
         self._line_timer.timeout.connect(self._line_tick)
@@ -1596,27 +1600,76 @@ class MainWindow(QMainWindow):
                                             self.test_donation, on_line=self._line_limits, show_log=TEST_BUILD,
                                             scroll=self._scroll)
         from gift_panel import GiftList
-        self.gift_list = GiftList(lambda: self.gifts, {
-            "add": self.edit_gift, "edit": self.edit_gift, "delete": self.delete_gift, "toggle": self.enable_gift,
-            "test": self.test_gift, "order": self._gift_order_chosen}, action_button)
+        self.gift_list = GiftList(lambda: self.gifts, lambda: self.gift_groups, {
+            "add": self.add_gift, "edit": self.edit_gift, "delete": self.delete_gifts, "test": self.test_gift,
+            "order": self._gift_order_chosen, "changed": self._gifts_kept, "log": self.log_activity}, action_button)
         self.donation_panel.add_gifts(self.gift_list)
+        from donation_list import DonationList
+        self.donation_list = DonationList(self.book, lambda: self.gifts, self._gift_again, self.line.places, {
+            "replay": self.replay_donation, "cancel": self._cancel_turn, "card": self._card_again})
+        self.donation_panel.add_list(self.donation_list)
         return self.donation_panel
+
+    # ── a donation once more (donation_book.py, donation_list.py) ──
+    def _gift_again(self, e) -> Optional[gifts.Gift]:
+        """The gift donation that goes with it: one that is on, or else one that is off – the streamer asks for it."""
+        msg = e.msg()
+        g = gifts.gift_for([g for g in self.gifts if self.gift_groups.works(g)], msg)
+        if g is None:
+            don = donation_of(msg)
+            g = max((x for x in self.gifts if x.media_path and not x.why_not_donation(don)), key=gifts.Gift.rank, default=None)
+        return g
+
+    def replay_donation(self, e, g: gifts.Gift):
+        """Its video once more, when it is its turn.  Its triggers (blocked keys …) don't start again."""
+        self.line.add([g], e.who or T("Someone"), bool(e.test), media_names.amount_of(e.msg()), e.note, e.n)
+        self.log_activity(T("↻ Replay: {gift} (from {who})").format(gift=g.title(), who=e.who or T("Someone")))
+        self._line_tick()
+
+    def _cancel_turn(self, n: int):
+        self.line.cancel(n)
+        self._line_tick()
+
+    def _card_again(self, e):
+        self._show_message(e.msg())
+
+    def _show_message(self, msg: dict):
+        """In the app, the overlay and OBS."""
+        self.messages.append(msg)
+        self.view.add_message(msg)
+        if self.overlay:
+            self.overlay.view.add_message(msg)
+        if self.obs_cb.isChecked() and self.view.visible(msg):
+            self.obs.publish("msg", self._obs_msg(msg))
 
     # ── gift donations (gifts.py, gift_panel.py) ──
     def _gifts_changed(self):
         self.gift_list.rebuild()
+        self._gifts_kept()
+
+    def _gifts_kept(self):
+        """They or their groups were changed: what is off now doesn't play later either."""
+        off = [g for g in self.gifts if not self.gift_groups.works(g)]
+        if off:
+            self.drop_pending(off)
         self.save_settings()
+
+    def add_gift(self, group: Optional[str] = None):
+        """A new one, in the group whose Add was clicked ("@bits": for that kind of donation)."""
+        start = {} if not group else {"donate_from": group[1:]} if group.startswith("@") else {"group": group}
+        self.edit_gift(None, start)
 
     def _gift_order_chosen(self, key: str):
         self.gift_order = key
         self.save_settings()
 
-    def edit_gift(self, old: Optional[gifts.Gift] = None):
-        """The window for a new gift donation (*old* None) or for *old*."""
+    def edit_gift(self, old: Optional[gifts.Gift] = None, start: Optional[dict] = None):
+        """The window for a new gift donation (*old* None, *start*: how it begins) or for *old*."""
         from gift_panel import GiftDialog
         st = self.style_
-        d = GiftDialog(old, self, others=[g for g in self.gifts if g is not old], play=self.play_gift,
-                       start={"show_name": st.don_name, "show_amount": st.don_amount})
+        d = GiftDialog(old, self, others=[g for g in self.gifts if g is not old and self.gift_groups.works(g)],
+                       play=self.play_gift, start={"show_name": st.don_name, "show_amount": st.don_amount, **(start or {})},
+                       groups=self.gift_groups.own())
         ok, new = bool(d.exec()), d.gift()
         d.deleteLater()
         if not ok:
@@ -1630,19 +1683,16 @@ class MainWindow(QMainWindow):
             gift_file.forget(old.media_path, [g.media_path for g in self.gifts])
         self._gifts_changed()
 
-    def delete_gift(self, g: gifts.Gift):
-        if QMessageBox.question(self, T("Delete gift donation"), T("Delete the gift donation '{name}'? The file you "
-                                "chose for it stays on your PC.").format(name=g.title())) == QMessageBox.StandardButton.Yes:
-            self.drop_pending([g])
-            self.gifts = [x for x in self.gifts if x is not g]
-            gift_file.forget(g.media_path, [x.media_path for x in self.gifts])
+    def delete_gifts(self, some: List[gifts.Gift]):
+        text = (T("Delete the gift donation '{name}'? The file you chose for it stays on your PC.").format(name=some[0].title())
+                if len(some) == 1 else T("Delete these {n} gift donations? The files you chose for them stay on your PC.").format(n=len(some)))
+        if some and QMessageBox.question(self, T("Delete gift donation"), text) == QMessageBox.StandardButton.Yes:
+            self.drop_pending(some)
+            gone = {id(g) for g in some}
+            self.gifts = [x for x in self.gifts if id(x) not in gone]
+            for g in some:
+                gift_file.forget(g.media_path, [x.media_path for x in self.gifts])
             self._gifts_changed()
-
-    def enable_gift(self, g: gifts.Gift, on: bool):
-        g.enabled = on
-        if not on:
-            self.drop_pending([g])
-        self.save_settings()
 
     def test_gift(self, g: gifts.Gift):
         self.log_activity(T("Test: {key} in 3 s – switch to your game now").format(key=g.action_text()))
@@ -3090,6 +3140,10 @@ class MainWindow(QMainWindow):
                                             "proxy": msg.get("proxy") or ""})
             self.pins.on_avatar(msg["user_key"], msg["avatar"])
             return
+        if msg.get("late"):                             # donated while RetChat was closed: only for the list
+            if self.book.add(msg, donation_book.LATE):
+                self.donation_list.refresh()
+            return
         if msg.get("type") == "delete":                 # a moderator deleted / banned / cleared
             self._on_delete(msg)
             return
@@ -3129,18 +3183,17 @@ class MainWindow(QMainWindow):
             return
         self.games.on_message(msg)                      # votes / raffle entries / mod game commands
         fired = self.bm.process(msg) if self.triggers_on else []      # words, and donations (no other event)
-        gift = gifts.gift_for(self.gifts, msg) if self.triggers_on else None
+        gift = gifts.gift_for([g for g in self.gifts if self.gift_groups.works(g)], msg) if self.triggers_on else None
         if gift is not None:
             fired = [gift] + fired
             msg.setdefault("_why", []).append((gift.title(), "gift donation plays"))
+        number = 0
         if msg.get("event") == "donate":
             self._log_donation(msg)
-        self.messages.append(msg)
-        self.view.add_message(msg)
-        if self.overlay:
-            self.overlay.view.add_message(msg)
-        if self.obs_cb.isChecked() and self.view.visible(msg):
-            self.obs.publish("msg", self._obs_msg(msg))
+            number = self.book.add(msg, donation_book.LATE if msg.get("history") else donation_book.LOST if fired else
+                                   donation_book.NO_VIDEO if self.triggers_on else donation_book.PAUSED)
+            self.donation_list.refresh()
+        self._show_message(msg)
         if msg.get("_trigger"):
             self._dirty_bindings = True
         if not msg.get("event"):
@@ -3149,7 +3202,7 @@ class MainWindow(QMainWindow):
         who = msg.get("username") or (T("Someone") if site else "?")
         if msg.get("event"):                            # a donation: its triggers start together, when it is its turn
             self.line.add(fired, who, bool(msg.get("test")), media_names.amount_of(msg),
-                          str((msg.get("ev") or {}).get("note") or ""))
+                          str((msg.get("ev") or {}).get("note") or ""), number)
             self._line_tick()
         else:
             for b in fired:
@@ -3187,6 +3240,12 @@ class MainWindow(QMainWindow):
                 self._fire(b, t.who, t.test, first=True, name=t.who if self.style_.don_name else "")
             if b.action == "media" and not b.duration and not b.media_screen:
                 self._obs_media_turn(t, b)            # only OBS knows when it ends: ask the file how long it is
+        if t.number:
+            g = next((b for b in t.triggers if isinstance(b, gifts.Gift)), None)
+            state = (donation_book.STARTED if g is None else donation_book.NO_FILE if not os.path.isfile(g.media_path) else
+                     donation_book.PLAYED if g.media_screen or (g.media_obs and self.obs_cb.isChecked()) else donation_book.NO_OBS)
+            self.book.set(t.number, state, g.title() if g else "")
+            self.donation_list.refresh()
         self._dirty_bindings = True
 
     def _turn_busy(self, t: Turn) -> bool:
@@ -3217,6 +3276,10 @@ class MainWindow(QMainWindow):
         self.line.tick()
         if self.line.active() != self._line_timer.isActive():
             self._line_timer.start() if self.line.active() else self._line_timer.stop()
+        places = self.line.places()
+        if places != self._line_places:
+            self._line_places = places
+            self.donation_list.refresh()
         n, now = len(self.line.waiting), self.line.now
         self.line_bar.setVisible(n > 0)
         if not n:
@@ -4690,6 +4753,7 @@ class MainWindow(QMainWindow):
             "bindings": [b.to_dict() for b in self.bm.bindings],
             "gifts": [g.to_dict() for g in self.gifts],
             "gift_order": self.gift_order,
+            "gift_groups": self.gift_groups.to_list(),
             "groups": [{"name": k, **v} for k, v in self.bm.groups.items()],
             "exclusive_groups": self.exclusive_groups,
             "check_updates": self.check_updates,
@@ -4790,6 +4854,7 @@ class MainWindow(QMainWindow):
                 b_.color_theme = False               # older settings: "bars follow the theme" off meant each trigger's own colour
             self.bm.bindings.append(b_)
         self.gifts = gifts.load(data.get("gifts"))
+        self.gift_groups = gifts.Groups(data.get("gift_groups"))
         self.gift_order = data.get("gift_order") if data.get("gift_order") in gifts.ORDERS else "new"
         self.gift_list.set_order(self.gift_order)
         self.bm.groups = {}
@@ -4855,6 +4920,7 @@ class MainWindow(QMainWindow):
             self.overlay.close()
         self.donations.stop_all()
         self.hub.shutdown()
+        self.book.close()
         super().closeEvent(e)
 
 

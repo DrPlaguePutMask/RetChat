@@ -776,6 +776,45 @@ class Gifts(unittest.TestCase):
             os.utime(pic, (1, 1))
             self.assertEqual(wait(t, pic), [pic])                      # a changed file gets a new one
 
+    def test_groups(self):
+        import gifts as G
+        mk = lambda kind, n, **k: G.new_gift(donate_from=kind, min_amount=n, media_path="C:/x.gif", **k)
+        a, b, c, d = mk("toman", 5), mk("bits", 6), mk("toman", 7, group="Event"), mk("bits", 8, enabled=False)
+        every, gr = [a, b, c, d], G.Groups([{"name": "Event"}, {"name": "Empty", "active": False}, {"name": "@bits", "collapsed": True},
+                                            {"name": "@nonsense"}, {"name": 5}, "x", {"name": " @x "}])
+        on = lambda: [g.min_amount for g in every if gr.works(g)]
+        self.assertEqual(gr.keys(every), ["Event", "Empty", "@toman", "@bits"])
+        self.assertEqual(gr.own(), ["Event", "Empty"])
+        self.assertEqual(on(), [5, 6, 7])
+        gr.get("@toman")["active"] = False                             # one platform off; the streamer's group isn't in it
+        self.assertEqual(on(), [6, 7])
+        again = G.Groups(gr.to_list())
+        self.assertEqual(again.info, gr.info)
+        self.assertEqual([x.group for x in G.load([x.to_dict() for x in every])], ["", "", "Event", ""])
+        self.assertEqual(G.Gift.from_dict({"donate_from": "bits", "group": " @bits "}).group, "bits")
+        old = {k: v for k, v in a.to_dict().items() if k != "group"}   # saved by 5.5
+        self.assertEqual(gr.key(G.Gift.from_dict(old)), "@toman")
+
+        gr.get("@bits")["active"] = False                              # turning one on in a group that is off
+        b.enabled = True
+        gr.turn([d], True, every)
+        self.assertEqual(on(), [7, 8])                                 # it plays – and b, silent before, stays silent
+        gr.turn(every, False, every)
+        self.assertEqual(on(), [])
+        gr.turn(every, True, every)
+        self.assertEqual(on(), [5, 6, 7, 8])
+
+        gr.rename("Event", "Friday", every)
+        self.assertEqual((c.group, gr.own()), ("Friday", ["Friday", "Empty"]))
+        gr.get("Friday")["active"] = False
+        gr.remove("Friday", every)                                     # its gift stays, and doesn't begin to play
+        self.assertEqual((c.group, gr.own(), on()), ("", ["Empty"], [5, 6, 8]))
+
+        don = {"event": "donate", "platform": "donofa", "ev": {"toman": 5}}
+        self.assertIs(G.gift_for([g for g in every if gr.works(g)], don), a)
+        gr.get("@toman")["active"] = False
+        self.assertIsNone(G.gift_for([g for g in every if gr.works(g)], don))
+
     def test_own_design(self):
         import donate_maker as dm
         import media_names
@@ -814,6 +853,85 @@ class Gifts(unittest.TestCase):
         self.assertEqual(words(), ["Ali", "$5"])
         self.assertEqual(words(show_name=False, show_text=True), ["$5", "Hi"])
         self.assertEqual(words(show_name=False, show_amount=False), [])
+
+
+class Book(unittest.TestCase):
+    """The list of all donations (donation_book.py)."""
+
+    def msg(self, name="Ali", toman=5000, note="hi", **k):
+        return {**dn.to_msg(dn.Donation("donofa", name, toman, "", note, "", None)), **k}
+
+    def test_everything_is_kept(self):
+        import donation_book as B
+        f = Path(TMP) / "list.db"
+        b = B.DonationBook(f)
+        one, two = b.add(self.msg(ts=100.0)), b.add(self.msg("Sara", 7000, "سلام", ts=200.0), B.NO_VIDEO)
+        same = self.msg("Again", id="x1")
+        self.assertTrue(b.add(same) and not b.add(same))               # the same one twice
+        self.assertEqual(b.add({"event": "follow", "username": "x"}), 0)
+        self.assertEqual(b.add({"event": "donate", "platform": "kick", "username": "Bot", "ev": {"text": "thanks x"}}), 0)
+        self.assertTrue(b.add(self.msg("Fake", test=True)))
+        self.assertEqual(b.count(), 4)
+        b.set(one, B.PLAYED, "5,000 Toman")
+        b.close()
+        b = B.DonationBook(f)                                           # a new start: the fake one is gone, the rest is there
+        self.assertEqual([e.who for e in b.list()], ["Again", "Sara", "Ali"])
+        self.assertEqual([e.who for e in b.list(states=B.MISSED)], ["Again"])                 # Sara's had no video
+        self.assertEqual([e.who for e in b.list(find="سلا")], ["Sara"])
+        self.assertEqual((b.count(find="SARA"), b.count(find="%")), (1, 0))
+        e = b.get(one)
+        self.assertEqual((e.state, e.played, e.times), (B.PLAYED, "5,000 Toman", 1))
+        m = b.get(two).msg()
+        self.assertEqual((m["username"], m["ev"]["toman"], m["ev"]["note"], m["event"]), ("Sara", 7000, "سلام", "donate"))
+        b.remove(two)
+        self.assertEqual(b.count(), 2)
+        b.clear(True)                                                   # only the played one goes
+        self.assertEqual([e.who for e in b.list()], ["Again"])
+        b.clear()
+        self.assertEqual(b.count(), 0)
+        b.close()
+        b.set(one, B.PLAYED)                                            # after closing: no error
+        self.assertEqual((b.list(), b.count(), b.add(self.msg())), ([], 0, 0))
+
+    def test_older_messages_come_once(self):
+        import donation_book as B
+        b = B.DonationBook(None)
+        ruby = {"event": "donate", "platform": "aparat", "username": "Mina", "ev": {"gift": "Ruby", "note": "go"}, "ts": time.time()}
+        self.assertTrue(b.add({**ruby, "id": "live", "ev": {"rubies": 30, "note": "go"}}))
+        self.assertFalse(b.add({**ruby, "id": "guid", "history": True}, B.LATE))      # the chat's own line of the same one
+        self.assertTrue(b.add({**ruby, "id": "other", "username": "Reza", "history": True}, B.LATE))
+        self.assertTrue(b.add({**ruby, "id": "live2", "ev": {"rubies": 30, "note": "go"}}))    # a second real one counts
+
+    def test_broken_or_busy_file(self):
+        import donation_book as B
+        f = Path(TMP) / "broken.db"
+        f.write_bytes(b"this is no database at all, really not" * 40)
+        b = B.DonationBook(f)
+        self.assertTrue(b.safe and b.add(self.msg()))
+        self.assertTrue(f.with_suffix(".broken.db").is_file())
+        b.close()
+        d = Path(TMP) / "folder.db"
+        d.mkdir()
+        b = B.DonationBook(d)
+        self.assertFalse(b.safe)
+        self.assertTrue(b.add(self.msg()))
+
+    def test_places_in_the_line(self):
+        from donation_line import DonationLine
+        now, began = [1000.0], []
+        line = DonationLine(lambda t: began.append(t.number), clock=lambda: now[0])
+        mk = lambda: Binding(word="", key="", source="donate", action="media", duration=5.0)
+        for n in (1, 2, 3):
+            line.add([mk()], "x", number=n)
+        line.add([mk()], "x", number=1)                                 # the first one again: it waits behind the others
+        self.assertEqual(line.places(), {1: 0, 2: 1, 3: 2})
+        self.assertEqual(line.cancel(2), 1)
+        self.assertEqual(line.places(), {1: 0, 3: 1})
+        for _ in range(6):
+            now[0] += 6
+            line.tick()
+        self.assertEqual(began, [1, 3, 1])
+        self.assertEqual(line.places(), {})
 
 
 class SiteEvents(unittest.TestCase):
@@ -897,7 +1015,7 @@ class FullLog(unittest.TestCase):
         rows = [{"nickname": f"حامی {i}", "weird_field": {"deep": [i, None, "x" * 500]}, "mobile": "09121234567",
                  "user_email": "a@b.com", "txt": "call 09121234567"} for i in range(50)]
         body = json.dumps({"ok": 1, "token": "abcdef", "rows": rows}, ensure_ascii=False).encode("utf-8")
-        for _ in range(4):
+        for _ in range(6):
             log.full("reymit", f"← GET https://api.reymit.ir/user/{KEY}/x → HTTP 200", body,
                      {"Content-Type": "application/json", "Set-Cookie": "sid=12345"}, always=False)
         log.full("reymit", "← html", f"<html>{KEY} Not found</html>")
@@ -1005,7 +1123,7 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         return c, t
 
     def names(self):
-        return [m["username"] for m in self.got]
+        return [m["username"] for m in self.got if not m.get("late")]      # late: only for the list
 
     async def test_donofa_instant_and_list_count_once(self):
         self.a.rows = [donofa(1, name="old")]
@@ -1099,7 +1217,7 @@ class Clients(unittest.IsolatedAsyncioTestCase):
         await until(lambda: c._based)
         n = len(self.a.hits)
         await until(lambda: len(self.a.hits) > n + 2)
-        self.assertEqual(self.got, [])
+        self.assertEqual([(m["username"], m.get("late"), m["ts"]) for m in self.got], [("while closed", True, 1796284900.0)])
 
     async def test_busy_and_unreadable(self):
         self.a.code = 429

@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.1.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.6.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.5.1** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.6** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -79,7 +79,8 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Badges, emotes and profile pictures** from every platform, including animated GIF emotes.
 - **Triggers**: when chat types a word enough times (e.g. `shot`), RetChat presses a key or mouse button in your game. Points per role, thresholds, cooldowns and groups (e.g. *CS GO*, *Valorant*).
 - **Donations start triggers too**: from **Donofa**, **Reymit** and **Sibmo** (with your own key), Aparat rubies, Kicks, bits and Super Chats – any donation, or only from an amount you choose. Donations from these sites also show as cards in the chat, the overlay and OBS.
-- **Gift donations**: give one special amount its own video (or GIF, or picture) with the donor's name, the amount and their text written on it. The **donate maker** lets you set where, when, how and in which colours.
+- **Gift donations**: give one special amount its own video (or GIF, or picture) with the donor's name, the amount and their text written on it. The **donate maker** lets you set where, when, how and in which colours. Groups switch the gift donations of one platform or event on and off together.
+- **No donation gets lost**: every donation is saved in a list with the name, amount and message. If one wasn't shown or nobody noticed it, **Replay** plays its video again.
 - **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it). A **countdown on your screen** shows how long it still lasts and who set it off, in your theme's look, with a little animation: a keyboard in chains, a mouse in a cage.
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
@@ -138,7 +139,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Update check:** at start RetChat asks GitHub (api.github.com) whether a newer version of RetChat is out – it only reads the public release info and sends no personal data. Turn it off in *Appearance ▸ Backup ▸ Updates*.
 - **New themes check:** at start RetChat also reads the public list of theme packs from GitHub (raw.githubusercontent.com) – no personal data is sent. Turn it off in *Appearance ▸ Backup ▸ Updates*.
 - It only connects to **the chat servers of the channels you add** (and their picture servers for badges, emotes and profile pictures), to **read public chat**, the same way a browser does when you watch a stream. It does not post in chat.
-- **Donation sites** (off until you switch one on): RetChat sends your key only to that site, to read your donations. Keys are encrypted for your Windows user in `%USERPROFILE%\.retchat2_donations.json`; they are never in the settings, an export or a backup. A donor's phone number, e-mail and IP address, which Donofa also sends, are thrown away.
+- **Donation sites** (off until you switch one on): RetChat sends your key only to that site, to read your donations. Keys are encrypted for your Windows user in `%USERPROFILE%\.retchat2_donations.json`; they are never in the settings, an export or a backup. A donor's phone number, e-mail and IP address, which Donofa also sends, are thrown away. The list of all donations (names, amounts and messages) stays on your PC in `%USERPROFILE%\.retchat2_donation_list.db`; it is never in an export or a backup, and **🗑 Clear** empties it.
 - Those connections go through the route you choose for each channel (direct, your proxy, or the Windows proxy).
 - Your settings are saved only on your own PC, in `%USERPROFILE%\.retchat2_settings.json`, with a daily backup copy in `%LOCALAPPDATA%\RetChat\Backups` (the last 7 days; *Appearance ▸ Backup ▸ Change folder…* picks another place). Downloaded pictures are cached in `%USERPROFILE%\.ret_chat_cache`.
 - Key presses, input blocking and shut down stay on your PC. The OBS page is only served on your own PC, or on your local network if you turn that on.
@@ -155,9 +156,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.5.1.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.6.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.1.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.6.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -279,14 +280,22 @@ One amount gets its own special video. When somebody donates that amount, it pla
 - **🎨 Design the words…** opens the **donate maker** for any video, GIF or picture: drag the name, the amount, the donor's text and words of your own to where you want them. For each of them you set the colours (letters, edge, glow), the size, how it comes in (fades in, grows, flies in big), when it starts and ends, and whether it moves with the beat. The bars below the picture show when they are there; drag a bar or its ends. **Ready-made colours** change everything with one click.
 - **💾 Save as a file…** in the maker puts the video and your design into one file: a special donate you can use on another PC or give to another streamer. ([How such a file is built](docs/donation-video-names.md), for those who want to write one by hand.)
 - A **see-through** video (WebM with transparency) works on stream and on your screen: your stream or your game shows behind it. On your screen it needs the game in **borderless** or **windowed** mode, and a little more of your PC's power than a normal video.
+- **Groups** work like the triggers' groups. Every kind of donation has its own: *Toman donations*, *Aparat rubies*, *Kicks on Kick*, *Bits on Twitch* … Untick a group and none of its videos plays; tick it and they are back as they were. **+ New group** makes your own, for example for one stream or event; you choose a gift's group when you edit it.
+- **☑ Select** changes several at once: tick them, click **Select all**, or **Only…** for the ones of one platform. Then **Turn on**, **Turn off**, **Move…** to a group or **Delete**. A gift plays only when it is on *and* its group is active; what doesn't play is grey.
 - The list shows a **small picture** of each one with the video's length. With **Order** you choose how it is sorted: newest or oldest first, highest or lowest amount first, or by file name. The order changes only how the list looks, not which video plays.
 - **Test** plays it with a made-up donor. You can switch each one on or off, edit it and delete it (the file you chose stays on your PC).
 - Your triggers still start as always; nothing is ever written on a trigger's video. If you pause the triggers, gift donations pause too.
 
 #### 🧪 Test and order
 
-- **Several donations at once** run one after another, in the order they came: two donations that block the mouse for 10 seconds block it for 20. Only a donation whose trigger is still in its cooldown waits longer, and none is lost. While some wait, a line above the chat says how many, with **Clear the line**. If you want time to play in between, set **A break after** (e.g. 60 s of blocking in a row) and how long **The break lasts**; the default is *No break*. During a break, a picture or video may come before the blocking donations that wait. Donations that still wait when RetChat closes are forgotten.
-- **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site. To try a gift donation, enter its amount. Its **Message** is for trying a trigger's word, and is the donor's text on a gift donation.
+- **📜 All donations** is a list of every donation: who, how much, their message, when it came and what happened with it. It stays after RetChat closes. If one wasn't shown or nobody noticed it, click **▶ Replay**: its gift donation plays again with that donor's name and amount. A replay waits its turn like every donation; until then you can **Cancel** it.
+  - Search a name or message, or choose **Not played** to see only the ones that still need you.
+  - **⋯** plays another gift donation for it, shows its card in the chat again, copies the message or removes it from the list. If no gift donation goes with the amount, **Replay** asks which one to play.
+  - **🗑 Clear** empties the list: everything, or only the ones that were played.
+  - A replay starts only the video, not the donation's triggers (blocked keys and so on).
+  - Donations that came while RetChat was closed are added when the site connects again, as long as the site still lists them. They don't start anything by themselves.
+- **Several donations at once** run one after another, in the order they came: two donations that block the mouse for 10 seconds block it for 20. Only a donation whose trigger is still in its cooldown waits longer, and none is lost. While some wait, a line above the chat says how many, with **Clear the line**. If you want time to play in between, set **A break after** (e.g. 60 s of blocking in a row) and how long **The break lasts**; the default is *No break*. During a break, a picture or video may come before the blocking donations that wait. Donations that still wait when RetChat closes don't start later, but the list above shows them as *Not played*.
+- **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site. It is in the list too, until RetChat closes. To try a gift donation, enter its amount. Its **Message** is for trying a trigger's word, and is the donor's text on a gift donation.
 
 ### Appearance tab
 

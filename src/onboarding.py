@@ -538,7 +538,8 @@ class Welcome(QDialog):
                 "says where to find the key.",
                 "Triggers tab ▸ \"+ Add trigger\" ▸ choose \"A donation\", then set the amount and what happens.",
                 "Donations tab ▸ 🎁 Gift donations: give one amount its own video, with the donor's name on it.",
-                "Try it with \"Send a fake donation\" in the Donations tab. Nobody has to pay."), 1):
+                "Try it with \"Send a fake donation\" in the Donations tab. Nobody has to pay.",
+                "Every donation is saved in Donations ▸ Test and order. Did one go unnoticed? Click Replay there."), 1):
             r = QHBoxLayout()
             r.setSpacing(8)
             num = QLabel(str(n))

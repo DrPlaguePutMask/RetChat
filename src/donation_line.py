@@ -32,7 +32,8 @@ def seconds_of(b) -> float:
 
 
 class Turn:
-    def __init__(self, triggers: list, who: str, test: bool, amount: str = "", text: str = ""):
+    def __init__(self, triggers: list, who: str, test: bool, amount: str = "", text: str = "", number: int = 0):
+        self.number = number                         # in the list of all donations (donation_book.py); 0 = not in it
         self.triggers, self.who, self.test, self.amount, self.text = list(triggers), who, test, amount, text
         self.began = self.until = 0.0
 
@@ -53,10 +54,11 @@ class DonationLine:
         self._row = 0.0                              # seconds blocked in a row so far …
         self._block_end = 0.0                        # … and when that ended
 
-    def add(self, triggers: list, who: str = "", test: bool = False, amount: str = "", text: str = ""):
-        """*amount*, *text*: what was donated and the donor's words, for the video of a gift donation."""
+    def add(self, triggers: list, who: str = "", test: bool = False, amount: str = "", text: str = "", number: int = 0):
+        """*amount*, *text*: what was donated and the donor's words, for the video of a gift donation; *number*: which
+        one of the list of all donations."""
         if triggers:
-            self.waiting.append(Turn(triggers, who, test, amount, text))
+            self.waiting.append(Turn(triggers, who, test, amount, text, number))
             self.tick()
 
     def active(self) -> bool:
@@ -105,7 +107,20 @@ class DonationLine:
             return "", 0.0
         return ("break" if self._break_left(self.waiting[t]) >= left else "cooldown"), left
 
+    def places(self) -> dict:
+        """Number of a donation → its place in the line (0 = it is its turn now)."""
+        out = {t.number: i for i, t in reversed(list(enumerate(self.waiting, 1))) if t.number}
+        if self.now is not None and self.now.number:
+            out[self.now.number] = 0
+        return out
+
     # ── changes meanwhile ──
+    def cancel(self, number: int) -> int:
+        """This donation doesn't wait any more.  → how many turns that were."""
+        n = len(self.waiting)
+        self.waiting = [t for t in self.waiting if t.number != number]
+        return n - len(self.waiting)
+
     def clear(self) -> int:
         """Forget everyone who still waits.  → how many."""
         n = len(self.waiting)

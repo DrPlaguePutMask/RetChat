@@ -713,7 +713,7 @@ class SiteClient:
     def _take_list(self, ds: List[Donation]):
         """The first list only marks what is there; after that, the ones not seen before are new."""
         counts: Counter = Counter()
-        fresh = []
+        fresh, before = [], bool(self.store.seen[self.p])
         for d in ds:
             k1 = d.keys()[-1]
             counts[k1] += 1
@@ -731,6 +731,8 @@ class SiteClient:
             self.store.save()
         if first:
             self.log.add(self.p, f"• {len(ds)} older donations marked as seen – they don't fire")
+            if before and not (len(ds) >= 10 and len(fresh) == len(ds)):
+                self._missed(fresh)
             return
         if len(ds) >= 10 and len(fresh) == len(ds):
             self.log.add(self.p, "• every donation in the list is unknown: the list changed, so they only get marked as seen")
@@ -739,11 +741,17 @@ class SiteClient:
         for d in fresh:
             if known and d.ts and d.ts < known - OLD_AFTER:
                 self.log.add(self.p, "• an unseen but old donation is skipped")
+                self._missed([d])
                 continue
             if self._ws_up:
                 self._ws_works = False
                 self.log.add(self.p, "• the instant connection didn't tell us about this one, the list did")
             self._new(d)
+
+    def _missed(self, ds: List[Donation]):
+        """They came while RetChat was closed: they start nothing, but the list of all donations shows them."""
+        for d in ds:
+            self._emit({**to_msg(d), "late": True, "ts": d.ts or time.time()})
 
     def _new(self, d: Donation):
         self.log.add(self.p, f"★ new donation: {_short(d.name) or '(no name)'}, {d.toman} Toman {d.other}".rstrip())

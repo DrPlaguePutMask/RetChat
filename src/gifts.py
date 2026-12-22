@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import media_names
 from bindings import DONATE_FROM, Binding, donation_of
@@ -19,11 +19,12 @@ MAX_GIFTS = 100
 ORDERS = {"new": "Newest first", "old": "Oldest first", "high": "Highest amount first", "low": "Lowest amount first",
           "file": "File name"}
 FIELDS = ("donate_from", "min_amount", "exact_amount", "name", "enabled", "media_path", "media_size", "media_pos",
-          "media_volume", "media_screen", "media_obs", "duration", "show_name", "show_amount", "show_text")
+          "media_volume", "media_screen", "media_obs", "duration", "show_name", "show_amount", "show_text", "group")
 
 
 @dataclass(eq=False)
 class Gift(Binding):
+    group: str = ""                    # one of the streamer's own groups; "" = the group of its kind of donation
     show_name: bool = True
     show_amount: bool = True
     show_text: bool = False            # the donor's own words: off until the streamer wants them on the stream
@@ -51,9 +52,88 @@ class Gift(Binding):
     @staticmethod
     def from_dict(d: dict) -> "Gift":
         b = Binding.from_dict({"duration": 0, **d, "source": "donate", "action": "media", "word": "", "key": ""})
-        return Gift(word="", key="", source="donate", action="media", **{k: getattr(b, k) for k in FIELDS if hasattr(b, k)},
+        return Gift(word="", key="", source="donate", action="media", **{k: getattr(b, k) for k in FIELDS if hasattr(b, k) and k != "group"},
+                    group=clean_name(d.get("group")),
                     show_name=bool(d.get("show_name", True)), show_amount=bool(d.get("show_amount", True)),
                     show_text=bool(d.get("show_text", False)), words=design(d.get("words")))
+
+
+def clean_name(name) -> str:
+    """A group's name as it is kept; "@…" are RetChat's own groups."""
+    return " ".join(str(name or "").split()).lstrip("@ ")[:60]
+
+
+class Groups:
+    """The groups of the gift donations.  A gift plays only when it is on *and* its group is active, like a trigger.
+
+    Every kind of donation has a group of its own ("@toman", "@bits" …), there as long as a gift is in it.  The streamer's
+    own groups stay when they are empty."""
+
+    TITLES = {"toman": "Toman donations", "ruby": "Aparat rubies", "kicks": "Kicks on Kick", "bits": "Bits on Twitch",
+              "superchat": "Super Chats on YouTube", "any": "Any donation"}
+
+    def __init__(self, saved=None):
+        self.info: Dict[str, dict] = {}                           # key → {"active", "collapsed"}; own ones in their order
+        for d in saved if isinstance(saved, list) else []:
+            key = d.get("name") if isinstance(d, dict) else None
+            if isinstance(key, str) and (key[1:] in self.TITLES if key.startswith("@") else key and key == clean_name(key)):
+                self.info[key] = {"active": bool(d.get("active", True)), "collapsed": bool(d.get("collapsed", False))}
+
+    def to_list(self) -> List[dict]:
+        return [{"name": k, **v} for k, v in self.info.items()]
+
+    @staticmethod
+    def key(g: Gift) -> str:
+        return g.group or "@" + g.donate_from
+
+    def own(self) -> List[str]:
+        return [k for k in self.info if not k.startswith("@")]
+
+    def keys(self, gifts: List[Gift]) -> List[str]:
+        """The groups to show: the streamer's own ones, then the kinds of donation that have a gift."""
+        used = {self.key(g) for g in gifts}
+        own = self.own()
+        return own + sorted(k for k in used if not k.startswith("@") and k not in own) + \
+            ["@" + k for k in DONATE_FROM if "@" + k in used]
+
+    @classmethod
+    def title(cls, key: str) -> str:
+        return T(cls.TITLES[key[1:]]) if key.startswith("@") else key
+
+    def get(self, key: str) -> dict:
+        return self.info.setdefault(key, {"active": True, "collapsed": False})
+
+    def active(self, key: str) -> bool:
+        return self.info.get(key, {}).get("active", True)
+
+    def works(self, g: Gift) -> bool:
+        return g.enabled and self.active(self.key(g))
+
+    def rename(self, old: str, new: str, gifts: List[Gift]):
+        self.info = {(new if k == old else k): v for k, v in self.info.items()}
+        for g in gifts:
+            if g.group == old:
+                g.group = new
+
+    def remove(self, key: str, gifts: List[Gift]):
+        """The group goes, its gifts stay, in the group of their kind.  None of them starts to play because of that."""
+        for g in gifts:
+            if g.group == key:
+                g.enabled = self.works(g)
+                g.group = ""
+        self.info.pop(key, None)
+
+    def turn(self, chosen: List[Gift], on: bool, gifts: List[Gift]):
+        """Switch these on or off.  On: they really play then, so a group that is off comes on – with its other gifts off,
+        as they were not playing before."""
+        if on:
+            for key in {self.key(g) for g in chosen if not self.active(self.key(g))}:
+                for g in gifts:
+                    if self.key(g) == key:
+                        g.enabled = False
+                self.get(key)["active"] = True
+        for g in chosen:
+            g.enabled = on
 
 
 def design(raw) -> Optional[dict]:
@@ -64,9 +144,13 @@ def design(raw) -> Optional[dict]:
         return None
 
 
+FIRST_AMOUNT = {"toman": 500_000}                                  # the others: 100
+
+
 def new_gift(**k) -> Gift:
     """What a new one starts with."""
-    return Gift(**{**dict(word="", key="", source="donate", action="media", donate_from="toman", min_amount=500_000,
+    k = {"min_amount": FIRST_AMOUNT.get(k.get("donate_from", "toman"), 100), **k}
+    return Gift(**{**dict(word="", key="", source="donate", action="media", donate_from="toman",
                           exact_amount=True, duration=0.0, media_pos="fill", media_size=80), **k})
 
 

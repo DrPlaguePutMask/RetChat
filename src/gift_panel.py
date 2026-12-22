@@ -5,9 +5,10 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional
 
-from PyQt6.QtCore import QRectF, Qt, QTimer
+from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath
-from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu,
+                             QMessageBox, QPushButton,
                              QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
 import alpha_video
@@ -16,7 +17,7 @@ import i18n
 import media_names
 from binding_dialog import _ScrollDialog
 from bindings import DONATE_FROM, MAX_AMOUNT
-from gifts import MAX_GIFTS, ORDERS, Gift, new_gift, ordered
+from gifts import MAX_GIFTS, ORDERS, Gift, Groups, clean_name, new_gift, ordered
 from i18n import T, translate_tree
 from media_thumb import Grab, Thumb, Thumbs, checks
 from media_view import MEDIA_FILTER, POSITIONS, media_kind, place
@@ -65,9 +66,9 @@ def _muted(text: str = "") -> QLabel:
 class _Line(QLabel):
     """One line that never widens the tab: what doesn't fit becomes "…" in the middle (names often differ at the end)."""
 
-    def __init__(self, text: str, css: str):
+    def __init__(self, text: str, css: str, cut=Qt.TextElideMode.ElideMiddle):
         super().__init__()
-        self._text = text
+        self._text, self._cut = text, cut
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setProperty("noTranslate", True)
         self.setStyleSheet(css)
@@ -75,7 +76,7 @@ class _Line(QLabel):
         self._fit()
 
     def _fit(self):
-        s = self.fontMetrics().elidedText(self._text, Qt.TextElideMode.ElideMiddle, max(40, self.width() - 2))
+        s = self.fontMetrics().elidedText(self._text, self._cut, max(40, self.width() - 2))
         self.setText("\u200f\u2068" + s + "\u2069" if i18n.LANG == "fa" else s)      # a file name stands on the right side too
 
     def resizeEvent(self, e):
@@ -85,70 +86,169 @@ class _Line(QLabel):
 
 # ── the list ──────────────────────────────────────────────────────────────────
 class GiftRow(QFrame):
-    def __init__(self, g: Gift, on: Dict[str, Callable], action_button, thumbs: Thumbs):
+    """One gift.  While gifts are being selected: a tick for that, and On / Off in place of the buttons."""
+
+    def __init__(self, g: Gift, home: "GiftList"):
         super().__init__()
-        self.g, self._on = g, on
+        self.g, self._home = g, home
         self.setObjectName("row")
-        v = QVBoxLayout(self)
-        v.setContentsMargins(10, 8, 6, 8)
-        v.setSpacing(4)
-        top = QHBoxLayout()
+        top = QHBoxLayout(self)
+        top.setContentsMargins(10, 8, 6, 8)
         top.setSpacing(8)
-        self.en = QCheckBox()
-        self.en.setChecked(g.enabled)
-        self.en.setToolTip("Switch this gift donation on or off")
-        self.en.toggled.connect(lambda s: on["toggle"](g, s))
-        top.addWidget(self.en)
-        self.thumb = Thumb(g.media_path, thumbs, g.enabled)
-        self.en.toggled.connect(self.thumb.set_on)
+        self.box = QCheckBox()
+        if home.picking:
+            self.box.setChecked(home.is_picked(g))
+            self.box.toggled.connect(lambda s: home.pick([g], s))
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.box.setChecked(g.enabled)
+            self.box.setToolTip("Switch this gift donation on or off")
+            self.box.toggled.connect(lambda s: home.toggle(g, s))
+        top.addWidget(self.box)
+        self.thumb = Thumb(g.media_path, home.thumbs, True)
         top.addWidget(self.thumb)
-        top.addSpacing(8)
         text = QVBoxLayout()
         text.setSpacing(2)
         found = os.path.isfile(g.media_path)
+        self.lines = []
         for s, css in ((g.title(), "font-weight:700;font-size:14px;color:#ffd23c"),
                        (os.path.basename(g.media_path) if found else T("⚠  File not found"), "color:%s" % ("#e6e8ef" if found else "#ff8a8a")),
                        ("✏  " + g.says(), "color:#8a90a6;font-size:12px")):
             lb = _Line(s, css)
             lb.setToolTip(g.media_path if s == os.path.basename(g.media_path) else s)
             text.addWidget(lb)
+            self.lines.append((lb, css))
         top.addLayout(text, 1)
-        top.setSpacing(2)
-        top.addWidget(action_button("test", "Test", lambda: on["test"](g), "Plays it in 3 s with a made-up name and amount"))
-        top.addWidget(action_button("edit", "Edit", lambda: on["edit"](g), "Change this gift donation (or double-click it)"))
-        top.addWidget(action_button("delete", "Delete", lambda: on["delete"](g), "Delete this gift donation"))
-        v.addLayout(top)
+        self.state = QLabel()
+        self.state.setProperty("noTranslate", True)
+        self.state.setVisible(home.picking)
+        top.addWidget(self.state)
+        if home.picking:
+            top.setContentsMargins(10, 8, 14, 8)
+        else:
+            on, button = home.on, home.button
+            top.setSpacing(2)
+            top.insertSpacing(1, 6)
+            top.insertSpacing(3, 8)
+            top.addWidget(button("test", "Test", lambda: on["test"](g), "Plays it in 3 s with a made-up name and amount"))
+            top.addWidget(button("edit", "Edit", lambda: on["edit"](g), "Change this gift donation (or double-click it)"))
+            top.addWidget(button("delete", "Delete", lambda: on["delete"]([g]), "Delete this gift donation"))
         translate_tree(self)
+        self.refresh()
+
+    def refresh(self):
+        """Bright when it would play, grey when it or its group is off."""
+        works, picked = self._home.groups.works(self.g), self._home.picking and self._home.is_picked(self.g)
+        self.thumb.set_on(works)
+        for lb, css in self.lines:
+            lb.setStyleSheet(css if works else css + ";color:#6d7389")
+        self.state.setText("●  " + T("on" if works else "off"))
+        self.state.setStyleSheet("font-weight:600;color:%s" % ("#4ade80" if works else "#8a90a6"))
+        self.setStyleSheet("QFrame#row{background:#231d3f;border:1px solid #8b6cff}" if picked else "")
+
+    def mouseReleaseEvent(self, e):
+        if self._home.picking and self.rect().contains(e.position().toPoint()):
+            self.box.toggle()
+        super().mouseReleaseEvent(e)
+
+    def mouseDoubleClickEvent(self, e):
+        if not self._home.picking:
+            self._home.on["edit"](self.g)
+
+
+class GroupHead(QFrame):
+    """The title of a group: folding, Active, how many are on, and add / rename / delete – like the triggers' groups."""
+
+    def __init__(self, key: str, members: List[Gift], home: "GiftList"):
+        super().__init__()
+        self.key, self.members, self._home = key, members, home
+        info, own = home.groups.get(key), not key.startswith("@")
+        self.setObjectName("groupHead")
+        self.setProperty("active", info["active"])
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(6, 5, 6, 5)
+        lay.setSpacing(6)
+        fold = QPushButton("▸" if info["collapsed"] and i18n.LANG != "fa" else "◂" if info["collapsed"] else "▾")
+        fold.setObjectName("ghost")
+        fold.setAutoDefault(False)
+        fold.setCursor(Qt.CursorShape.PointingHandCursor)
+        fold.setToolTip("Show / hide this group's gift donations")
+        fold.clicked.connect(lambda: home.fold(key))
+        lay.addWidget(fold)
+        self.box = QCheckBox()
+        self.box.setObjectName("groupCheck")
+        self.box.setEnabled(bool(members) or not home.picking)
+        if home.picking:
+            self.box.clicked.connect(lambda s: home.pick(members, s))
+            self.box.setToolTip("Select this whole group")
+        else:
+            self.box.setChecked(info["active"])
+            self.box.toggled.connect(lambda s: home.activate(key, s))
+            self.box.setToolTip("Active: this group's gift donations play.\nInactive: none of them plays.")
+        lay.addWidget(self.box)
+        name = _Line(home.groups.title(key), "font-weight:700;font-size:14px")
+        name.setToolTip(home.groups.title(key))
+        lay.addWidget(name, 1)
+        self.count = QLabel()
+        self.count.setObjectName("muted")
+        self.count.setProperty("noTranslate", True)
+        lay.addWidget(self.count)
+        if not home.picking:
+            lay.addWidget(home.button("add", "Add", lambda: home.on["add"](key), "Add a gift donation to this group"))
+            if own:
+                lay.addWidget(home.button("edit", "Rename", lambda: home.rename(key), "Rename group"))
+                lay.addWidget(home.button("delete", "Delete", lambda: home.remove(key), "Delete group"))
+        translate_tree(self)
+        self.refresh()
+
+    def refresh(self):
+        n = len(self.members)
+        if self._home.picking:
+            k = sum(self._home.is_picked(g) for g in self.members)
+            self.box.setChecked(bool(n) and k == n)
+            self.count.setText(T("{k} of {n} selected").format(k=k, n=n))
+        else:
+            self.count.setText(T("{k} of {n} on").format(k=sum(self._home.groups.works(g) for g in self.members), n=n))
 
     def mouseDoubleClickEvent(self, _):
-        self._on["edit"](self.g)
+        self._home.fold(self.key)
 
 
 class GiftList(QWidget):
-    """*gifts()* → the app's list; *on*: add / edit / delete / test (gift), toggle (gift, on) and order (key of ORDERS)."""
+    """The gift donations, group by group.
 
-    def __init__(self, gifts: Callable[[], List[Gift]], on: Dict[str, Callable], action_button):
+    *gifts()* → the app's list, *groups()* → its gifts.Groups; *on*: add (group key or None) / edit (gift) / test (gift) /
+    delete (gifts), order (key of ORDERS), changed () after something here changed them, and log (text)."""
+
+    def __init__(self, gifts: Callable[[], List[Gift]], groups: Callable[[], Groups], on: Dict[str, Callable], action_button):
         super().__init__()
-        self._thumbs = Thumbs(self)
-        self._gifts, self._on, self._button = gifts, on, action_button
+        self.thumbs = Thumbs(self)
+        self._gifts, self._groups, self.on, self.button = gifts, groups, on, action_button
+        self.picking, self._picked = False, set()               # selecting; the id() of the selected gifts
+        self.rows: List[GiftRow] = []
+        self.heads: List[GroupHead] = []
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(8)
         v.addWidget(_muted("Give one amount its own special video. When somebody donates that amount, it plays – with the "
                            "donor's name, the amount and their text on it, as you choose."))
-        self.add = QPushButton("+  Add a gift donation")
+        r = QHBoxLayout()
+        r.setSpacing(8)
+        self.add = self._push("+  Add a gift donation", lambda: on["add"](None))
         self.add.setObjectName("primary")
-        self.add.setAutoDefault(False)
         self.add.setMinimumHeight(36)
-        self.add.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.add.clicked.connect(lambda: on["add"]())
-        v.addWidget(self.add)
+        r.addWidget(self.add, 3)
+        self.more = self._push("+  New group", self.new_group, "Your own group, for example for one stream or event")
+        self.more.setMinimumHeight(36)
+        r.addWidget(self.more, 2)
+        v.addLayout(r)
+
         self.bar = QWidget()
         r = QHBoxLayout(self.bar)
         r.setContentsMargins(0, 0, 0, 0)
-        self.count = _muted()
-        self.count.setProperty("noTranslate", True)
-        r.addWidget(self.count, 1)
+        self.select = self._push("☑  Select", lambda: self.set_picking(True), "Switch on or off, move or delete several at once")
+        r.addWidget(self.select)
+        r.addStretch(1)
         r.addWidget(QLabel("Order"))
         self.order = QComboBox()
         for k, t in ORDERS.items():
@@ -157,6 +257,8 @@ class GiftList(QWidget):
         self.order.currentIndexChanged.connect(self._reorder)
         r.addWidget(self.order)
         v.addWidget(self.bar)
+        v.addWidget(self._pick_bar())
+
         self.empty = QLabel("🎁\n" + T("No gift donations yet"))
         self.empty.setProperty("noTranslate", True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -168,6 +270,50 @@ class GiftList(QWidget):
         v.addWidget(_muted("Your triggers still start as always. If you pause the triggers, gift donations pause too."))
         self.rebuild()
 
+    @staticmethod
+    def _push(text: str, cb: Callable, tip: str = "") -> QPushButton:
+        b = QPushButton(text)
+        b.setAutoDefault(False)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(tip)
+        b.clicked.connect(lambda: cb())
+        return b
+
+    def _pick_bar(self) -> QFrame:
+        self.pickbar = QFrame()
+        self.pickbar.setObjectName("secCard")
+        self.pickbar.setStyleSheet("QFrame#secCard{background:#1b1733;border:1px solid #8b6cff;border-radius:10px}"
+                                   "QFrame#secCard QLabel{background:transparent;border:none}QPushButton{padding:6px 7px}")
+        v = QVBoxLayout(self.pickbar)
+        v.setContentsMargins(10, 9, 10, 10)
+        v.setSpacing(8)
+        r = QHBoxLayout()
+        r.setSpacing(6)
+        self.chosen = QLabel()
+        self.chosen.setProperty("noTranslate", True)
+        self.chosen.setStyleSheet("font-weight:700;font-size:13px")
+        r.addWidget(self.chosen, 1)
+        self.all = self._push("Select all", self._all)
+        r.addWidget(self.all)
+        self.only = self._push("Only…", self._menu_only, "Select the ones of one platform, or those that are on or off")
+        r.addWidget(self.only)
+        r.addWidget(self._push("Done", lambda: self.set_picking(False)))
+        v.addLayout(r)
+        r = QHBoxLayout()
+        r.setSpacing(6)
+        self.acts = [self._push("✓  Turn on", lambda: self.turn(True)), self._push("✕  Turn off", lambda: self.turn(False)),
+                     self._push("📁  Move…", self._menu_move, "Put them into a group"),
+                     self._push("🗑  Delete", lambda: self.on["delete"](self.picked()))]
+        for b in self.acts:
+            r.addWidget(b, 1)
+        v.addLayout(r)
+        return self.pickbar
+
+    # ── the list ──
+    @property
+    def groups(self) -> Groups:
+        return self._groups()
+
     def set_order(self, key: str):
         """The saved choice."""
         self.order.blockSignals(True)
@@ -177,7 +323,7 @@ class GiftList(QWidget):
 
     def _reorder(self):
         self.rebuild()
-        self._on["order"](self.order.currentData())
+        self.on["order"](self.order.currentData())
 
     def rebuild(self):
         while self.box.count():
@@ -185,13 +331,167 @@ class GiftList(QWidget):
             if w:
                 w.hide()
                 w.deleteLater()
-        items = self._gifts()
-        for g in ordered(items, self.order.currentData()):
-            self.box.addWidget(GiftRow(g, self._on, self._button, self._thumbs))
-        self.count.setText(T("{n} gift donations").format(n=len(items)))
-        self.bar.setVisible(len(items) > 1)
-        self.empty.setVisible(not items)
+        items, groups = self._gifts(), self.groups
+        self._picked &= {id(g) for g in items}
+        if len(items) < 2:
+            self.picking = False
+        self.rows, self.heads = [], []
+        for key in groups.keys(items):
+            members = [g for g in items if groups.key(g) == key]
+            head = GroupHead(key, members, self)
+            self.heads.append(head)
+            self.box.addWidget(head)
+            if groups.get(key)["collapsed"]:
+                continue
+            for w in [GiftRow(g, self) for g in ordered(members, self.order.currentData())] or [self._hint()]:
+                if isinstance(w, GiftRow):
+                    self.rows.append(w)
+                holder = QWidget()                              # rows stand a little in, under their group
+                h = QHBoxLayout(holder)
+                h.setContentsMargins(14, 0, 0, 0)
+                h.addWidget(w)
+                self.box.addWidget(holder)
+        self.empty.setVisible(not items and not self.heads)
         self.add.setEnabled(len(items) < MAX_GIFTS)
+        self.bar.setVisible(len(items) > 1 and not self.picking)
+        self.pickbar.setVisible(self.picking)
+        self._refresh()
+        if self.isVisible():                                    # the page gets its new height now, not a moment later:
+            for i in range(self.box.count()):                   # else the rows look squashed for a blink
+                self.box.itemAt(i).widget().show()
+            for _ in range(6):
+                QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)
+
+    @staticmethod
+    def _hint() -> QLabel:
+        lb = _muted("No gift donations in this group yet. Click Add on the group, or select some and move them here.")
+        lb.setText(T(lb.text()))
+        lb.setProperty("noTranslate", True)
+        return lb
+
+    def _refresh(self):
+        """Colours and numbers, after a change that leaves the list as it is."""
+        for w in (*self.rows, *self.heads):
+            w.refresh()
+        n = len(self._picked)
+        self.chosen.setText(T("{n} selected").format(n=n))
+        self.all.setText(T("Select none" if n and n == len(self._gifts()) else "Select all"))
+        for b in self.acts:
+            b.setEnabled(n > 0)
+
+    def _changed(self):
+        self.rebuild()
+        self.on["changed"]()
+
+    def toggle(self, g: Gift, on: bool):
+        g.enabled = on
+        self._refresh()
+        self.on["changed"]()
+
+    # ── groups ──
+    def fold(self, key: str):
+        info = self.groups.get(key)
+        info["collapsed"] = not info["collapsed"]
+        self._changed()
+
+    def activate(self, key: str, on: bool):
+        self.groups.get(key)["active"] = on
+        self.on["log"](T("Group '{name}' activated" if on else "Group '{name}' deactivated").format(name=self.groups.title(key)))
+        self._changed()
+
+    def _ask_name(self, title: str, old: str = "") -> str:
+        name, ok = QInputDialog.getText(self, T(title), T("Group name (e.g. Kick stream, Friday event):"), text=old)
+        name = clean_name(name) if ok else ""
+        if name and name != old and name in self.groups.own():
+            QMessageBox.information(self, T(title), T("A group called '{name}' already exists.").format(name=name))
+            return ""
+        return "" if name == old else name
+
+    def new_group(self) -> str:
+        name = self._ask_name("New group")
+        if name:
+            self.groups.get(name)
+            self._changed()
+        return name
+
+    def rename(self, key: str):
+        name = self._ask_name("Rename group", key)
+        if name:
+            self.groups.rename(key, name, self._gifts())
+            self._changed()
+
+    def remove(self, key: str):
+        n = sum(g.group == key for g in self._gifts())
+        text = (T("Delete the group '{name}'? Its {n} gift donation(s) stay: they go back to the group of their platform.")
+                if n else T("Delete the empty group '{name}'?")).format(name=key, n=n)
+        if QMessageBox.question(self, T("Delete group"), text) == QMessageBox.StandardButton.Yes:
+            self.groups.remove(key, self._gifts())
+            self._changed()
+
+    # ── several at once ──
+    def set_picking(self, on: bool):
+        self.picking, self._picked = on, set()
+        self.rebuild()
+
+    def is_picked(self, g: Gift) -> bool:
+        return id(g) in self._picked
+
+    def picked(self) -> List[Gift]:
+        return [g for g in self._gifts() if id(g) in self._picked]
+
+    def pick(self, gifts: List[Gift], on: bool = True, only: bool = False):
+        if only:
+            self._picked.clear()
+        for g in gifts:
+            (self._picked.add if on else self._picked.discard)(id(g))
+        for r in self.rows:
+            r.box.blockSignals(True)
+            r.box.setChecked(self.is_picked(r.g))
+            r.box.blockSignals(False)
+        self._refresh()
+
+    def _all(self):
+        items = self._gifts()
+        self.pick(items, len(self._picked) < len(items))
+
+    def turn(self, on: bool):
+        self.groups.turn(self.picked(), on, self._gifts())
+        self._changed()
+
+    def move(self, key: str):
+        """The selected ones into this group ("" = the group of their platform)."""
+        for g in self.picked():
+            g.group = key
+        self._changed()
+
+    def _menu_only(self):
+        m, items, works = QMenu(self), self._gifts(), self.groups.works
+        for k in DONATE_FROM:
+            some = [g for g in items if g.donate_from == k]
+            if some:
+                m.addAction(f"{Groups.title('@' + k)}  ({len(some)})", lambda s=some: self.pick(s, only=True))
+        m.addSeparator()
+        for text, some in (("The ones that are on", [g for g in items if works(g)]),
+                           ("The ones that are off", [g for g in items if not works(g)])):
+            m.addAction(f"{T(text)}  ({len(some)})", lambda s=some: self.pick(s, only=True)).setEnabled(bool(some))
+        m.exec(self.only.mapToGlobal(self.only.rect().bottomLeft()))
+        m.deleteLater()
+
+    def _menu_move(self):
+        m = QMenu(self)
+        m.addAction(T("The group of its platform"), lambda: self.move(""))
+        for k in self.groups.own():
+            m.addAction("📁  " + k.replace("&", "&&"), lambda k=k: self.move(k))
+        m.addSeparator()
+        m.addAction(T("+  New group"), self._move_to_new)
+        b = self.acts[2]
+        m.exec(b.mapToGlobal(b.rect().bottomLeft()))
+        m.deleteLater()
+
+    def _move_to_new(self):
+        name = self.new_group()
+        if name:
+            self.move(name)
 
 
 # ── what viewers will see ─────────────────────────────────────────────────────
@@ -284,13 +584,14 @@ class GiftDialog(_ScrollDialog):
     _last = ""                                        # the folder of the file chosen last
 
     def __init__(self, g: Optional[Gift], parent=None, others: Optional[List[Gift]] = None, play: Optional[Callable] = None,
-                 start: Optional[dict] = None):
-        """*others*: the other gifts (for the "already used" note); *play(gift)*: the Play button; *start*: how a new
-        one differs from the usual."""
+                 start: Optional[dict] = None, groups: Optional[List[str]] = None):
+        """*others*: the other gifts that play (for the "already used" note); *play(gift)*: the Play button; *start*: how
+        a new one differs from the usual; *groups*: the streamer's own groups."""
         super().__init__(parent)
         self._halves: Dict[str, bool] = {}            # see-through videos: can they show on the screen?
         self._others, self._play, self._enabled = list(others or []), play, g.enabled if g else True
         self.setWindowTitle("Gift donation")
+        self._own = list(groups or [])
         self._build()
         self._load(g or new_gift(**(start or {})))
         translate_tree(self)
@@ -329,6 +630,18 @@ class GiftDialog(_ScrollDialog):
         self.exact.addItem("this amount or more", False)
         r.addWidget(self.exact, 1)
         v.addLayout(r)
+        self.group = QComboBox()
+        self.group.addItem(T("The group of its platform"), "")
+        for k in self._own:
+            self.group.addItem("📁  " + k, k)
+        self.group.setProperty("noTranslate", True)
+        row = QWidget()
+        r = QHBoxLayout(row)
+        r.setContentsMargins(0, 0, 0, 0)
+        r.addWidget(QLabel("Group"))
+        r.addWidget(self.group, 1)
+        row.setVisible(bool(self._own))
+        v.addWidget(row)
         self.same = _muted()
         self.same.setProperty("noTranslate", True)
         self.same.setStyleSheet("color:#fbbf24")
@@ -444,6 +757,7 @@ class GiftDialog(_ScrollDialog):
         self.don_from.setCurrentIndex(self.don_from.findData(g.donate_from))
         self.amount.setValue(max(1, g.min_amount))
         self.exact.setCurrentIndex(0 if g.exact_amount else 1)
+        self.group.setCurrentIndex(max(0, self.group.findData(g.group)))
         self.path.setText(g.media_path)
         self.pos.setCurrentIndex(max(0, self.pos.findData(g.media_pos)))
         self.size_.setValue(g.media_size)
@@ -462,7 +776,7 @@ class GiftDialog(_ScrollDialog):
                     media_volume=self.vol.value(), duration=float(self.secs.value()), media_screen=self.on_screen.isChecked(),
                     media_obs=self.on_obs.isChecked(), show_name=self.show_name.isChecked(),
                     show_amount=self.show_amount.isChecked(), show_text=self.show_text.isChecked(),
-                    words=self._words)
+                    words=self._words, group=self.group.currentData())
 
     def _refresh(self):
         g = self.gift()
