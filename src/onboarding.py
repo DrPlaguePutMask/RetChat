@@ -674,6 +674,9 @@ class Welcome(QDialog):
              "Games tab: pick a game and press Start – a poll, a raffle, a punishment wheel, a boss fight and more. "
              "Viewers play by typing in chat. The wheel and the boss can really block your mouse or keyboard: press "
              "Esc 5 times to stop that.")
+        item("🛡", "For your moderators",
+             "Moderators can pin messages and run the games from chat. The button \"What moderators can type\" in the Games tab "
+             "explains every command piece by piece, and copies the whole guide so you can send it to them.")
         item("💰", "Donation triggers",
              "Donations tab: paste your key from Donofa, Reymit or Sibmo and press Connect. Then add a trigger and choose "
              "\"A donation\" as what starts it. Until a site is connected, its donations can't start anything.")

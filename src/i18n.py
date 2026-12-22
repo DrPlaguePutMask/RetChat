@@ -1349,6 +1349,15 @@ FA = {
 }
 
 
+FA.update({
+    'What moderators can type': 'مدیرها چه بنویسند',
+    'How moderators start this from chat': 'مدیرها چطور این را از چت شروع کنند',
+    'Every command, with each piece explained – to read, select and copy': 'همه\u200cی دستورها با توضیح هر بخش – برای خواندن، انتخاب و کپی',
+    'For your moderators': 'برای مدیرهای شما',
+    'Moderators can pin messages and run the games from chat. The button "What moderators can type" in the Games tab explains every command piece by piece, and copies the whole guide so you can send it to them.': 'مدیرها می\u200cتوانند از داخل چت پیام پین کنند و بازی\u200cها را راه بیندازند. دکمه\u200cی «مدیرها چه بنویسند» در تب بازی\u200cها هر دستور را بخش\u200cبه\u200cبخش توضیح می\u200cدهد و کل راهنما را کپی می\u200cکند تا برایشان بفرستید.',
+})
+
+
 def T(s: str) -> str:
     """Translate one string (returns it unchanged in English or if unknown)."""
     if LANG == "fa":

@@ -54,7 +54,7 @@ DEFAULT_SETTINGS = {
 
 # Persian / Arabic digits → 0-9, Arabic letters → Persian ones, so "۲" votes for option 2
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يكة", "01234567890123456789یکه")
-_INVISIBLE = re.compile("[‌‍‎‏؜️]")
+_INVISIBLE = re.compile("[\u200b-\u200f\u061c\ufe0f\u202a-\u202e\u2060\u2066-\u2069]")
 
 
 def norm(text: str) -> str:
@@ -668,10 +668,9 @@ class GameManager:
     REROLL_CMDS = ("!reroll", "!redraw", "!دوباره")
 
     def _command(self, msg: dict) -> Optional[List[tuple]]:
-        text = str(msg.get("text", "")).strip()
-        if not text.startswith("!") or not self.settings.get("mods_control", True) or not is_mod(msg):
+        clean = _INVISIBLE.sub("", str(msg.get("text", ""))).strip()       # copied text may begin with a direction mark
+        if not clean.startswith("!") or not self.settings.get("mods_control", True) or not is_mod(msg):
             return None
-        clean = _INVISIBLE.sub("", text)
         low = clean.casefold()
         who = msg.get("username", "?")
 
@@ -761,11 +760,11 @@ def _yes_no(question: str) -> List[str]:
 
 
 def _leading_secs(rest: str, default) -> Tuple[float, str]:
-    """``!poll 90 Question | A | B`` → 90 s.  Also ``2m``.  Without a number: the default."""
-    m = re.match(r"^(\d{1,4})\s*(s|sec|m|min)?(?:\s+|$)", rest.translate(_DIGITS), re.I)
+    """``!poll 90 Question | A | B`` → 90 s.  Also ``2m``, ``2 minutes``, ``۲ دقیقه``.  Without a number: the default."""
+    m = re.match(r"^(\d{1,4})\s*(s|secs?|seconds?|m|mins?|minutes?|h|hours?|ثانیه|دقیقه|ساعت)?(?:\s+|$)", rest.translate(_DIGITS), re.I)
     if not m:
         return float(default or 0), rest
-    n = int(m.group(1)) * (60 if (m.group(2) or "").lower().startswith("m") else 1)
+    n = int(m.group(1)) * {"m": 60, "د": 60, "h": 3600, "س": 3600}.get((m.group(2) or "s").lower()[0], 1)
     return float(max(10, min(3600, n))), rest[m.end():].strip()
 
 

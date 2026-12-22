@@ -14,6 +14,7 @@ import pins
 import theme_tex
 from chat_view import ChatStyle, ChatView
 from i18n import T
+from mod_guide_view import guide_button
 
 SAMPLE_SECS = 20
 
@@ -228,6 +229,7 @@ class PinController:
         hint("They answer a message with “!pin 5m” (or 1h, 90s; just “!pin” = the usual time). “!unpin” takes it away. "
              "YouTube has no answers in its live chat: there they write “!pin @name 5m” for that person's last message. "
              "The command itself isn't shown, and nothing is pinned on the site itself.")
+        v.addWidget(guide_button(self.app, "pin"))
         self._status()
 
     def sync(self):

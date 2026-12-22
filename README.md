@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.7.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.8.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.7** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.8** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -93,7 +93,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Liquid Glass themes**: iOS-style glass messages that bend the game picture behind the chat – clear or frosted, in the overlay and on OBS.
 - **New themes without updating**: themes and special looks for streamers come as small **packs** that RetChat downloads from GitHub (**Get new themes**). Anyone – or an AI model – can make one: a `pack.json` and some pictures, with moving characters, backgrounds and big effects. See [packs/README.md](packs/README.md).
 - **Animations you design**: choose how messages appear, behave, make room, disappear and react (to donations, triggers …) – ready-made ones like Pop, Cut in, Strips, Glitch or Jelly, or your own written as simple maths in the **🎬 Motion** section, with a live preview. The same animation plays in the app, the overlay and OBS.
-- **Chat games**: eight games viewers play by typing in chat – **poll**, **raffle**, **punishment wheel** (donations or chat spin it and what it lands on really happens), **boss fight**, **site against site**, **viewer race**, **guess the word** and **predictions** with points. Fair even with stream delay, one vote per person across all sites, and moderators can run them from chat (`!poll`, `!boss`, `!end` …). The game box takes your chat theme's look (or the classic one).
+- **Chat games**: eight games viewers play by typing in chat – **poll**, **raffle**, **punishment wheel** (donations or chat spin it and what it lands on really happens), **boss fight**, **site against site**, **viewer race**, **guess the word** and **predictions** with points. Fair even with stream delay, one vote per person across all sites, and moderators can run them from chat (`!poll`, `!boss`, `!end` …), with a guide in the app that explains every command and can be copied for them. The game box takes your chat theme's look (or the classic one).
 - **Trigger bars your way**: show each bar in the app, the overlay and/or OBS separately; set a whole group's bars at once (pencil on the group); use the theme's colour or your own; and make the stack as compact as you like with **Bar spacing**.
 - **Themes that go all the way**: every theme now has its own message texture, animations, event cards (donations, subs, gifts …), trigger bar look and icon – plus new game themes **Disco Elysium style** and **Harbor of Inner Weather**, and the **Ninja Dojo** pack. The simple colour themes are still there too.
 - **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139, hamid_scorpion and, on Kick, lolitadiary, otokex and Miss_Dawn – look out for the crows, the TV girl, the dancing hot dog, the detective, hamid_scorpion's own character, LolitaDiary with fawn ears eating a strawberry, otokex who is *not* angry, and Miss Dawn with a butterfly on her finger.
@@ -156,9 +156,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.7.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.8.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.7.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.8.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -356,7 +356,7 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 | **🔤 Guess the word** | A hidden word, Persian or English, random or your own. Every 20 seconds the letter with the most votes is played; whoever knows the word can type it. |
 | **🔮 Prediction** | Ask "Will I win this round?" before the round. Viewers answer with points (`Yes 50`); afterwards you choose what happened and the winners share the points. Everybody starts with 100 and earns more by playing games. Points are only for fun: they can't be bought, sold or turned into money, and donations don't give any. |
 | **Settings** | Moderators can run games from chat · same name on different sites = one person · chat delay per site · how long the result stays · show in the app / overlay / OBS · **Follow the chat theme** (on by default): the game box takes the theme's look – card shape, colours, texture and font – in the app, overlay and OBS; off = the classic dark box. |
-| **🛡 Moderator commands** | Typed in chat by moderators (or you), on any site: `!poll 60 Question? \| A \| B` · `!raffle !join 2m` · `!wheel` · `!spin` · `!boss 2m` · `!war Cats \| Dogs` · `!race 60` · `!word` · `!predict 60 Will I win? \| Yes \| No` · `!result 1` · `!top` (best players) · `!end` (end now / draw) · `!reroll` (another winner) · `!cancel` (stop) – also in Persian (`!نظرسنجی`, `!قرعه‌کشی`, `!پایان`, `!دوباره`, `!لغو`). The tab lists them all. |
+| **🛡 Moderator commands** | Typed in chat by moderators (or you), on any site: `!poll 60 Question? \| A \| B` · `!raffle !join 2m` · `!wheel` · `!spin` · `!boss 2m` · `!war Cats \| Dogs` · `!race 60` · `!word` · `!predict 60 Will I win? \| Yes \| No` · `!result 1` · `!top` (best players) · `!end` (end now / draw) · `!reroll` (another winner) · `!cancel` (stop) – also in Persian (`!نظرسنجی`, `!قرعه‌کشی`, `!پایان`, `!دوباره`, `!لغو`). **What moderators can type** (a button in the Games tab, in every game and in Appearance ▸ Pin) opens the full guide: every command piece by piece – what the time means, what may be left out, examples. Every command stands there in English and in Persian (both always work); the explanations are in the language you choose. All of it can be selected, and one button copies the whole guide to send to your moderators. Time in games: a plain number is **seconds** (`60`), `2m` or `2 minutes` = minutes; only in `!pin 10` a plain number means **minutes**. |
 | **OBS** | The game box is on the *Chat + bars* page, or add the **Game** link (OBS tab) as its own source. |
 
 ### Chat panel and overlay

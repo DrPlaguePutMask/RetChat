@@ -27,6 +27,7 @@ import theme
 from bindings import DONATE_FROM, Binding
 from game_text import EMOJI, NAMES, lab, num, platform_name
 from i18n import T
+from mod_guide_view import guide_button
 
 GAMES = ("poll", "raffle", "wheel", "boss", "war", "race", "word", "predict")
 LINES = {"poll": "Ask chat a question", "raffle": "Pick a random winner",
@@ -41,8 +42,6 @@ HOW = {"poll": "Viewers type the number or the answer. The last vote counts.",
        "race": "Viewers type the word to get a runner with their name. Who wins is pure luck.",
        "word": "Viewers vote for letters. The letter with the most votes is played.",
        "predict": "Start it before your round. Afterwards you choose what happened. Points only, no money."}
-COMMAND = {"poll": "!poll 60 Best map? | Dust | Mirage", "raffle": "!raffle !join 2m", "wheel": "!wheel  ·  !spin", "boss": "!boss 2m",
-           "war": "!war  ·  !war Cats | Dogs", "race": "!race 60", "word": "!word", "predict": "!predict 60 Will I win? | Yes | No"}
 DONATIONS = {"toman": "Toman", "ruby": "Aparat rubies", "kicks": "Kicks", "bits": "Bits", "superchat": "Super Chat",
              "any": "Any donation"}
 LTR = "\u200e"
@@ -452,8 +451,7 @@ class GamesTab(QWidget):
             v.addWidget(err)
             v.addWidget(start)
             v.addWidget(more)
-            cmd = label(f"🛡  {T('Moderators type:')}  <code style='color:#9be38f'>{LTR}{COMMAND[k]}{LTR}</code>", muted=True, wrap=True, raw=True)
-            more.lay.addWidget(cmd)
+            v.addWidget(guide_button(ctl.app, k, "How moderators start this from chat"))
             v.addStretch()
         self._run_page()
         self._settings_page()
@@ -504,6 +502,9 @@ class GamesTab(QWidget):
             c.clicked.connect(lambda _=False, k=c.kind: self.open(k))
         v.addLayout(self.grid)
         v.addWidget(label("Viewers play by typing in chat. Chat delay is fair for every site.", muted=True, wrap=True))
+        guide = guide_button(self.ctl.app, "basics")
+        guide.setMinimumHeight(38)
+        v.addWidget(guide)
         v.addStretch()
         self._place_cards()
 
@@ -1117,43 +1118,11 @@ class GamesTab(QWidget):
 
         v.addWidget(label("Moderators", "h2"))
         fr, cv = card()
-        cv.addWidget(self._bind("mods_control", QCheckBox("Moderators can run games from chat")))
-        fold = Fold("Show all commands")
-        cv.addWidget(fold)
-        cmds = label(self._commands(), raw=True, wrap=True)
-        cmds.setTextFormat(Qt.TextFormat.RichText)
-        cmds.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        fold.lay.addWidget(cmds)
-        fold.lay.addWidget(label("Time: a number of seconds (60) or minutes (2m). Without a time the default above is used.",
-                                 muted=True, wrap=True))
+        self.mods_box = self._bind("mods_control", QCheckBox("Moderators can run games from chat"))
+        cv.addWidget(self.mods_box)
+        cv.addWidget(guide_button(ctl.app, "basics"))
         v.addWidget(fr)
         v.addStretch()
-
-    @staticmethod
-    def _commands() -> str:
-        M = G.GameManager
-        rows = [(M.POLL_CMDS, "Start a poll – optional time, the question, then options split by |", COMMAND["poll"]),
-                (M.RAFFLE_CMDS, "Start a raffle – optional join word and time", COMMAND["raffle"]),
-                (M.WHEEL_CMDS, "Turn on the wheel, as set in the tab", ""),
-                (M.SPIN_CMDS, "Spin the wheel", ""),
-                (M.BOSS_CMDS, "Start the boss fight", COMMAND["boss"]),
-                (M.WAR_CMDS, "Site against site, or two words", "!war Cats | Dogs"),
-                (M.RACE_CMDS, "Start the race", ""),
-                (M.WORD_CMDS, "Start a random word", ""),
-                (M.PREDICT_CMDS, "Start a prediction", COMMAND["predict"]),
-                (M.RESULT_CMDS, "Say how the prediction ended", "!result 1"),
-                (M.TOP_CMDS[:2], "Show the best players", ""),
-                (M.END_CMDS, "End the round now", ""),
-                (M.REROLL_CMDS, "Raffle: draw another winner", ""),
-                (M.CANCEL_CMDS, "Stop the game without a result", "")]
-        out = []
-        for cmds, what, ex in rows:
-            names = " · ".join(f"<code style='color:#ffd36a'>{LTR if c[1].isascii() else ''}{c}{LTR if c[1].isascii() else ''}</code>"
-                               for c in cmds)
-            out.append(f"<p style='margin:0 0 9px 0'><b>{names}</b><br><span style='color:#c5c9d8'>{T(what)}</span>" +
-                       (f"<br><span style='color:#8b90a5'>{T('Example')}:</span> <code style='color:#9be38f'>{LTR}{ex}{LTR}</code>"
-                        if ex else "") + "</p>")
-        return "".join(out)
 
 
 def fmt_secs(s) -> str:
