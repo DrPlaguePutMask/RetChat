@@ -537,6 +537,7 @@ class Welcome(QDialog):
                 "Donations tab: paste your API key from Donofa, Reymit or Sibmo and press Connect. Under each site it "
                 "says where to find the key.",
                 "Triggers tab ▸ \"+ Add trigger\" ▸ choose \"A donation\", then set the amount and what happens.",
+                "Donations tab ▸ 🎁 Gift donations: give one amount its own video, with the donor's name on it.",
                 "Try it with \"Send a fake donation\" in the Donations tab. Nobody has to pay."), 1):
             r = QHBoxLayout()
             r.setSpacing(8)
@@ -675,6 +676,9 @@ class Welcome(QDialog):
         item("💰", "Donation triggers",
              "Donations tab: paste your key from Donofa, Reymit or Sibmo and press Connect. Then add a trigger and choose "
              "\"A donation\" as what starts it. Until a site is connected, its donations can't start anything.")
+        item("📌", "Pin a message",
+             "Right-click a message ▸ \"Pin this message\" keeps it above the chat, in the overlay and in OBS. "
+             "Moderators answer a message with !pin 5m. Its look: Appearance ▸ Pin.")
         item("🤖", "Bot messages",
              "Bot messages (Nightbot, StreamElements…) are hidden. If your stream has another bot, right-click one "
              "of its messages ▸ \"Mark as a bot\". The list is in Appearance ▸ Bots.")

@@ -37,6 +37,7 @@ import msg_shape
 import special_users as spu
 import pack_render as pr
 import packs
+import pins
 import glass
 import theme_look
 import theme_tex
@@ -139,6 +140,20 @@ class ChatStyle:
     theme_bursts: str = "both"         # who gets big theme effects: both / special (VIP, mod, sub) / random
     theme_bursts_on: bool = True       # big theme effects on messages (effect themes only)
     theme_rain: bool = True            # game themes: drawn drops now and then (Football: footballs)
+    pin_style: str = "theme"           # the pinned message (pins.py): theme | banner | note
+    pin_own_color: bool = False        # its colour: off = the theme's, on = pin_color
+    pin_color: str = "#ffc83d"
+    pin_scale: int = 115               # its text, % of the chat's
+    pin_glow: int = 100                # %, 0 = none
+    pin_place: str = "top"             # top | bottom of the chat
+    pin_anim: str = "drop"             # how it comes in: drop | slide | pop | fade | none
+    pin_who: bool = True               # who pinned it
+    pin_time: bool = True              # how long it still stands there
+    pin_avatar: bool = True
+    pin_secs: int = 300                # the usual time, 0 = until it is unpinned
+    pin_mods: bool = True              # moderators may pin with "!pin"
+    pin_overlay: bool = True           # also in the overlay …
+    pin_obs: bool = True               # … and on the OBS page
     timer_show: bool = True            # on-screen countdown while a trigger blocks keys / shuts the PC down (countdown.py)
     timer_look: str = "ring"           # ring | bar
     timer_pos: str = "top"             # countdown.PLACES
@@ -371,6 +386,15 @@ class _Canvas(QWidget):
         href = v.link_at(it, pos)
         m = it.msg
         menu = QMenu(self)
+        if v.on_pin and pins.can_pin(m):
+            if v.on_unpin and v.pin is not None and v.pin.is_msg(m):
+                menu.addAction(T("📌  Unpin"), v.on_unpin)
+            else:
+                menu.addAction(T("📌  Pin this message"), lambda: v.on_pin(m, None))
+                sub = menu.addMenu(T("⏱  Pin for…"))
+                for n in pins.CHOICES:
+                    sub.addAction(T(pins.CHOICE_NAMES[n]), lambda _=False, n=n: v.on_pin(m, n))
+            menu.addSeparator()
         menu.addAction(T("Copy message"), lambda: v.copy(f"{m.get('username', '?')}: {m.get('text', '')}"))
         menu.addAction(T("Copy text"), lambda: v.copy(m.get("text", "")))
         links = URL_RE.findall(m.get("text", ""))
@@ -1220,6 +1244,9 @@ class ChatView(QWidget):
 
     def __init__(self, images: ImageCache, style: ChatStyle, parent=None, main: bool = False):
         super().__init__(parent)
+        self.on_pin = self.on_unpin = None      # app window: callback(msg, seconds or None) / callback()
+        self.pin = None                         # the pinned message (pins.Pin) that stands here
+        self._pin_card = None
         self.on_mark_bot = None                 # app window: callback(msg, is_bot) for the right-click menu
         self.main = main          # main app window: links + copy, and may skip fading
         self.setObjectName("chatView")
@@ -1297,6 +1324,48 @@ class ChatView(QWidget):
         self._update_bgfx()
         self.update()
         self.rerender()
+        if self._pin_card is not None:
+            self._place_pin()
+            self._pin_card.restyle()
+
+    # ── the pinned message (pins.py, pin_view.py) ─────────────────────────────
+    def set_pin(self, pin):
+        self.pin = pin
+        if self._pin_card is None:
+            if pin is None:
+                return
+            from pin_view import PinCard
+            self._pin_card = PinCard(self)
+            self._place_pin()
+        self._pin_card.on_unpin = self.on_unpin
+        self._pin_card.set_pin(pin)
+
+    def room_changed(self):
+        """The pin takes or gives back room: the messages move at once and stay at the newest one."""
+        keep = self._stick
+        self.layout().activate()
+        self._positions()
+        for it in self._items:
+            it.yd, it.mv = it.y, None                # no glide: on the screen they hardly move
+        if keep:
+            self._scroll_anim.stop()
+            sb = self.scroll.verticalScrollBar()
+            sb.setValue(sb.maximum())
+            self._stick = True
+
+    def repin(self):
+        """The pinned message itself changed (its picture came)."""
+        if self._pin_card is not None:
+            self._pin_card.restyle()
+
+    def _place_pin(self):
+        lay, card = self.layout(), self._pin_card
+        want = lay.count() - (1 if lay.indexOf(card) >= 0 else 0) if self.style_.pin_place == "bottom" else 0
+        if lay.indexOf(card) != want:
+            lay.removeWidget(card)
+            lay.insertWidget(want, card)
+        for layer in (self.char_layer, self.rain_layer, self.burst_layer):
+            layer.raise_()
 
     def visible(self, msg: dict) -> bool:
         st = self.style_

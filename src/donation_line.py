@@ -32,8 +32,8 @@ def seconds_of(b) -> float:
 
 
 class Turn:
-    def __init__(self, triggers: list, who: str, test: bool):
-        self.triggers, self.who, self.test = list(triggers), who, test
+    def __init__(self, triggers: list, who: str, test: bool, amount: str = "", text: str = ""):
+        self.triggers, self.who, self.test, self.amount, self.text = list(triggers), who, test, amount, text
         self.began = self.until = 0.0
 
     @property
@@ -53,9 +53,10 @@ class DonationLine:
         self._row = 0.0                              # seconds blocked in a row so far …
         self._block_end = 0.0                        # … and when that ended
 
-    def add(self, triggers: list, who: str = "", test: bool = False):
+    def add(self, triggers: list, who: str = "", test: bool = False, amount: str = "", text: str = ""):
+        """*amount*, *text*: what was donated and the donor's words, for the video of a gift donation."""
         if triggers:
-            self.waiting.append(Turn(triggers, who, test))
+            self.waiting.append(Turn(triggers, who, test, amount, text))
             self.tick()
 
     def active(self) -> bool:

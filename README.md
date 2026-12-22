@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.4.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.4** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.5** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -79,6 +79,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Badges, emotes and profile pictures** from every platform, including animated GIF emotes.
 - **Triggers**: when chat types a word enough times (e.g. `shot`), RetChat presses a key or mouse button in your game. Points per role, thresholds, cooldowns and groups (e.g. *CS GO*, *Valorant*).
 - **Donations start triggers too**: from **Donofa**, **Reymit** and **Sibmo** (with your own key), Aparat rubies, Kicks, bits and Super Chats – any donation, or only from an amount you choose. Donations from these sites also show as cards in the chat, the overlay and OBS.
+- **Gift donations**: give one special amount its own video (or GIF, or picture) with the donor's name, the amount and their text written on it. The **donate maker** lets you set where, when, how and in which colours.
 - **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it). A **countdown on your screen** shows how long it still lasts and who set it off, in your theme's look, with a little animation: a keyboard in chains, a mouse in a cage.
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
 - **Moderation is respected**: messages deleted by moderators, and messages of banned or timed-out users, disappear from the app, the overlay and OBS. Aparat's moderator-only chat is never shown.
@@ -96,6 +97,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Themes that go all the way**: every theme now has its own message texture, animations, event cards (donations, subs, gifts …), trigger bar look and icon – plus new game themes **Disco Elysium style** and **Harbor of Inner Weather**, and the **Ninja Dojo** pack. The simple colour themes are still there too.
 - **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139, hamid_scorpion and, on Kick, lolitadiary, otokex and Miss_Dawn – look out for the crows, the TV girl, the dancing hot dog, the detective, hamid_scorpion's own character, LolitaDiary with fawn ears eating a strawberry, otokex who is *not* angry, and Miss Dawn with a butterfly on her finger.
 - **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
+- **Pin a message**: right-click a message to keep it above the chat for a while – in the app, the overlay and OBS. Moderators can do it from the chat: they answer a message with `!pin 5m`. Three looks: in the theme's own box, a banner or a paper note.
 - **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**) – the exact name is saved with its site (e.g. `kick:@Restream`), so it is a bot only there – and manage the list in *Appearance ▸ Bots*.
 - **Settings backup**: RetChat keeps a copy of your settings every day, offers to restore it if the settings are ever lost, and can export / import them as a file.
 - **Proxy per channel** for networks where some sites are blocked.
@@ -153,9 +155,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.4.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.5.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.4.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -250,7 +252,9 @@ While something is blocked, or the PC is about to shut down, a **countdown** on 
 
 ### Donations tab
 
-The **Donations** tab connects the sites your viewers donate on. Their donations show as event cards and can start triggers.
+The **Donations** tab connects the sites your viewers donate on. Their donations show as event cards and can start triggers. It has three parts: **🔑 Keys**, **🎁 Gift donations** and **🧪 Test and order**.
+
+#### 🔑 Keys
 
 | Site | What you need | How fast |
 |---|---|---|
@@ -259,17 +263,36 @@ The **Donations** tab connects the sites your viewers donate on. Their donations
 | **Sibmo** | Your API key (needs an active Sibmo plan) – **or** no key: Sibmo's alert tool open in OBS on the same PC | Checked every 5 seconds, or instant with the alert tool |
 
 - Put your key in and press **Connect**; **Disconnect** switches the site off again (the key stays). The mark next to its name says **Connected** or **Not connected**; the line under it says why.
-- **Several donations at once** run one after another, in the order they came: two donations that block the mouse for 10 seconds block it for 20. Only a donation whose trigger is still in its cooldown waits longer, and none is lost. While some wait, a line above the chat says how many, with **Clear the line**. If you want time to play in between, set **A break after** (e.g. 60 s of blocking in a row) and how long **The break lasts**; the default is *No break*. During a break, a picture or video may come before the blocking donations that wait. Donations that still wait when RetChat closes are forgotten.
-- **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site. Its **Message** is for trying a trigger's word.
 - Donations in dollars or crypto count with the Toman value the site gives them; the card shows both.
 - Donations made before RetChat started never fire, and a donation never counts twice.
 
+#### 🎁 Gift donations
+
+One amount gets its own special video. When somebody donates that amount, it plays – on your screen, on stream, or both. **+ Add a gift donation** opens the editor, with a picture of how it will look at the top:
+
+| Setting | What it does |
+|---|---|
+| **For which donation** | Toman, Aparat rubies, Kicks, Twitch bits, Super Chats or any – and the amount: **exactly this amount**, or **this amount or more**. If several gift donations fit, one plays: an exact amount goes before "or more", then the bigger amount. |
+| **What plays** | One of two kinds: **🎬 Simple video** – your own video, GIF or picture; the words stand at its lower edge. **✨ Special donate** – one file (`.retgift`) that was made for this, with its own places, moments and colours for the name, the amount and the text. Then its position, size, time and sound, and where it shows. |
+| **What is written on it** | **The donor's name**, **the amount** and **the donor's text**, each on its own. The text is off until you turn it on, because everybody on your stream can read it. |
+
+- **🎨 Design the words…** opens the **donate maker** for any video, GIF or picture: drag the name, the amount, the donor's text and words of your own to where you want them. For each of them you set the colours (letters, edge, glow), the size, how it comes in (fades in, grows, flies in big), when it starts and ends, and whether it moves with the beat. The bars below the picture show when they are there; drag a bar or its ends. **Ready-made colours** change everything with one click.
+- **💾 Save as a file…** in the maker puts the video and your design into one file: a special donate you can use on another PC or give to another streamer. ([How such a file is built](docs/donation-video-names.md), for those who want to write one by hand.)
+- A **see-through** video (WebM with transparency) shows only on stream: OBS shows what is behind it, a window on your PC can't.
+- **Test** plays it with a made-up donor. You can switch each one on or off, edit it and delete it (the file you chose stays on your PC).
+- Your triggers still start as always; nothing is ever written on a trigger's video. If you pause the triggers, gift donations pause too.
+
+#### 🧪 Test and order
+
+- **Several donations at once** run one after another, in the order they came: two donations that block the mouse for 10 seconds block it for 20. Only a donation whose trigger is still in its cooldown waits longer, and none is lost. While some wait, a line above the chat says how many, with **Clear the line**. If you want time to play in between, set **A break after** (e.g. 60 s of blocking in a row) and how long **The break lasts**; the default is *No break*. During a break, a picture or video may come before the blocking donations that wait. Donations that still wait when RetChat closes are forgotten.
+- **Send a fake donation** shows a card and runs your triggers 3 seconds later, without contacting the site. To try a gift donation, enter its amount. Its **Message** is for trying a trigger's word, and is the donor's text on a gift donation.
+
 ### Appearance tab
 
-The Appearance tab has nine sections – pick one with the buttons at the top:
+The Appearance tab has ten sections – pick one with the buttons at the top:
 **🎨 Style** (font, layout, theme, downloaded themes, big effects, colours, opacity) ·
 **💬 Messages** (animation, fade, text direction, what to show, shape, events, special effects) ·
-**💰 Donation card** (what a donation shows: name, amount, message) ·
+**📌 Pin** (the pinned message) · **💰 Donation card** (what a donation shows: name, amount, message) ·
 **🎬 Motion** (make your own animation) · **🤖 Bots** · **🌧 Rain** · **👁 Viewers** ·
 **⚡ Triggers** (progress bars, on-screen countdown) · **💾 Backup** (backup and updates). Each page is split into framed sections.
 
@@ -295,6 +318,7 @@ The Appearance tab has nine sections – pick one with the buttons at the top:
 | **Messages shown** | Only the newest N messages are shown (e.g. 5). |
 | **Show …** | Viewer name colours, platform icons, badges, time, older messages, profile pictures. |
 | **Events** *(Messages)* | Show events as coloured cards in the chat, the overlay and OBS, and tick which ones: ✨ redeems, ⭐ follows, 🎉 subscriptions, 🎁 gifted subs, 💰 donations, tips and gifts (Kicks, bits, Super Chats, Aparat rubies 💎 and donations), 🚀 raids and 📢 announcements. **Show bot announcements as events** turns KickBot / BotRix messages like "Thanks for the follow @name" into follow cards, even while bot messages are hidden. Donations can start triggers (see [Trigger editor](#trigger-editor)); the other events don't. |
+| **📌 Pin** | One message stands above the chat until its time is over. **You**: right-click a message in the main window ▸ **Pin this message**, or **Pin for…** 1, 5 or 15 minutes, 1 hour, or until you unpin it. To take it away, move the mouse over its label and click **✕ Unpin**, or right-click it. **Moderators** answer (reply to) a message with `!pin 5m` (also `1h`, `90s`; only `!pin` = the usual time); `!unpin` takes it away. YouTube has no answers in its live chat: there they write `!pin @name 5m` for that person's last message. The command itself isn't shown in the chat. **Look**: in the theme's own box, a banner or a paper note; the theme's colour or your own; text size and glow. **What it shows**: who pinned it, the time that is left, the profile picture. **Place**: above or below the chat, how it comes in, and whether the overlay and OBS show it. There is one pin at a time – a new one takes its place – and a message that is deleted is unpinned too. It is pinned only in RetChat, not on the site itself. |
 | **Donation card** | What the card of a donation shows in the chat, the overlay and OBS, for every kind of donation: **the donor's name**, **the amount** and **the donor's message**, each on its own, with a sample. **The message is hidden until you turn it on**, so nobody can put words on your stream by donating. A change also counts for the cards that are already there. Triggers don't change: one that waits for a word in the message still starts when the message is hidden. |
 | **Glow on messages that count toward a trigger** | Those messages glow in the trigger's colour. |
 | **Viewer count** | **Where to show it:** above the chat in the app and/or in the chat overlay (each on its own), and/or in floating counters; show the **total**, and **show each site's number** (tick which sites). The total always counts every site; unticking a site only hides its number. Colours follow the theme. **+ New viewer counter** opens a floating counter (drag to move, right-click for layout / size / lock). Counters show the same total and sites as set here; change total or sites from a counter's right-click menu to give it its own, and **Same as the app** switches it back. **Unlock counters** and **Close counters** act on all of them. **Counter colours**: **Follow the chat theme** (a theme may bring its own), or switch it off and pick the outline, inside, text and total colours. |

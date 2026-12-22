@@ -487,6 +487,229 @@ class Line(unittest.TestCase):
         self.assertEqual(self.line.waiting, [])
 
 
+QT = {}                                          # keeps it alive
+
+
+def qt_app():
+    """Measuring words needs a Qt application (no window is shown)."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+class NamesOnMedia(unittest.TestCase):
+    """media_names.py: the donor's name, the amount and their text over a gift donation's video."""
+    def setUp(self):
+        import media_names
+        self.qt = QT.setdefault("app", qt_app())
+        self.n = media_names
+        self.dir = Path(tempfile.mkdtemp(dir=TMP))
+        self.video = str(self.dir / "clip.webm")
+
+    def write(self, **over):
+        d = {"names_version": 1, "size": [1920, 1080], "beat": {"first": 0.2, "every": 0.4, "decay": 0.1}, "font": "../../x.ttf",
+             "styles": {"name": {"fill": [[0, "#ffffff"], [1, "red;}"]], "outline": "#7d0b08", "glow": "rgba(255,30,10,.75)"}},
+             "lines": [{"text": "{name}", "x": 960, "y": 640, "size": 190, "start": 1, "end": 5, "enter": {"type": "slam", "from": 3, "secs": .1}},
+                       {"text": {"en": "DONATED!", "fa": "حمایت کرد!"}, "x": 960, "y": 775, "size": 78, "start": 2, "end": 5},
+                       {"text": "{amount}", "x": 960, "y": 960, "size": 170, "style": "amount", "start": 3, "end": 5}], **over}
+        (self.dir / "clip.names.json").write_text(json.dumps(d), encoding="utf-8")
+
+    def words(self, name="Ali", amount="$5"):
+        data, wrong = self.n.build(self.video, name, amount)
+        self.assertEqual(wrong, "")
+        return [x["text"] for x in data["lines"]] if data else None
+
+    def test_amounts(self):
+        a = lambda **ev: self.n.amount_of({"ev": ev})
+        self.assertEqual(a(toman=50000), "50,000 Toman")
+        self.assertEqual(a(toman=5456800, amount="19 USDT"), "19 USDT")
+        self.assertEqual(a(rubies=30), "30 rubies")
+        self.assertEqual(a(), "")
+        self.assertEqual(self.n.example("toman", 200000), ("Ali", "200,000 Toman"))
+
+    def test_names_are_plain_short_text(self):
+        c = self.n.clean
+        self.assertEqual(c("  a\n b\u202e\u0000c "), "a bc")
+        self.assertEqual(c("می\u200cخواهم"), "می\u200cخواهم")
+        self.assertEqual(len(c("x" * 5000)), self.n.MAX_NAME)
+        self.assertLess(len(c("Z" + "\u0301" * 200)), 5)
+
+    def test_without_a_file(self):
+        self.assertEqual(self.words(), ["Ali", "$5"])
+        self.assertEqual(self.words(amount=""), ["Ali"])
+
+    def test_with_a_file(self):
+        self.write()
+        self.assertEqual(self.words(), ["Ali", "DONATED!", "$5"])
+        self.assertEqual(self.words(amount=""), ["Ali", "DONATED!"])
+        self.assertEqual(self.words(name="{amount}"), ["{amount}", "DONATED!", "$5"])
+        data = self.n.build(self.video, "Ali", "$5")[0]
+        self.assertNotIn("font", data)
+        self.assertEqual(data["styles"]["name"]["fill"][1][1], "#ffffff")      # not a colour: replaced
+
+    def test_bad_files_fall_back(self):
+        for over in ({"names_version": 2}, {"size": "big"}, {"lines": []}, {"lines": [{"text": 5}]},
+                     {"lines": [{"text": "x", "x": float("nan"), "y": 1, "size": 9}]}, {"lines": "no"}):
+            self.write(**over)
+            data, wrong = self.n.build(self.video, "Ali", "$5")
+            self.assertTrue(wrong, over)
+            self.assertTrue(data["auto"])
+        (self.dir / "clip.names.json").write_text("[" * 50000, encoding="utf-8")
+        self.assertTrue(self.n.build(self.video, "Ali", "")[1])
+        self.write(junk="x" * 200000)
+        self.assertIn("too big", self.n.build(self.video, "Ali", "")[1])
+
+    def test_limits(self):
+        line = {"text": "{name}", "x": 1e99, "y": 0, "size": 1e99, "start": -5, "pulse": 99}
+        self.write(lines=[line] * 500)
+        data = self.n.load(self.video)
+        self.assertEqual(len(data["lines"]), self.n.MAX_LINES)
+        self.assertEqual((data["lines"][0]["size"], data["lines"][0]["pulse"], data["lines"][0]["start"]), (1080, 0.5, 0))
+
+    def test_every_donation_keeps_its_own(self):
+        from donation_line import DonationLine
+        t, seen = [0.0], []
+        line = DonationLine(lambda turn: seen.append((turn.who, turn.amount)), clock=lambda: t[0])
+        b = Binding(word="", key="", source="donate", action="media", duration=5)
+        for who, amount in (("Ali", "1"), ("Sara", "2"), ("Reza", "3")):
+            line.add([b], who, False, amount)
+        for _ in range(40):
+            t[0] += 0.5
+            line.tick()
+        self.assertEqual(seen, [("Ali", "1"), ("Sara", "2"), ("Reza", "3")])
+
+    def test_the_donors_text(self):
+        long = "one two three four five six seven eight nine ten eleven twelve " * 9
+        for text, rows in (("Hi!", 1), (long, 3), ("x" * 900, 3)):
+            r = self.n.rows_of(self.n.clean(text, self.n.MAX_MESSAGE))
+            self.assertLessEqual(len(r), rows)
+            self.assertLessEqual(max(map(len, r)), self.n.ROW * 1.5)
+        d = self.n.build(self.video, "", "", "<b>Hi</b>\n{name}")[0]
+        self.assertEqual([x["text"] for x in d["lines"]], ["<b>Hi</b> {name}"])
+        self.assertIsNone(self.n.build(self.video, "", "", "  ")[0])
+        self.write()                                                  # no {message} in the file: it gets a place
+        lines = self.n.build(self.video, "Ali", "", "Hi {amount}")[0]["lines"]
+        self.assertEqual([x["text"] for x in lines], ["Ali", "DONATED!", "Hi {amount}"])
+        self.write(lines=[{"text": "{message}", "x": 900, "y": 500, "size": 90, "max_width": 800, "start": 2, "end": 4}])
+        lines = self.n.build(self.video, "Ali", "$5", long)[0]["lines"]
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(len({x["size"] for x in lines}), 1)
+        self.assertAlmostEqual(lines[1]["y"], 500)
+        self.assertIsNone(self.n.build(self.video, "Ali", "$5", "")[0])
+
+
+class Gifts(unittest.TestCase):
+    """gifts.py: one amount → its own video."""
+    def setUp(self):
+        import gifts
+        self.qt = QT.setdefault("app", qt_app())
+        self.g = gifts
+        self.don = lambda n, kind="toman", **k: {"event": "donate", "platform": "donofa", "ev": {"provider": "donofa", kind: n}, **k}
+
+    def test_which_one_plays(self):
+        new = lambda n, exact=True, **k: self.g.new_gift(min_amount=n, exact_amount=exact, media_path="x.webm", **k)
+        a, b, c, r = new(500_000), new(200_000, False), new(400_000, False), new(30, donate_from="ruby")
+        off, empty = new(700_000, enabled=False), self.g.new_gift(min_amount=900_000)
+        both = [b, off, a, empty, c, r]
+        for n, want in ((500_000, a), (499_999, c), (250_000, b), (199_999, None), (700_000, c), (900_000, c)):
+            self.assertIs(self.g.gift_for(both, self.don(n)), want, n)
+        self.assertIs(self.g.gift_for(both, self.don(30, "rubies")), r)
+        self.assertIsNone(self.g.gift_for(both, self.don(500_000, history=True)))
+        self.assertIsNone(self.g.gift_for(both, {"text": "500000", "platform": "kick"}))
+
+    def test_saved(self):
+        g = self.g.new_gift(min_amount=12, exact_amount=False, media_path="a b.mp4", show_name=False, show_text=True, enabled=False)
+        h = self.g.load(json.loads(json.dumps([g.to_dict()])))[0]
+        self.assertEqual(h.to_dict(), g.to_dict())
+        self.assertEqual((h.action, h.source, h.duration), ("media", "donate", 0))
+        self.assertEqual(self.g.load("no"), [])
+        self.assertEqual(len(self.g.load([5, None, {}, {"min_amount": "x"}, {"min_amount": 5}] * 100)[0:]) <= self.g.MAX_GIFTS, True)
+        self.assertFalse(self.g.load([{}])[0].show_text)              # never on by itself
+
+    def test_one_file(self):
+        import zipfile
+
+        import gift_file as gf
+        names = json.dumps({"names_version": 1, "size": [1920, 1080], "lines": [{"text": "{name}", "x": 9, "y": 9, "size": 90}]})
+        box = Path(tempfile.mkdtemp(dir=TMP))
+
+        def zipped(**files):
+            with zipfile.ZipFile(box / "My donate!.retgift", "w") as z:
+                for n, data in files.items():
+                    z.writestr(n, data)
+            return str(box / "My donate!.retgift")
+        self.assertTrue(gf.folder().is_relative_to(TMP))
+        good = zipped(**{"../../evil/clip.webm": b"film", "C:/x/a.names.json": names, "readme.txt": "hi"})
+        v = Path(gf.unpack(good))
+        self.assertEqual((v.name, v.read_bytes(), v.parent.parent), ("My-donate.webm", b"film", gf.folder()))
+        self.assertEqual(sorted(p.name for p in v.parent.iterdir()), ["My-donate.names.json", "My-donate.webm"])
+        import media_names
+        self.assertTrue(media_names.load(str(v)))
+        self.assertEqual(gf.unpack(good), str(v))
+        gf.pack(str(v), str(box / "again.retgift"))
+        again = gf.unpack(str(box / "again.retgift"))
+        self.assertEqual(Path(again).read_bytes(), b"film")
+        for bad in ({"a.webm": b"x"}, {"a.names.json": names}, {"a.webm": b"x", "b.mp4": b"y", "names.json": names},
+                    {"a.webm": b"x", "names.json": "{}"}, {"a.webm": b"x", "names.json": "nonsense"}, {"a.exe": b"x", "names.json": names},
+                    {"a.webm": b"x", "names.json": names, **{f"{i}.txt": "" for i in range(30)}}):
+            with self.assertRaises(gf.BadGift):
+                gf.unpack(zipped(**bad))
+        (box / "no.zip").write_bytes(b"not a zip")
+        for p in (box / "no.zip", box / "missing.zip"):
+            with self.assertRaises(gf.BadGift):
+                gf.unpack(str(p))
+        gf.forget(str(v), [str(v)])                                    # another gift still plays it
+        self.assertTrue(v.is_file())
+        gf.forget(str(v), [again])
+        self.assertFalse(v.parent.exists())
+        own = box / "own" / "clip.webm"
+        own.parent.mkdir()
+        own.write_bytes(b"\x1a\x45\xdf\xa3 \x53\xc0\x81\x01")
+        gf.forget(str(own), [])                                        # the streamer's own files are never touched
+        self.assertTrue(own.is_file())
+        self.assertTrue(gf.see_through(str(own)))
+        self.assertFalse(gf.see_through(again))
+
+    def test_own_design(self):
+        import donate_maker as dm
+        import media_names
+        d = dm.new_design((1280, 720), {"name": True, "amount": True, "message": False})
+        self.assertEqual([dm.kind_of(x) for x in d["lines"]], ["name", "amount"])
+        d["lines"].append(dm.new_line("words", (1280, 720), 2, 4, "words"))
+        for look in dm.LOOKS:
+            dm.use_look(d, look)
+            self.assertEqual(dm.letters_of(d["styles"]["name"]), dm.LOOKS[look][0][0])
+            self.assertEqual(dm.letters_of(d["styles"]["amount"]), dm.LOOKS[look][1][0])
+        g = self.g.new_gift(media_path="x.webm", words=self.g.design(d))
+        again = self.g.load(json.loads(json.dumps([g.to_dict()])))[0]
+        self.assertEqual(again.words, g.words)
+        self.assertEqual(dm.tidy(g.words), dm.tidy(dm.tidy(g.words)))
+        from gift_panel import names_for
+        built = names_for(again, "Ali", "$5", "Hi")[0]
+        self.assertFalse(built["auto"])
+        self.assertEqual([x["text"] for x in built["lines"]], ["Ali", "$5", "Thank you!"])
+        self.assertEqual([x["n"] for x in built["lines"]], [0, 1, 2])
+        for bad in ("no", {"lines": 5}, {**g.words, "size": None}, []):
+            self.assertIsNone(self.g.load([{**g.to_dict(), "words": bad}])[0].words)
+        L = {**built["lines"][0], "enter": "fade", "start": 1.0, "secs": 0.5, "fade_out": 0, "end": 9}
+        self.assertEqual([media_names.alpha_at(L, t) for t in (1.0, 1.25, 2.0)], [0.0, 0.5, 1.0])
+
+    def test_shared_colours_are_split(self):
+        import donate_maker as dm
+        raw = {"names_version": 1, "size": [1920, 1080], "styles": {"name": {"outline": "#112233"}},
+               "lines": [{"text": t, "x": 9, "y": 9, "size": 90, "style": "name"} for t in ("{name}", "HEY", "{amount}", "{name}")]}
+        d = dm.tidy(raw)
+        self.assertEqual([x["style"] for x in d["lines"]], ["name", "words", "amount", "name"])
+        self.assertEqual({d["styles"][x["style"]]["outline"] for x in d["lines"]}, {"#112233"})
+
+    def test_only_what_it_shows(self):
+        from gift_panel import names_for
+        words = lambda **k: [x["text"] for x in (names_for(self.g.new_gift(media_path="x.webm", **k), "Ali", "$5", "Hi")[0] or {"lines": []})["lines"]]
+        self.assertEqual(words(), ["Ali", "$5"])
+        self.assertEqual(words(show_name=False, show_text=True), ["$5", "Hi"])
+        self.assertEqual(words(show_name=False, show_amount=False), [])
+
+
 class SiteEvents(unittest.TestCase):
     """emit_event: a repeat of one donation is dropped, two real ones are not."""
     def con(self, platform):

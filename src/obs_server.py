@@ -53,6 +53,7 @@ class ObsServer:
         self._clients: Set[asyncio.Queue] = set()
         self._recent: deque = deque(maxlen=150)
         self._config: dict = {}
+        self._pin, self._pin_at = {}, 0.0              # the pinned message, and when it was sent
         self._progress: list = []
         self._viewers: dict = {}                 # last viewer counts (sent to pages that open later)
         self._chatgame: dict = {}                # the running chat game, see obs_games.py
@@ -83,6 +84,7 @@ class ObsServer:
                 app.router.add_get("/icon/{name}", self._icon)
                 app.router.add_get("/font/{key}", self._font)
                 app.router.add_get("/media/{name}", self._media_file)
+                app.router.add_get("/names.ttf", self._names_font)
                 app.router.add_get("/packs/{pid}/{name}", self._pack_file)
                 app.router.add_get("/gameart/{name}", self._game_art)
                 self._runner = web.AppRunner(app, access_log=None)
@@ -135,17 +137,21 @@ class ObsServer:
             elif event == "msg":
                 data["_t"] = time.time()             # so replays know how old the message is
                 self._recent.append(data)
-                route = data.get("proxy") or ""
-                urls = [b.get("url") for b in data.get("badges") or []]
-                urls += [p.get("url") for p in data.get("parts") or [] if p.get("type") == "emote"]
-                urls.append(data.get("avatar"))
+            elif event == "pin":
+                self._pin, self._pin_at = data, time.time()
+            if event == "msg" or event == "pin" and data:
+                m = data if event == "msg" else data["msg"]
+                route = m.get("proxy") or ""
+                urls = [b.get("url") for b in m.get("badges") or []]
+                urls += [p.get("url") for p in m.get("parts") or [] if p.get("type") == "emote"]
+                urls.append(m.get("avatar"))
                 for u in urls:
                     if u:
                         self._allowed[u] = route
                         self._allowed.move_to_end(u)
                 while len(self._allowed) > 5000:
                     self._allowed.popitem(last=False)
-            elif event == "avatar":
+            if event == "avatar":
                 if data.get("avatar"):
                     self._allowed[data["avatar"]] = data.get("proxy") or ""
                 for m in self._recent:                  # replays get the picture too
@@ -189,6 +195,11 @@ class ObsServer:
                 await resp.write(ev("viewers", self._viewers))
             if self._chatgame:
                 await resp.write(ev("chatgame", {**self._chatgame, "age": time.time() - self._chatgame_at}))
+            if self._pin:
+                left = self._pin.get("left")
+                left = None if left is None else left - (time.time() - self._pin_at)
+                if left is None or left > 0.5:
+                    await resp.write(ev("pin", {**self._pin, "left": left}))
             for m in list(self._recent):
                 await resp.write(ev("msg", {**m, "old": True, "age": time.time() - m.get("_t", time.time())}))
             while True:
@@ -315,6 +326,11 @@ class ObsServer:
         if seq == seen:
             return web.Response(status=204, headers=head)
         return web.Response(body=jpg, content_type="image/jpeg", headers={**head, "X-Map": json.dumps(where)})
+
+    async def _names_font(self, _request):
+        """The bold font for the donor's name over a video."""
+        from media_names import font_file
+        return web.Response(body=font_file().read_bytes(), content_type="font/ttf", headers={"Cache-Control": "max-age=86400"})
 
     async def _media_file(self, request):
         path = self._media.get(Path(request.match_info["name"]).stem)
@@ -978,11 +994,11 @@ function placeMedia(el,w,h,m){const W=innerWidth,H=innerHeight,mg=H*.04,pos=m.po
   if(pos!=='fill'){if(pos.includes('left'))x=mg;if(pos.includes('right'))x=W-mg-dw;
     if(pos.startsWith('top'))y=mg;if(pos.startsWith('bottom'))y=H-mg-dh}
   Object.assign(el.style,{left:x+'px',top:y+'px',width:dw+'px',height:dh+'px'})}
-function playMedia(m){mediaBusy=true;const box=document.getElementById('media');const secs=+m.secs||0;let el,done=false;
-  const close=()=>{if(done)return;done=true;el.classList.remove('on');el.classList.add('off');
+function playMedia(m){mediaBusy=true;const box=document.getElementById('media');const secs=+m.secs||0;let el,done=false,unname=()=>{};
+  const close=()=>{if(done)return;done=true;unname();el.classList.remove('on');el.classList.add('off');
     if(el.tagName==='VIDEO'){const v0=el.volume;let k=0;const f=setInterval(()=>{k++;el.volume=Math.max(0,v0*(1-k/9));if(k>=9)clearInterval(f)},50)}
     setTimeout(()=>{el.remove();nextMedia()},480)};
-  const show=(w,h)=>{placeMedia(el,w,h,m);requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')))};
+  const show=(w,h)=>{if(done)return;placeMedia(el,w,h,m);unname=nmShow(el,m);requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')))};
   if(m.kind==='video'){el=document.createElement('video');el.className='mitem';el.playsInline=true;
     el.volume=Math.max(0,Math.min(1,(m.vol??80)/100));el.loop=secs>0;
     el.addEventListener('loadedmetadata',()=>show(el.videoWidth,el.videoHeight));
@@ -994,6 +1010,7 @@ function playMedia(m){mediaBusy=true;const box=document.getElementById('media');
     el.onload=()=>{show(el.naturalWidth,el.naturalHeight);
       const ms=secs>0?secs*1000:(m.kind==='gif'&&m.gif_ms>0?m.gif_ms:5000);setTimeout(close,Math.max(500,ms-450))};
     el.onerror=close;el.src=m.url+(m.url.includes('?')?'&':'?')+'t='+Date.now();box.append(el)}}
+/*NAMESJS*/
 // ── big theme effects ──
 const MCH='ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎ0123456789';
 function burst(b){if(RAINONLY||VIEWERS||BARSONLY)return;const L=document.getElementById('fxl');
@@ -1280,6 +1297,8 @@ from obs_chars import CHAR_CSS, CHAR_JS                # characters that act on 
 PAGE = PAGE.replace("/*CHARCSS*/", CHAR_CSS).replace("/*CHARJS*/", CHAR_JS)
 from obs_packs import PACK_CSS, PACK_JS                 # downloaded packs (themes + user looks from files)  # noqa: E402
 PAGE = PAGE.replace("/*PACKCSS*/", PACK_CSS).replace("/*PACKJS*/", PACK_JS)
+from obs_names import NAMES_JS                         # the donor's name over a donation's video (media_names.py)  # noqa: E402
+PAGE = PAGE.replace("/*NAMESJS*/", NAMES_JS)
 from obs_glass import GLASS_CSS, GLASS_JS              # iOS-style glass themes (glass.py)  # noqa: E402
 from obs_bars import BARFX_CSS, BARFX_JS              # trigger bar animations (bar_fx.py)  # noqa: E402
 from obs_games import CHATGAME_CSS, CHATGAME_JS        # chat games: the game box (games.py)  # noqa: E402
@@ -1299,3 +1318,5 @@ _a, _b = PAGE.index("<style>") + 7, PAGE.index("</style>")
 _css, _imgs = _fade(PAGE[_a:_b])
 PAGE = PAGE[:_a] + _css + OUTLINE_CSS + PAGE[_b:]
 PAGE = PAGE.replace("let cfg={};\n", "let cfg={};\nconst MA_IMGVARS=" + json.dumps(_imgs) + ";\n" + MA_IMG_JS + OUTLINE_JS, 1)
+from obs_pin import install as _pin                    # the pinned message (pin_view.py)  # noqa: E402
+PAGE = _pin(PAGE)

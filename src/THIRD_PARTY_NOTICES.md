@@ -7,7 +7,11 @@ The Liquid Glass themes contain code adapted from two projects, both under the M
 - **pyglass** – https://github.com/neomosh8/pyglass – Copyright (c) 2026 neomosh8
   (screen capture behind a window in `glass_capture.py`)
 
-## MIT License
+The donor's name over a donation's video is written in **Vazirmatn** (`font/names.ttf`: its boldest weight, renamed
+"RetChat Names") – https://github.com/rastikerdar/vazirmatn – Copyright 2015 The Vazirmatn Project Authors, under the
+SIL Open Font License 1.1 (`font/Vazirmatn-OFL.txt`).
+
+## MIT License (Liquid Glass)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the

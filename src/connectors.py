@@ -15,7 +15,7 @@ and produces *normalised* message dicts:
                    {"type": "emote", "url": ..., "name": ...}],
       "badges":   [{"url": ... | None, "icon": "moderator" | None, "title": ...}],
       "role":     ["moderator", "subscription", "vip", "regular"],
-      "reply":    {"user": ..., "text": ...} | None,
+      "reply":    {"user": ..., "text": ..., "id": "..." or ""} | None,
       "history":  True when the message existed before we connected,
       "ts":       unix time,
     }
@@ -739,7 +739,7 @@ class TwitchConnector(BaseConnector):
         reply = None
         if tags.get("reply-parent-display-name"):
             reply = {"user": tags["reply-parent-display-name"],
-                     "text": tags.get("reply-parent-msg-body", "")}
+                     "text": tags.get("reply-parent-msg-body", ""), "id": tags.get("reply-parent-msg-id") or ""}
             # Twitch prefixes replies with "@user " – drop it from the body
             if parts and parts[0]["type"] == "text":
                 parts[0]["text"] = re.sub(r"^@\S+\s*", "", parts[0]["text"])
@@ -1068,7 +1068,8 @@ class KickConnector(BaseConnector):
         if data.get("type") == "reply" and meta.get("original_sender"):
             reply = {"user": meta["original_sender"].get("username", ""),
                      "text": re.sub(r"\[emote:\d+:([^\]]*)\]", r"\1",
-                                    (meta.get("original_message") or {}).get("content", ""))}
+                                    (meta.get("original_message") or {}).get("content", "")),
+                     "id": (meta.get("original_message") or {}).get("id") or ""}
 
         self.emit({
             "id": data.get("id") or uuid.uuid4().hex,
@@ -1611,7 +1612,7 @@ class AparatConnector(BaseConnector):
             badges.append({"url": url, "icon": "subscriber", "title": f"مشترک {months} ماهه"})
 
         plain = _text_of([p for p in parts if p["type"] == "text"])
-        self.recent[guid] = {"user": user, "text": plain[:120]}
+        self.recent[guid] = {"user": user, "text": plain[:120], "id": guid}
         if len(self.recent) > 400:
             for k in list(self.recent)[:200]:
                 self.recent.pop(k, None)
@@ -1750,7 +1751,7 @@ class OneFaConnector(BaseConnector):
             rp = m["reply"]
             rtext = re.sub(r":[\w-]+:", lambda mm: "" if mm.group(0).lower() in self.emotes else mm.group(0),
                            rp.get("text", "")).strip()
-            reply = {"user": rp.get("name") or rp.get("username", ""), "text": rtext}
+            reply = {"user": rp.get("name") or rp.get("username", ""), "text": rtext, "id": str(rp.get("id") or "")}
 
         self.emit({
             "id": str(m.get("id") or uuid.uuid4().hex),

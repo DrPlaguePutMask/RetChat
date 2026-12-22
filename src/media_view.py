@@ -18,6 +18,8 @@ from PyQt6.QtCore import QRectF, Qt, QTimer, QUrl
 from PyQt6.QtGui import QGuiApplication, QImage, QMovie, QPainter, QPixmap
 from PyQt6.QtWidgets import QWidget
 
+from media_names import NamePainter
+
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 ANIM_EXT = {".gif"}
 VIDEO_EXT = {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v", ".wmv"}
@@ -106,20 +108,24 @@ class MediaWindow(QWidget):
         self._player = None
         self._audio = None
         self._sink = None
+        self._names: Optional[NamePainter] = None
+        self._frame_at = (0.0, 0.0)          # the video's time of the newest frame, and when it came
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
 
     # ── public ────────────────────────────────────────────────────────────────
     def show_media(self, path: str, seconds: float = 5.0, size_pct: int = 60, pos: str = "center",
-                   volume: int = 80, screen: int = 0, tag: str = "", first: bool = False) -> bool:
-        """*first*: next after what is showing now, even when the queue is full (a donation's turn)."""
+                   volume: int = 80, screen: int = 0, tag: str = "", first: bool = False,
+                   names: Optional[dict] = None) -> bool:
+        """*first*: next after what is showing now, even when the queue is full (a donation's turn).
+        *names*: the donor's name and amount to write over it (media_names.build)."""
         kind = media_kind(path)
         if not kind or not os.path.isfile(path):
             self._error(f"Media file not found or not supported: {path}")
             return False
         req = {"path": path, "kind": kind, "secs": float(seconds or 0), "size": int(size_pct),
                "pos": pos if pos in POSITIONS else "center", "vol": max(0, min(100, int(volume))),
-               "screen": int(screen), "tag": tag}
+               "screen": int(screen), "tag": tag, "names": names}
         if self._cur is None:
             self._start(req)
         elif first:
@@ -157,6 +163,8 @@ class MediaWindow(QWidget):
         if self.geometry() != geo:
             self.setGeometry(geo)
         self._cur = dict(req, t0=time.time(), end=None, closing=None)
+        self._names = NamePainter(req["names"]) if req.get("names") else None
+        self._frame_at = (0.0, time.time())
         kind = req["kind"]
         if kind == "image":
             pm = QPixmap(req["path"])
@@ -226,6 +234,8 @@ class MediaWindow(QWidget):
         img = frame.toImage()
         if not img.isNull():
             self._img = img
+            us = frame.startTime()
+            self._frame_at = (us / 1e6 if us >= 0 else self._player.position() / 1000 if self._player else 0.0, time.time())
             self.update()
 
     def _on_status(self, status):
@@ -263,6 +273,9 @@ class MediaWindow(QWidget):
             return self._next()
         if self._audio is not None and c["closing"]:              # fade the sound out too
             self._audio.setVolume(c["vol"] / 100.0 * self._alpha())
+        img = self._frame()
+        if self._names is not None and img is not None and not img.isNull():
+            self._names.prepare(self._rect(img), QRectF(self.rect()))
         self.update()
 
     def _finish(self):
@@ -277,7 +290,7 @@ class MediaWindow(QWidget):
                 o.deleteLater()
         self._movie = self._player = self._audio = self._sink = None
         self._pix = self._img = None
-        self._cur = None
+        self._cur = self._names = None
 
     def _next(self):
         if self._queue:
@@ -294,6 +307,16 @@ class MediaWindow(QWidget):
             return self._movie.currentPixmap()
         return self._img
 
+    def _rect(self, img) -> QRectF:
+        return place(QRectF(self.rect()), img.width(), img.height(), self._cur["size"], self._cur["pos"])
+
+    def _time(self) -> float:
+        """The moment of the video that shows now (a picture: since it came), for the words over it."""
+        now = time.time()
+        if self._cur["kind"] == "video" and not self._cur["names"]["auto"]:
+            return self._frame_at[0] + min(0.1, now - self._frame_at[1])
+        return now - self._cur["t0"]
+
     def paintEvent(self, _):
         c = self._cur
         img = self._frame()
@@ -302,7 +325,7 @@ class MediaWindow(QWidget):
         a = self._alpha()
         if a <= 0:
             return
-        r = place(QRectF(self.rect()), img.width(), img.height(), c["size"], c["pos"])
+        r = whole = self._rect(img)
         # small "pop": grows from 92 % to 100 % while fading in
         grow = 0.92 + 0.08 * min(1.0, (time.time() - c["t0"]) / FADE_IN)
         if grow < 1.0:
@@ -315,4 +338,6 @@ class MediaWindow(QWidget):
             p.drawImage(r, img)
         else:
             p.drawPixmap(r, img, QRectF(img.rect()))
+        if self._names is not None:
+            self._names.paint(p, whole, QRectF(self.rect()), self._time(), a)
         p.end()

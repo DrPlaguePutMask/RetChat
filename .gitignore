@@ -12,3 +12,9 @@ dist_new/
 dist_test/
 build_test/
 dist_test2/
+# donate videos: heavy and personal, never in the repository
+*.retgift
+*.webm
+*.mp4
+*.mov
+*.mkv

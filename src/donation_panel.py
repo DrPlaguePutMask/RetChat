@@ -1,13 +1,14 @@
-"""The Donations tab: a key for Donofa, Reymit and Sibmo, whether each one is connected, a fake donation to try –
-and, in test versions, the log of everything the sites answer."""
+"""The Donations tab in three parts: the keys for Donofa, Reymit and Sibmo (and whether each one is connected), the gift
+donations (gift_panel.py), and trying it out: a fake donation, what several at once do – and, in test versions, the log of
+everything the sites answer."""
 from __future__ import annotations
 
 from typing import Optional
 
 from PyQt6.QtCore import QEvent, Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import (QAbstractSpinBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                             QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QAbstractSpinBox, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                             QPlainTextEdit, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 import theme
 from donations import NAMES, PROVIDERS, Donations, clean_key
@@ -39,15 +40,47 @@ def money(last: dict) -> str:
 
 
 class DonationPanel(QWidget):
-    """The contents of the Donations tab."""
+    """The contents of the Donations tab.  *scroll(widget)* puts a page into the app's scroll area."""
+    SECTIONS = (("keys", "🔑", "Keys"), ("gifts", "🎁", "Gift donations"), ("test", "🧪", "Test and order"))
 
-    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, on_line=None, show_log: bool = False):
+    def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, on_line=None, show_log: bool = False,
+                 scroll=lambda w: w):
         super().__init__()
         self.don, self.states, self.lasts, self.on_test = donations, states, lasts, on_test
         self._on_line = on_line
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 12, 6, 0)
-        root.setSpacing(8)
+        self.setStyleSheet("QPushButton#secBtn{padding:6px 2px;border-radius:8px;background:#1b1f2c;"
+                           "border:1px solid #2a3042;color:#c5c9d8;font-weight:600}"
+                           "QPushButton#secBtn:hover{border-color:#7c5cff}"
+                           "QPushButton#secBtn:checked{background:#7c3aed;border-color:#a78bfa;color:white}")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 12, 4, 0)
+        outer.setSpacing(8)
+        nav = QHBoxLayout()
+        nav.setSpacing(5)
+        outer.addLayout(nav)
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack, 1)
+        self.nav, self._pages = {}, {}
+        group = QButtonGroup(self)
+        for i, (key, icon, text) in enumerate(self.SECTIONS):
+            b = QPushButton(f"{icon} {T(text)}")
+            b.setObjectName("secBtn")
+            b.setProperty("noTranslate", True)
+            b.setCheckable(True)
+            b.setAutoDefault(False)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _, k=key: self.show_section(k))
+            group.addButton(b)
+            nav.addWidget(b, 1)
+            self.nav[key] = b
+            page = QWidget()
+            lay = QVBoxLayout(page)
+            lay.setContentsMargins(0, 4, 4, 0)
+            lay.setSpacing(8)
+            self._pages[key] = lay
+            self.stack.addWidget(scroll(page))
+        self.show_section("keys")
+        root = self._pages["keys"]
         self.back = QPushButton("←  Back to your trigger")
         self.back.setObjectName("primary")
         self.back.setAutoDefault(False)
@@ -65,12 +98,14 @@ class DonationPanel(QWidget):
         self.rows = {}
         for p in PROVIDERS:
             root.addWidget(self._site(p))
-        root.addWidget(self._line_card())
-        root.addWidget(self._test_card())
+        test = self._pages["test"]
+        test.addWidget(self._test_card())
+        test.addWidget(self._line_card())
         self.log_view = None
         if show_log:
-            root.addWidget(self._log_card())
-        root.addStretch()
+            test.addWidget(self._log_card())
+        for page in self._pages.values():
+            page.addStretch()
         for w in self.findChildren(QWidget):         # the wheel scrolls the page, it doesn't change a box it passes
             if isinstance(w, (QAbstractSpinBox, QComboBox)):
                 w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -85,6 +120,13 @@ class DonationPanel(QWidget):
             self._log_timer = QTimer(self)
             self._log_timer.timeout.connect(self._show_log)
             self._log_timer.start(500)
+
+    def show_section(self, key: str):
+        self.nav[key].setChecked(True)
+        self.stack.setCurrentIndex(list(self.nav).index(key))
+
+    def add_gifts(self, w: QWidget):
+        self._pages["gifts"].insertWidget(0, w)
 
     def show_back(self, cb):
         """Came here from the trigger editor: a button that leads back (None = hide it)."""
