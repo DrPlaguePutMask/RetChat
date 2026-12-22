@@ -3,6 +3,7 @@
 A see-through, click-through, always-on-top window on one monitor, only there while something counts down.  It is
 drawn in the chat theme's bar look (bar_look.spec): the same colours, texture, font and glow as the trigger bars.
 Two looks: a ring with the number inside, or a bar that empties.  Several countdowns show next to / above each other.
+Beside it a little character shows what is blocked (block_art.py), and the text says who set it off.
 Games in exclusive full screen draw over every window, so borderless / windowed mode is needed there."""
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ from PyQt6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QFontMetricsF,
 from PyQt6.QtWidgets import QWidget
 
 import bar_look
+import block_art
+import block_help
+from i18n import T
 
 LOOKS = {"ring": "Ring", "bar": "Bar"}
 PLACES = {"top": "Top", "center": "Center", "bottom": "Bottom", "top_left": "Top left", "top_right": "Top right",
@@ -24,6 +28,7 @@ PLACES = {"top": "Top", "center": "Center", "bottom": "Bottom", "top_left": "Top
 FADE_IN, FADE_OUT = 0.22, 0.40
 EDGE = 36                       # px between the countdown and the edge of the screen
 LAST = 3.0                      # the last seconds pulse
+WHO_MAX = 22                    # letters of a name that are shown
 
 
 def clock(left: float) -> str:
@@ -41,11 +46,20 @@ def _contrast(a: QColor, b: QColor) -> float:
     return (x + 0.05) / (y + 0.05)
 
 
+def name_ink(c: QColor, ground: QColor, ink: QColor) -> QColor:
+    """The theme's colour for the name, as far towards the plain ink as it takes to read it easily."""
+    for n in range(11):
+        x = QColor.fromRgbF(*(u + (v - u) * n / 10 for u, v in zip(c.getRgbF()[:3], ink.getRgbF()[:3])))
+        if _contrast(x, ground) >= 5:
+            return x
+    return ink
+
+
 class Item:
     """One thing that counts down."""
 
-    def __init__(self, key: str, icon: str, text: str, secs: float, now: float):
-        self.key, self.icon, self.text = key, icon, text
+    def __init__(self, key: str, icon: str, text: str, secs: float, now: float, who: str = "", keys=()):
+        self.key, self.icon, self.text, self.who, self.keys = key, icon, text, who, list(keys)
         self.born, self.until, self.total = now, now + secs, max(0.1, secs)
         self.gone: Optional[float] = None               # when it started to fade out
 
@@ -72,8 +86,9 @@ class Countdown(QWidget):
         self.set_style(style)
 
     # ── what counts down ─────────────────────────────────────────────────────
-    def start(self, key: str, icon: str, text: str, secs: float):
-        """Count *secs* down.  The same *key* again (the keyboard blocked once more): the later end counts."""
+    def start(self, key: str, icon: str, text: str, secs: float, who: str = "", keys=()):
+        """Count *secs* down.  The same *key* again (the keyboard blocked once more): the later end counts, and the
+        last one who did it is named.  *keys*: the blocked keys, for the character."""
         if secs < 0.5:
             return
         now = time.time()
@@ -81,10 +96,10 @@ class Countdown(QWidget):
             if it.key == key and it.gone is None:
                 if now + secs > it.until:
                     it.until, it.total = now + secs, secs
-                it.text = text
+                it.text, it.who = text, who
                 break
         else:
-            self.items.append(Item(key, icon, text, secs, now))
+            self.items.append(Item(key, icon, text, secs, now, who, keys))
         self._place()
         self.show()
         self._timer.start()
@@ -105,7 +120,10 @@ class Countdown(QWidget):
             if it.gone is None and it.until <= now:
                 it.gone = now
         n = len(self.items)
-        self.items = [it for it in self.items if it.gone is None or now - it.gone < FADE_OUT]
+        if self.helper is not None:
+            self.helper.warm()                           # its pictures are loaded one by one before it runs in
+        out = (block_art.OUT_HELP if self.helper else block_art.OUT) if self.style_.timer_anim else FADE_OUT
+        self.items = [it for it in self.items if it.gone is None or now - it.gone < out]
         if not self.items:
             self._timer.stop()
             self.hide()
@@ -117,6 +135,8 @@ class Countdown(QWidget):
     # ── look and place ───────────────────────────────────────────────────────
     def set_style(self, style):
         self.style_ = style
+        self._timer.setInterval(16 if style.timer_anim else 33)
+        self.helper = block_help.of_theme(style) if style.timer_anim else None     # the theme's character comes to help
         self.spec = bar_look.spec(style, True)           # the theme's look, also when the bars themselves are plain
         self.tex = bar_look.texture_image(self.spec, style)
         # the theme's bar colours that stand out from the dark (or light) ground behind them
@@ -141,14 +161,40 @@ class Countdown(QWidget):
 
     def _cell(self, it: Item) -> tuple:
         """(width, height) of one countdown, with room for its glow."""
-        k = self._k()
+        k, art = self._k(), self.style_.timer_anim
         if self.style_.timer_look == "bar":
-            return 340 * k + 2 * 18 * k, 34 * k + 2 * 12 * k
-        w, h = 128 * k, 128 * k
-        if self.style_.timer_label:
-            w = max(w, QFontMetricsF(self._font(15 * k)).horizontalAdvance(self._label(it)) + 28 * k)
-            h += (8 + 28) * k
+            w, h = 340 * k + 2 * 18 * k, 34 * k + 2 * 12 * k
+            return (w + (92 + self._more(0.72)) * k, max(h, 104 * k)) if art else (w, h)
+        w, h = (128 + (138 + self._more() if art else 0)) * k, 128 * k
+        pill = self._pill(it)
+        if pill:
+            w, h = max(w, pill[0]), h + 8 * k + pill[1]
         return w + 2 * 18 * k, h + 2 * 18 * k
+
+    def _room(self) -> int:
+        """Empty space above everything, for a character that jumps on what is blocked (it moves nothing)."""
+        return math.ceil(58 * self._k() * (0.74 if self.style_.timer_look == "bar" else 1.0)) if self.helper else 0
+
+    def _more(self, s: float = 1.0) -> float:
+        """Extra room for the theme's character."""
+        return block_art.MORE * s if self.helper else 0.0
+
+    def _who(self, it: Item) -> str:
+        """"by Ali", or "" (switched off, or nobody is known: a test)."""
+        name = " ".join(str(it.who or "").split())
+        if not name or not self.style_.timer_who:
+            return ""
+        return T("by {who}").format(who="\u2068" + (name if len(name) <= WHO_MAX else name[:WHO_MAX - 1] + "…") + "\u2069")
+
+    def _pill(self, it: Item) -> tuple:
+        """(width, height, [(text, size)]) of the text under the ring, () without any."""
+        k = self._k()
+        lines = ([(self._label(it), 15)] if self.style_.timer_label else []) + \
+                ([(self._who(it), 13)] if self._who(it) else [])
+        if not lines:
+            return ()
+        w = max(QFontMetricsF(self._font(s * k)).horizontalAdvance(t) for t, s in lines) + 28 * k
+        return w, (28 if len(lines) == 1 else 46) * k, lines
 
     def _label(self, it: Item) -> str:
         """The text, shortened when someone blocks a very long list of keys."""
@@ -172,7 +218,7 @@ class Countdown(QWidget):
              else scr.left() + (scr.width() - w) // 2)
         y = (scr.top() + EDGE if pos.startswith("top") else scr.bottom() + 1 - EDGE - h if pos.startswith("bottom")
              else scr.top() + (scr.height() - h) // 2)
-        new = QRect(int(x), int(y), w, h)
+        new = QRect(int(x), int(y) - self._room(), w, h + self._room())
         if new != self.geometry():
             self.setGeometry(new)
 
@@ -184,20 +230,32 @@ class Countdown(QWidget):
         p.end()
 
     def draw(self, p: QPainter, now: float):
-        x = y = 0.0
+        x, y = 0.0, float(self._room())
         bar = self.style_.timer_look == "bar"
         for n, it in enumerate(self.items):
             i = self.use[n % len(self.use)]
             w, h = self._cell(it)
+            cell, k = QRectF(x, y, w, h), self._k()
             p.save()
             p.setOpacity(it.alpha(now))
             if bar:
-                self._bar(p, QRectF(x, y, w, h), it, i, now)
+                more = self._more(0.72)
+                box = QRectF(cell.x() + 10 * k, cell.center().y() - 46 * k, (98 + more) * k, 92 * k)
+                self._bar(p, cell.adjusted((92 + more) * k, (h - 58 * k) / 2, 0, -(h - 58 * k) / 2)
+                          if self.style_.timer_anim else cell, it, i, now)
                 y += h
             else:
-                self._ring(p, QRectF(x, y, w, h), it, i, now)
+                more = self._more()
+                box = QRectF(cell.center().x() - (133 + more / 2) * k, cell.top() + 18 * k, (132 + more) * k, 128 * k)
+                self._ring(p, cell, it, i, now)
                 x += w
             p.restore()
+            if self.style_.timer_anim:                   # after the end it stays a moment longer than the timer
+                import pack_render as pr
+                c1, c2 = (QColor(pr._c(c)) for c in bar_look.colors(self.spec, i))
+                gone = None if it.gone is None else now - it.gone
+                block_art.paint(p, box, it.icon, it.keys, now - it.born, max(0.0, it.until - (it.gone or now)), gone, c1, c2,
+                                self.helper)
 
     def _beat(self, it: Item, now: float) -> float:
         """0…1, a short beat at the start of each of the last seconds."""
@@ -227,7 +285,9 @@ class Countdown(QWidget):
         r = cell.adjusted(18 * k, 12 * k, -18 * k, -12 * k)
         self._glow(p, bar_look.shape_path(r, s["shape"]), i, 5 * k, float(s.get("glow", 0.5)) + beat)
         left = it.left(now)
-        text = f"{it.text}  ·  \u2068{clock(left)}\u2069" if self.style_.timer_label else clock(left)
+        parts = ([it.text] if self.style_.timer_label else []) + ([self._who(it)] if self._who(it) else [])
+        number = [f"\u2068{clock(left)}\u2069"] if it.gone is None else []      # no "0" while it fades out
+        text = "  ·  ".join(([" ".join(parts)] if parts else []) + number)
         fs = 16 * k
         while fs > 8 and QFontMetricsF(self._font(fs)).horizontalAdvance(text) > r.width() - 20 * k:
             fs -= 1
@@ -239,7 +299,7 @@ class Countdown(QWidget):
         k, s, beat = self._k(), self.spec, self._beat(it, now)
         left = it.left(now)
         d = 128 * k
-        ring = QRectF(cell.center().x() - d / 2, cell.top() + 18 * k, d, d)
+        ring = QRectF(cell.center().x() + ((5 + self._more() / 2) * k if self.style_.timer_anim else -d / 2), cell.top() + 18 * k, d, d)
         wide = 11 * k                                    # the ring's thickness
         track = self._solid(s["track"], 0.86)
         # the disc, with the theme's texture faintly on it
@@ -278,23 +338,27 @@ class Countdown(QWidget):
         col = QColor(self.ink)
         cx, cy = ring.center().x(), ring.center().y()
         self._icon(p, it.icon, QPointF(cx, cy - 27 * k), k, col)
-        text = clock(left)
+        text = clock(left) if it.gone is None else ""    # no "0" while it fades out
         px = (46 if len(text) < 3 else 32) * k * (1 + 0.10 * beat)
         p.setFont(self._font(px))
         p.setPen(col)
         p.drawText(QRectF(cx - d / 2, cy - 20 * k, d, 56 * k), Qt.AlignmentFlag.AlignCenter, text)
-        if self.style_.timer_label:
-            font = self._font(15 * k)
-            label = self._label(it)
-            w = QFontMetricsF(font).horizontalAdvance(label) + 28 * k
-            pill = QRectF(cx - w / 2, ring.bottom() + 8 * k, w, 28 * k)
+        under = self._pill(it)
+        if under:
+            w, h, lines = under
+            pill = QRectF(cell.center().x() - w / 2, ring.bottom() + 8 * k, w, h)
             path = bar_look.shape_path(pill, s["shape"])
             p.fillPath(path, track)
             p.setPen(QPen(bc, max(1.0, k)))
             p.drawPath(path)
-            p.setFont(font)
-            p.setPen(col)
-            p.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
+            for n, (label, size) in enumerate(lines):
+                p.setFont(self._font(size * k))
+                if len(lines) == 2:
+                    at = QRectF(pill.x(), pill.y() + (4 if n == 0 else 23) * k, w, 20 * k)
+                else:
+                    at = pill
+                p.setPen(col if n == 0 and self.style_.timer_label else name_ink(c1, track, col))
+                p.drawText(at, Qt.AlignmentFlag.AlignCenter, label)
 
     @staticmethod
     def _icon(p: QPainter, name: str, c: QPointF, k: float, col: QColor):
@@ -326,7 +390,10 @@ def for_trigger(action: str, key: str, T) -> Dict[str, str]:
     if action == "block_key":
         from input_block import split_keys
         keys = ", ".join(split_keys(key))
-        return {"key": f"block:key:{keys.lower()}", "icon": "key", "text": T("{keys} blocked").format(keys=keys)}
+        names = split_keys(key)
+        mouse = names and all(n.lower().startswith(("mouse", "wheel")) for n in names)       # only mouse buttons
+        return {"key": f"block:key:{keys.lower()}", "icon": "mouse" if mouse else "key",
+                "text": T("{keys} blocked").format(keys=keys), "keys": names}
     if action == "block_keyboard":
         return {"key": "block:keyboard", "icon": "keyboard", "text": T("Keyboard blocked")}
     if action == "block_mouse":

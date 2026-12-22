@@ -512,7 +512,7 @@ def style_name_font(fx: str, f: QFont) -> QFont:
 
 
 def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPainterPath, body_path: QPainterPath,
-                 tab: QRectF, body: QRectF, rtl: bool, seed: float = 0.0):
+                 tab: QRectF, body: QRectF, rtl: bool, seed: float = 0.0, special: bool = False):
     """Message box + name tab of a game theme: colour, texture, outline and the little details."""
     a = max(0.0, min(1.0, st.bubble_alpha))
     tex = min(1.0, a / 0.85)
@@ -686,7 +686,7 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
     elif fx in sth.STREAMER_FX:
         sth.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex)
     elif packs.is_pack_fx(fx):
-        pr.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex, seed)
+        pr.paint_bubble(p, fx, st, shape, tab_path, body_path, tab, body, rtl, tex, seed, special)
     else:                                             # pubg
         p.save()
         p.setClipPath(tab_path)
@@ -708,7 +708,9 @@ def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPaint
 
 def paint_compact(p: QPainter, fx: str, st, r: QRectF, line: QPainterPath, rtl: bool):
     """Compact layout: a light textured strip with an accent bar at the start of the line."""
-    a = max(0.0, min(1.0, st.bubble_alpha)) * 0.55
+    fill = (pr.shape(fx) or {}).get("compact_fill") if packs.is_pack_fx(fx) else None
+    fill = 0.55 if fill is None else float(fill)
+    a = max(0.0, min(1.0, st.bubble_alpha)) * fill
     p.fillPath(line, _rgba(st.bubble_bg, a))
     _texture(p, line, r, tile(fx, "body"), min(1.0, a / 0.5) * 0.8)
     bar = QRectF(r.right() - 3, r.top() + 2, 3, r.height() - 4) if rtl else QRectF(r.left(), r.top() + 2, 3, r.height() - 4)

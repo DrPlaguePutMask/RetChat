@@ -534,7 +534,7 @@ def _slid(r: QRectF, anchor: str, area: QRectF, slide: float, rtl: bool) -> QRec
 
 
 def paint_decor(p: QPainter, fx: str, tab_path: QPainterPath, body_path: QPainterPath, tab: QRectF, body: QRectF,
-                rtl: bool, tex: float, moving: bool, seed: float = 0.0):
+                rtl: bool, tex: float, moving: bool, seed: float = 0.0, special: bool = False):
     """The pictures stuck to a message: the still ones (moving=False) or the animated ones, behind the text."""
     th = packs.theme_of_fx(fx)
     pack = packs.pack_of_fx(fx)
@@ -542,7 +542,7 @@ def paint_decor(p: QPainter, fx: str, tab_path: QPainterPath, body_path: QPainte
         return
     now = time.time()
     for d, slide, ph in decor_for(th["decor"], seed):
-        if _decor_moves(d) != moving:
+        if _decor_moves(d) != moving or (special and not d.get("special", True)):
             continue
         area, clip = (tab, tab_path) if d["on"] == "tab" else (body, body_path)
         aw, ah = art_size(pack, d["art"])
@@ -572,11 +572,11 @@ def paint_decor(p: QPainter, fx: str, tab_path: QPainterPath, body_path: QPainte
 
 
 def paint_bubble(p: QPainter, fx: str, st, shape: QPainterPath, tab_path: QPainterPath, body_path: QPainterPath,
-                 tab: QRectF, body: QRectF, rtl: bool, tex: float, seed: float = 0.0):
+                 tab: QRectF, body: QRectF, rtl: bool, tex: float, seed: float = 0.0, special: bool = False):
     th = packs.theme_of_fx(fx)
     if not th:
         return
-    paint_decor(p, fx, tab_path, body_path, tab, body, rtl, tex, moving=False, seed=seed)
+    paint_decor(p, fx, tab_path, body_path, tab, body, rtl, tex, moving=False, seed=seed, special=special)
     bw = max(0.0, float(th["border_width"]))
     p.setBrush(Qt.BrushStyle.NoBrush)
     if th["outline"]:
@@ -638,7 +638,7 @@ def _layer_rect(L: dict, pack: dict, w: int, h: int) -> QRectF:
     if L["anchor"] == "fill":
         return QRectF(0, 0, w, h)
     lh = h * L["height"]
-    lw = w if L["anchor"] in ("bottom", "top") else lh * aw / max(1.0, ah)
+    lw = w if L["anchor"] in ("bottom", "top") and not L.get("repeat") else lh * aw / max(1.0, ah)
     y = {"bottom": h - lh, "top": 0.0, "center": (h - lh) / 2}.get(L["anchor"], 0.0)
     return QRectF((w - lw) / 2, y, lw, lh)
 
@@ -661,8 +661,12 @@ def _draw_layer(p: QPainter, pack: dict, L: dict, w: int, h: int, offset: float,
     pw = pm.width() / pm.devicePixelRatio()
     p.save()
     p.setOpacity(p.opacity() * L["opacity"] * op)
-    if L["motion"]["type"] in ("drift", "parallax") and pw > 0:
+    if (L.get("repeat") or L["motion"]["type"] in ("drift", "parallax")) and pw > 0:
         x0 = r.left() + (offset % pw) - pw
+        while L.get("repeat") and x0 > -10:                        # a narrow strip in a wide chat starts further left
+            x0 -= pw
+        if L.get("repeat"):                                        # whole pixels: no hairline between two copies
+            x0 = round(x0)
         while x0 < w:                                              # repeat sideways so the drift never shows a gap
             p.drawPixmap(QRectF(x0, r.top(), pw, r.height()), pm, QRectF(pm.rect()))
             x0 += pw
@@ -904,8 +908,10 @@ def paint_front(p: QPainter, fx: str, now: float, st, dt: float, w: int, h: int,
     s.setdefault("t0", now)
     paint_bg(p, fx, now, st, 1.0, dt, w, h, s, front=True)
     drawn = False
+    s["hits"] = []                                        # messages a character stomped on / swiped at just now
     for r in _runners(fx, s):
         res = r.tick(now, boxes, w, h)
+        s["hits"] += r.hits
         if not res:
             continue
         x, y, state, face, clip = res

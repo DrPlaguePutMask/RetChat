@@ -276,7 +276,7 @@ def to_msg(d: Donation, test: bool = False) -> dict:
         ev["amount"] = d.other
     if d.note:
         ev["note"] = d.note
-    return {"id": d.id or uuid.uuid4().hex, "event": "donate", "username": d.name, "ev": ev, "parts": [],
+    return {"id": (not test and d.id) or uuid.uuid4().hex, "event": "donate", "username": d.name, "ev": ev, "parts": [],
             "text": d.note, "history": False, "bot": False, "platform": d.provider, "channel": "",
             "source": f"donate:{d.provider}", "proxy": "", "ts": time.time(), "reply": None, "color": None,
             "badges": [], "role": ["regular"], "avatar": None, "user_key": f"{d.provider}:{d.name.lower()}",

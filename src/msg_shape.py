@@ -139,6 +139,9 @@ def parse(d, radius: float, warn: list, color_check=None, image_check=None, wher
             "gap": _num(d.get("gap"), 0, 40, None, f"{where}.gap", warn) if d.get("gap") is not None else None,
             "compact_radius": _num(d.get("compact_radius"), 0, 20, None, f"{where}.compact_radius", warn)
             if d.get("compact_radius") is not None else None,
+            # Compact layout: how solid the line's box is, as a part of the box opacity (None = the usual see-through strip, 0.55)
+            "compact_fill": _num(d.get("compact_fill"), 0, 1, None, f"{where}.compact_fill", warn)
+            if d.get("compact_fill") is not None else None,
             "accent": None, "frame": None, "variants": None}
     vs = d.get("variants")
     if isinstance(vs, list) and vs:                      # 5.2: each message gets one of these corner sets

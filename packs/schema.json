@@ -426,6 +426,10 @@
          "minimum": 1,
          "maximum": 30,
          "description": "highest message up/down/random jumps may go to (5.2)"
+        },
+        "leave": {
+         "enum": ["floor", "last"],
+         "description": "how it goes when its message is gone: over the floor, or by the routine's last step (5.4)"
         }
        }
       }
@@ -498,6 +502,14 @@
        "minimum": 0,
        "maximum": 1,
        "description": "a random spot along its edge, up to this part of the free room (5.2)"
+      },
+      "fill": {
+       "type": "boolean",
+       "description": "stretch-…: the OBS page stretches the whole picture over the width, like the app (5.4)"
+      },
+      "special": {
+       "type": "boolean",
+       "description": "false = not on messages that have a character of their own (5.4)"
       },
       "phase": {
        "enum": [
@@ -734,6 +746,11 @@
        "minimum": 0,
        "maximum": 20
       },
+      "compact_fill": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
       "variants": {
        "type": "array",
        "maxItems": 8,
@@ -814,7 +831,7 @@
     },
     "decor": {
      "type": "array",
-     "maxItems": 6,
+     "maxItems": 14,
      "items": {
       "$ref": "#/$defs/decor"
      }
@@ -857,6 +874,9 @@
           "type": "number",
           "minimum": 0.05,
           "maximum": 1
+         },
+         "repeat": {
+          "type": "boolean"
          },
          "opacity": {
           "$ref": "#/$defs/unit"
@@ -1647,7 +1667,8 @@
         "vip",
         "first",
         "me",
-        "burst"
+        "burst",
+        "hit"
        ]
       },
       {
@@ -1669,7 +1690,8 @@
          "vip",
          "first",
          "me",
-         "burst"
+         "burst",
+         "hit"
         ]
        }
       }
@@ -1881,6 +1903,25 @@
     },
     "wait": {
      "type": "number"
+    },
+    "hit": {
+     "description": "when (seconds into the step) the message it is on gets the motion reaction \"hit\" (5.4)",
+     "oneOf": [
+      {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 60
+      },
+      {
+       "type": "array",
+       "maxItems": 8,
+       "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 60
+       }
+      }
+     ]
     },
     "state": {
      "type": "string",

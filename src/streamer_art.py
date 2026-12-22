@@ -610,3 +610,111 @@ def draw_lolita(p: QPainter, now: float, seed: float):
     src = QRectF((i % sh["cols"]) * sh["w"], (i // sh["cols"]) * sh["h"], sh["w"], sh["h"])
     p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     p.drawPixmap(QRectF(0, 0, 100, 130), pm, src)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# otokex: a chibi of an adorable, streamer who smiles a lot and gets angry in between (own drawing) – black hoodie, white cat-ear headphones,
+# sunglasses on her head; 96 frames in logo/otokex_girl.png
+# ══════════════════════════════════════════════════════════════════════════════
+
+OTOKEX_SPRITE = {"file": "otokex_girl.png", "w": 180, "h": 234, "cols": 8, "fps": 12}
+# frames: 0-11 glares (breathing), 12-13 blinks, 14-29 her cheeks fill up, 30-37 shouts, 38-49 looks away ("hmph", a
+# tiny heart escapes), 50-63 puts the sunglasses on and smirks, 64-75 smiles (breathing), 76-77 a happy blink,
+# 78-85 laughs with hearts, 86-95 waves
+OTOKEX_SEQ = [64, 64, 65, 65, 66, 66, 67, 67, 68, 68, 69, 69, 70, 70, 71, 71, 72, 72, 73, 73, 74, 74, 75, 75,
+              76, 77, 77, 76, 64, 64, 65, 65, 66, 66, 67, 67, 68, 68, 69, 69, 86, 86, 87, 87, 88, 88, 89, 89,
+              90, 90, 91, 91, 92, 92, 93, 93, 94, 94, 95, 95, 86, 86, 87, 87, 88, 88, 89, 89, 90, 90, 91, 91,
+              92, 92, 93, 93, 94, 94, 95, 95, 64, 64, 65, 65, 66, 66, 67, 67, 68, 68, 69, 69, 70, 70, 71, 71,
+              72, 72, 73, 73, 74, 74, 75, 75, 76, 77, 76, 78, 78, 79, 79, 80, 80, 81, 81, 82, 82, 83, 83, 84,
+              84, 85, 85, 78, 78, 79, 79, 80, 80, 81, 81, 82, 82, 83, 83, 84, 84, 85, 85, 78, 78, 79, 79, 80,
+              80, 81, 81, 82, 82, 83, 83, 84, 84, 85, 85, 64, 64, 65, 65, 66, 66, 67, 67, 68, 68, 69, 69, 70,
+              70, 71, 71, 72, 72, 73, 73, 74, 74, 75, 75, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8,
+              9, 9, 10, 10, 11, 11, 12, 13, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+              28, 29, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+              41, 42, 42, 43, 43, 44, 44, 45, 45, 46, 46, 47, 47, 48, 48, 49, 49, 64, 64, 65, 65, 66, 66, 67,
+              67, 68, 68, 69, 69, 70, 70, 71, 71, 72, 72, 73, 73, 74, 74, 75, 75, 76, 77, 76, 64, 64, 65, 65,
+              66, 66, 67, 67, 68, 68, 69, 69, 78, 78, 79, 79, 80, 80, 81, 81, 82, 82, 83, 83, 84, 84, 85, 85,
+              78, 78, 79, 79, 80, 80, 81, 81, 82, 82, 83, 83, 84, 84, 85, 85, 64, 64, 65, 65, 66, 66, 67, 67,
+              68, 68, 69, 69, 70, 70, 71, 71, 72, 72, 73, 73, 74, 74, 75, 75, 50, 51, 52, 53, 54, 55, 56, 57,
+              58, 59, 60, 61, 62, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 54, 53,
+              52, 51, 50, 64, 64, 65, 65, 66, 66, 67, 67, 68, 68, 69, 69, 70, 70, 71, 71, 72, 72, 73, 73, 74,
+              74, 75, 75]
+OTOKEX_SHOUT = OTOKEX_SEQ.index(30)                       # the step where she bursts (the claw marks appear)
+_OTOKEX_PM: list = []
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Miss Dawn: an elegant portrait of her (drawn for RetChat), 100 frames, logo/dawn_girl.png
+# ══════════════════════════════════════════════════════════════════════════════
+DAWN_SPRITE = {"file": "dawn_girl.png", "w": 180, "h": 234, "cols": 10, "fps": 12}
+
+
+def _dawn_seq() -> list:
+    """0-15 calm (breathing), 16-17 a blink, 18-41 her butterfly comes to her finger, 42-57 it sits there, 58-75 it flies
+    off, 76-91 eyes closed, with the music, 92-99 a wink."""
+    def two(a, b):
+        return [i for i in range(a, b) for _ in (0, 1)]
+    calm, blink = two(0, 16), [16, 17, 17, 16]
+    return (calm + blink + calm + two(92, 96) + [96] * 4 + two(97, 100) + calm + blink
+            + two(18, 42) + two(42, 58) * 3 + two(58, 76)
+            + calm + blink + [16, 17, 17] + two(76, 92) * 3 + [17, 16] + calm + blink)
+
+
+DAWN_SEQ = _dawn_seq()
+_DAWN_PM: list = []
+
+
+def draw_dawn(p: QPainter, now: float, seed: float):
+    """Her picture in the 100 × 130 box."""
+    if not _DAWN_PM:
+        import sys
+        from pathlib import Path
+        from PyQt6.QtGui import QPixmap
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        _DAWN_PM.append(QPixmap(str(base / "logo" / DAWN_SPRITE["file"])))
+    sh, pm = DAWN_SPRITE, _DAWN_PM[0]
+    if pm.isNull():
+        return
+    i = DAWN_SEQ[int((now + seed * 43.0) * sh["fps"]) % len(DAWN_SEQ)]
+    src = QRectF((i % sh["cols"]) * sh["w"], (i // sh["cols"]) * sh["h"], sh["w"], sh["h"])
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.drawPixmap(QRectF(0, 0, 100, 130), pm, src)
+
+
+def otokex_step(now: float, seed: float) -> float:
+    """Where she is in her routine, in steps (frames of OTOKEX_SEQ, with a fraction)."""
+    return ((now + seed * 41.0) * OTOKEX_SPRITE["fps"]) % len(OTOKEX_SEQ)
+
+
+def otokex_mood(step: float) -> str:
+    i = OTOKEX_SEQ[int(step)]
+    return "glare" if i < 14 else "puff" if i < 30 else "shout" if i < 38 else "hmph" if i < 50 else "cool" if i < 64 else \
+        "smile" if i < 78 else "laugh" if i < 86 else "wave"
+
+
+def otokex_heat(step: float) -> float:
+    """How red the message is right now, 0–1: rises while her cheeks fill up, cools down after she shouted."""
+    a = OTOKEX_SEQ.index(14)
+    if step < a:
+        return 0.0
+    if step < OTOKEX_SHOUT:
+        return (step - a) / (OTOKEX_SHOUT - a) * 0.8
+    k = (step - OTOKEX_SHOUT) / 30.0
+    return 1.0 if k < 0.5 else max(0.0, 1.0 - (k - 0.5) * 2.0)
+
+
+def draw_otokex(p: QPainter, now: float, seed: float):
+    """Her picture in the 100 × 130 box."""
+    if not _OTOKEX_PM:
+        import sys
+        from pathlib import Path
+        from PyQt6.QtGui import QPixmap
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        _OTOKEX_PM.append(QPixmap(str(base / "logo" / OTOKEX_SPRITE["file"])))
+    sh, pm = OTOKEX_SPRITE, _OTOKEX_PM[0]
+    if pm.isNull():
+        return
+    i = OTOKEX_SEQ[int(otokex_step(now, seed))]
+    src = QRectF((i % sh["cols"]) * sh["w"], (i // sh["cols"]) * sh["h"], sh["w"], sh["h"])
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.drawPixmap(QRectF(0, 0, 100, 130), pm, src)

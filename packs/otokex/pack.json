@@ -1,0 +1,1059 @@
+{
+ "format": 1,
+ "id": "otokex",
+ "version": "1.0.0",
+ "min_app": "5.2",
+ "name": {
+  "en": "otokex",
+  "fa": "otokex"
+ },
+ "author": "RetChat",
+ "category": "streamer",
+ "theme": {
+  "colors": {
+   "text": "#fff0f6",
+   "name": "#ffffff",
+   "box": "#561440",
+   "tab": "#de2f72",
+   "border": "#ffe3ee",
+   "background": "#a33274",
+   "box_opacity": 0.94
+  },
+  "shape": {
+   "radius": 18,
+   "border_width": 2.2,
+   "glow": {
+    "color": "#ff5c9e",
+    "strength": 0.3,
+    "pulse": 0
+   },
+   "box": {
+    "corners": {
+     "all": 18
+    },
+    "padding": [
+     8,
+     15
+    ]
+   },
+   "tab": {
+    "corners": {
+     "top-start": 15,
+     "top-end": 15
+    },
+    "padding": [
+     4,
+     14
+    ],
+    "extra": 6
+   },
+   "avatar": {
+    "shape": "circle",
+    "size": 1.08,
+    "ring": 2.4
+   },
+   "gap": 14,
+   "compact_radius": 13,
+   "variants": [
+    {},
+    {
+     "box": {
+      "corners": {
+       "bottom-end": 28,
+       "bottom-start": 12
+      }
+     },
+     "tab": {
+      "corners": {
+       "top-end": 20
+      }
+     }
+    },
+    {
+     "box": {
+      "corners": {
+       "top-end": 26,
+       "bottom-end": 12,
+       "bottom-start": 24
+      }
+     },
+     "tab": {
+      "corners": {
+       "top-start": 20,
+       "top-end": 10
+      }
+     }
+    },
+    {
+     "box": {
+      "corners": {
+       "all": 24
+      }
+     },
+     "tab": {
+      "corners": {
+       "top-start": 11,
+       "top-end": 18
+      }
+     }
+    }
+   ]
+  },
+  "motion": {
+   "enter": {
+    "duration": 0.7,
+    "y": "(1-bounce(clamp(p*1.15)))*-26",
+    "rotate": "sin(p*pi*5)*1.8*(1-p)*dir",
+    "opacity": "clamp(p*4)"
+   },
+   "stack": {
+    "duration": 0.38,
+    "ease": "back(p)"
+   },
+   "exit": {
+    "duration": 0.5,
+    "scale": "1-0.2*ease_in(p)",
+    "rotate": "ease_in(p)*4*dir",
+    "opacity": "1-ease_in(p)"
+   },
+   "react": [
+    {
+     "on": [
+      "hit"
+     ],
+     "target": "self",
+     "duration": 0.42,
+     "y": "abs(sin(p*pi*2))*5*(1-p)",
+     "rotate": "sin(p*pi*4)*1.1*(1-p)"
+    },
+    {
+     "on": [
+      "donate",
+      "sub",
+      "gift",
+      "raid"
+     ],
+     "target": "self",
+     "duration": 0.9,
+     "rotate": "sin(p*pi*7)*2*(1-p)",
+     "scale": "1+sin(p*pi)*0.03"
+    },
+    {
+     "on": [
+      "burst"
+     ],
+     "target": "all",
+     "duration": 0.6,
+     "y": "sin(p*pi*6)*2.5*(1-p)"
+    },
+    {
+     "on": [
+      "trigger"
+     ],
+     "target": "self",
+     "duration": 0.6,
+     "scale": "1+sin(p*pi)*0.05"
+    }
+   ]
+  },
+  "badges": {
+   "size": 1.3,
+   "style": "plain",
+   "images": {
+    "subscriber": "badge_sub.svg",
+    "founder": "badge_sub.svg",
+    "og": "badge_sub.svg",
+    "vip": "badge_vip.webp",
+    "broadcaster": "badge_boss.webp",
+    "moderator": "badge_mod.svg"
+   },
+   "motion": {
+    "type": "bob",
+    "amount": 2,
+    "speed": 6
+   }
+  },
+  "counters": {
+   "outline": "#ffe3ee",
+   "fill": "#561440ee",
+   "text": "#fff0f6",
+   "accent": "#ff5c9e",
+   "accent2": "#d92b72",
+   "accent_text": "#2b0a1c",
+   "total_outline": "#ffffff",
+   "radius": 14,
+   "glow": true
+  },
+  "events": {
+   "box": "#7a1d58f5",
+   "box2": "#561440f5",
+   "border": "#ffa3c8",
+   "border_width": 2.2,
+   "text": "#fff0f6",
+   "name": "#ff9fc6",
+   "corners": "round",
+   "radius": 20,
+   "texture": "marks.svg",
+   "texture_opacity": 0.9,
+   "glow": 0.5,
+   "glow_color": "#ff5c9e",
+   "font": "Trebuchet MS",
+   "bar_width": 0
+  },
+  "bars": {
+   "track": "#3d0e2ee8",
+   "palette": [
+    "#ff5c9e",
+    "#ff3350",
+    "#ffc2da",
+    "#b56be0"
+   ],
+   "fill2": "#ff8dbb",
+   "border": "#ffe3ee",
+   "border_width": 1.8,
+   "shape": "round",
+   "texture": "bar_gingham.svg",
+   "texture_opacity": 0.4,
+   "glow": 0.4,
+   "glow_color": "#ff5c9e",
+   "label": "#ffffff",
+   "font": "Trebuchet MS",
+   "gloss": false,
+   "complete": "slash",
+   "complete_image": "claws.svg"
+  },
+  "games": {
+   "box": "#7a1d58f5",
+   "box2": "#3d0e2ef5",
+   "border": "#ffe3ee",
+   "border_width": 2,
+   "text": "#fff0f6",
+   "muted": "#e3a9c4",
+   "poll": "#ff5c9e",
+   "raffle": "#ff8f9f",
+   "win": "#ffd75e",
+   "options": [
+    "#ff5c9e",
+    "#ff3350",
+    "#ffc2da",
+    "#b56be0",
+    "#ffd75e",
+    "#7fd6c8"
+   ],
+   "texture": "marks.svg",
+   "texture_opacity": 0.8,
+   "tint": false
+  },
+  "name_font": {
+   "family": "Trebuchet MS",
+   "weight": 700,
+   "italic": false,
+   "caps": false,
+   "spacing": 1
+  },
+  "textures": {
+   "box": "marks.svg",
+   "tab": "gingham.svg",
+   "opacity": 1.0,
+   "scatter": true
+  },
+  "decor": [
+   {
+    "sheet": "ears.webp",
+    "frames": 24,
+    "columns": 6,
+    "fps": 12,
+    "on": "tab",
+    "anchor": "top-left",
+    "size": 32,
+    "opacity": 1,
+    "inside": false,
+    "group": "tab",
+    "slide": 0.8,
+    "phase": "random",
+    "chance": 0.85
+   },
+   {
+    "sheet": "ears_black.webp",
+    "frames": 24,
+    "columns": 6,
+    "fps": 12,
+    "on": "tab",
+    "anchor": "top-left",
+    "size": 32,
+    "opacity": 1,
+    "inside": false,
+    "group": "tab",
+    "slide": 0.8,
+    "phase": "random",
+    "chance": 0.85
+   },
+   {
+    "image": "tab_bow.svg",
+    "on": "tab",
+    "anchor": "top-left",
+    "size": 32,
+    "opacity": 1,
+    "inside": false,
+    "group": "tab",
+    "slide": 0.75,
+    "phase": "random",
+    "chance": 0.85,
+    "motion": [
+     {
+      "t": 0,
+      "rotate": -3
+     },
+     {
+      "t": 0.5,
+      "rotate": 3
+     },
+     {
+      "t": 1,
+      "rotate": -3
+     }
+    ]
+   },
+   {
+    "sheet": "peek.webp",
+    "frames": 36,
+    "columns": 6,
+    "fps": 12,
+    "on": "box",
+    "anchor": "top-right",
+    "size": 58,
+    "opacity": 1,
+    "inside": false,
+    "group": "box",
+    "special": false,
+    "slide": 0.12,
+    "phase": "random",
+    "chance": 0.5
+   },
+   {
+    "sheet": "peek_happy.webp",
+    "frames": 36,
+    "columns": 6,
+    "fps": 12,
+    "on": "box",
+    "anchor": "top-right",
+    "size": 58,
+    "opacity": 1,
+    "inside": false,
+    "group": "box",
+    "special": false,
+    "slide": 0.12,
+    "phase": "random",
+    "chance": 0.9
+   },
+   {
+    "image": "heart.svg",
+    "on": "box",
+    "anchor": "top-right",
+    "size": 20,
+    "opacity": 1,
+    "inside": false,
+    "group": "box",
+    "special": false,
+    "slide": 0.1,
+    "phase": "random",
+    "chance": 0.8,
+    "motion": {
+     "type": "pulse",
+     "amount": 12,
+     "speed": 10
+    }
+   }
+  ],
+  "icon": "icon.webp",
+  "background": {
+   "gradient": [
+    "#6a1f5c",
+    "#a33274",
+    "#d9558f"
+   ],
+   "layers": [
+    {
+     "image": "neon.svg",
+     "anchor": "top",
+     "height": 0.2,
+     "opacity": 0.95,
+     "motion": [
+      {
+       "t": 0,
+       "opacity": 1
+      },
+      {
+       "t": 0.5,
+       "opacity": 0.86
+      },
+      {
+       "t": 1,
+       "opacity": 1
+      }
+     ]
+    },
+    {
+     "image": "cushions.svg",
+     "anchor": "bottom",
+     "height": 0.2,
+     "opacity": 1
+    }
+   ],
+   "particles": [
+    {
+     "image": "bow.svg",
+     "count": 3,
+     "size": [
+      13,
+      20
+     ],
+     "direction": "down",
+     "speed": [
+      9,
+      17
+     ],
+     "spin": 14,
+     "fade": true,
+     "opacity": 0.7
+    },
+    {
+     "image": "heart.svg",
+     "count": 5,
+     "size": [
+      7,
+      12
+     ],
+     "direction": "up",
+     "speed": [
+      7,
+      14
+     ],
+     "fade": true,
+     "opacity": 0.5
+    },
+    {
+     "image": "anger.svg",
+     "count": 1,
+     "size": [
+      12,
+      16
+     ],
+     "direction": "float",
+     "speed": [
+      3,
+      6
+     ],
+     "fade": true,
+     "opacity": 0.65
+    }
+   ],
+   "movers": [
+    {
+     "art": {
+      "sheet": "kitty_idle.webp",
+      "frames": 36,
+      "columns": 6,
+      "fps": 12
+     },
+     "size": 64,
+     "path": "routine",
+     "face": "right",
+     "flip": true,
+     "opacity": 1,
+     "states": {
+      "walk": {
+       "sheet": "kitty_walk.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 24
+      },
+      "run": {
+       "sheet": "kitty_run.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 20
+      },
+      "idle": {
+       "sheet": "kitty_idle.webp",
+       "frames": 36,
+       "columns": 6,
+       "fps": 12
+      },
+      "sit": {
+       "sheet": "kitty_sit.webp",
+       "frames": 48,
+       "columns": 8,
+       "fps": 12
+      },
+      "jump": {
+       "sheet": "kitty_jump.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 20,
+       "loop": false
+      },
+      "fall": {
+       "sheet": "kitty_fall.webp",
+       "frames": 6,
+       "columns": 6,
+       "fps": 12
+      },
+      "stomp": {
+       "sheet": "kitty_stomp.webp",
+       "frames": 20,
+       "columns": 5,
+       "fps": 16,
+       "loop": false
+      },
+      "swipe": {
+       "sheet": "kitty_swipe.webp",
+       "frames": 20,
+       "columns": 5,
+       "fps": 16,
+       "loop": false
+      },
+      "huff": {
+       "sheet": "kitty_huff.webp",
+       "frames": 32,
+       "columns": 8,
+       "fps": 12,
+       "loop": false
+      },
+      "cool": {
+       "sheet": "kitty_cool.webp",
+       "frames": 44,
+       "columns": 8,
+       "fps": 12,
+       "loop": false
+      },
+      "happy": {
+       "sheet": "kitty_happy.webp",
+       "frames": 48,
+       "columns": 8,
+       "fps": 12
+      },
+      "dance": {
+       "sheet": "kitty_dance.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 16
+      }
+     },
+     "routine": {
+      "when": [
+       "always"
+      ],
+      "target": "newest",
+      "cooldown": 4,
+      "chance": 1,
+      "reach": 4,
+      "steps": [
+       {
+        "go": "target",
+        "speed": 80
+       },
+       {
+        "jump": "target",
+        "height": 60,
+        "duration": 0.6,
+        "hit": 0.6
+       },
+       {
+        "stay": 4.0,
+        "state": "happy"
+       },
+       {
+        "stay": 3.0,
+        "state": "dance",
+        "chance": 0.6
+       },
+       {
+        "jump": "random",
+        "height": 48,
+        "duration": 0.6,
+        "hit": 0.6
+       },
+       {
+        "stay": 1.25,
+        "state": "stomp",
+        "hit": [
+         0.38,
+         0.88
+        ],
+        "chance": 0.55
+       },
+       {
+        "stay": 1.25,
+        "state": "swipe",
+        "hit": [
+         0.31,
+         0.75
+        ],
+        "chance": 0.4
+       },
+       {
+        "stay": 2.7,
+        "state": "huff",
+        "hit": 1.75,
+        "chance": 0.5
+       },
+       {
+        "stay": 4.0,
+        "state": "happy"
+       },
+       {
+        "jump": "random",
+        "height": 48,
+        "duration": 0.6,
+        "hit": 0.6
+       },
+       {
+        "walk_top": 2.2,
+        "speed": 38,
+        "chance": 0.6
+       },
+       {
+        "stay": 3.7,
+        "state": "cool",
+        "chance": 0.5
+       },
+       {
+        "stay": 3.4,
+        "chance": 0.35
+       },
+       {
+        "stay": 3.0,
+        "state": "dance"
+       },
+       {
+        "jump": "random",
+        "height": 48,
+        "duration": 0.6,
+        "hit": 0.6,
+        "chance": 0.6
+       },
+       {
+        "stay": 4.0,
+        "state": "happy"
+       },
+       {
+        "jump": "floor",
+        "height": 34,
+        "duration": 0.6
+       },
+       {
+        "go": "offscreen",
+        "speed": 230
+       }
+      ]
+     }
+    },
+    {
+     "art": {
+      "sheet": "blackcat.webp",
+      "frames": 36,
+      "columns": 6,
+      "fps": 12
+     },
+     "size": 54,
+     "path": "routine",
+     "face": "right",
+     "flip": false,
+     "opacity": 1,
+     "states": {
+      "peek": {
+       "sheet": "blackcat_peek.webp",
+       "frames": 20,
+       "columns": 5,
+       "fps": 10
+      }
+     },
+     "routine": {
+      "when": [
+       "event",
+       "first"
+      ],
+      "target": "self",
+      "cooldown": 5,
+      "chance": 1,
+      "steps": [
+       {
+        "peek": 0.9,
+        "at": 0.3,
+        "state": "peek"
+       },
+       {
+        "peek": 3.4,
+        "at": 0.62,
+        "state": "peek"
+       },
+       {
+        "free": 0.1,
+        "x": "-size*2",
+        "y": "H"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "big_effects": [
+   {
+    "name": {
+     "en": "Happy kitty",
+     "fa": "پیشی خوشحال"
+    },
+    "duration": 3.4,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "kitty_dance.webp",
+       "frames": 24,
+       "columns": 6,
+       "fps": 16,
+       "from": "center",
+       "to": "center",
+       "y": 0.56,
+       "size": 200,
+       "flip": false,
+       "length": 3.2
+      }
+     },
+     {
+      "ring": {
+       "color": "#ffffff",
+       "max_radius": 230,
+       "width": 4,
+       "at": 0.3,
+       "length": 0.8
+      }
+     },
+     {
+      "burst": {
+       "image": "heart.svg",
+       "count": 20,
+       "speed": [
+        80,
+        260
+       ],
+       "size": [
+        12,
+        24
+       ],
+       "spin": 0,
+       "gravity": -60,
+       "at": 0.3,
+       "length": 2.2
+      }
+     },
+     {
+      "burst": {
+       "image": "bow.svg",
+       "count": 8,
+       "speed": [
+        100,
+        260
+       ],
+       "size": [
+        15,
+        26
+       ],
+       "spin": 160,
+       "gravity": 240,
+       "at": 0.9,
+       "length": 1.9
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "YAAAY!",
+        "fa": "هورااا!"
+       },
+       "color": "#ffffff",
+       "outline": "#ff5c9e",
+       "size": 46,
+       "pop": true,
+       "y": 0.24,
+       "at": 0.35,
+       "length": 2.6
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Kitty tantrum",
+     "fa": "قهر پیشی"
+    },
+    "duration": 2.7,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "kitty_stomp.webp",
+       "frames": 20,
+       "columns": 5,
+       "fps": 16,
+       "loop": true,
+       "from": "center",
+       "to": "center",
+       "y": 0.56,
+       "size": 200,
+       "flip": false,
+       "length": 2.5
+      }
+     },
+     {
+      "ring": {
+       "color": "#ffffff",
+       "max_radius": 230,
+       "width": 5,
+       "at": 0.38,
+       "length": 0.6
+      }
+     },
+     {
+      "ring": {
+       "color": "#ff5c9e",
+       "max_radius": 230,
+       "width": 5,
+       "at": 0.88,
+       "length": 0.6
+      }
+     },
+     {
+      "ring": {
+       "color": "#ffffff",
+       "max_radius": 230,
+       "width": 5,
+       "at": 1.63,
+       "length": 0.6
+      }
+     },
+     {
+      "burst": {
+       "image": "anger.svg",
+       "count": 12,
+       "speed": [
+        120,
+        320
+       ],
+       "size": [
+        16,
+        30
+       ],
+       "spin": 120,
+       "gravity": 120,
+       "at": 0.38,
+       "length": 1.7
+      }
+     },
+     {
+      "burst": {
+       "image": "heart.svg",
+       "count": 9,
+       "speed": [
+        70,
+        200
+       ],
+       "size": [
+        10,
+        18
+       ],
+       "spin": 0,
+       "gravity": -70,
+       "at": 0.9,
+       "length": 1.6
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "HMPH!",
+        "fa": "ایش!"
+       },
+       "color": "#ffffff",
+       "outline": "#de2f72",
+       "size": 44,
+       "pop": true,
+       "y": 0.24,
+       "at": 0.4,
+       "length": 2.0
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Claws out",
+     "fa": "پنجه‌ها بیرون"
+    },
+    "duration": 2.4,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "kitty_run.webp",
+       "frames": 12,
+       "columns": 6,
+       "fps": 20,
+       "from": "random-side",
+       "to": "right",
+       "y": 0.66,
+       "size": 130,
+       "route": "hop",
+       "face": "right",
+       "flip": true,
+       "length": 1.7
+      }
+     },
+     {
+      "flash": {
+       "color": "#ff3350",
+       "strength": 0.16,
+       "at": 0.55,
+       "length": 0.4
+      }
+     },
+     {
+      "sprite": {
+       "sheet": "bigclaws.webp",
+       "frames": 20,
+       "columns": 5,
+       "fps": 16,
+       "loop": false,
+       "from": "center",
+       "to": "center",
+       "y": 0.46,
+       "size": 300,
+       "flip": false,
+       "at": 0.55,
+       "length": 1.3
+      }
+     },
+     {
+      "burst": {
+       "image": "bow.svg",
+       "count": 8,
+       "speed": [
+        120,
+        300
+       ],
+       "size": [
+        16,
+        28
+       ],
+       "spin": 200,
+       "gravity": 380,
+       "at": 0.65,
+       "length": 1.6
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "HISS!",
+        "fa": "هیسسس!"
+       },
+       "color": "#ffffff",
+       "outline": "#c4163a",
+       "size": 50,
+       "pop": true,
+       "y": 0.22,
+       "at": 0.6,
+       "length": 1.7
+      }
+     }
+    ]
+   },
+   {
+    "name": {
+     "en": "Not angry at all",
+     "fa": "اصلاً عصبی نیستم"
+    },
+    "duration": 3.9,
+    "steps": [
+     {
+      "sprite": {
+       "sheet": "kitty_cool.webp",
+       "frames": 44,
+       "columns": 8,
+       "fps": 12,
+       "loop": false,
+       "from": "center",
+       "to": "center",
+       "y": 0.56,
+       "size": 200,
+       "flip": false,
+       "length": 3.7
+      }
+     },
+     {
+      "ring": {
+       "color": "#ff5c9e",
+       "max_radius": 220,
+       "width": 4,
+       "at": 0.95,
+       "length": 0.7
+      }
+     },
+     {
+      "burst": {
+       "image": "heart.svg",
+       "count": 12,
+       "speed": [
+        70,
+        210
+       ],
+       "size": [
+        11,
+        20
+       ],
+       "spin": 0,
+       "gravity": -60,
+       "at": 1.0,
+       "length": 1.8
+      }
+     },
+     {
+      "burst": {
+       "image": "bow.svg",
+       "count": 7,
+       "speed": [
+        90,
+        240
+       ],
+       "size": [
+        15,
+        26
+       ],
+       "spin": 160,
+       "gravity": 260,
+       "at": 1.0,
+       "length": 1.9
+      }
+     },
+     {
+      "text": {
+       "text": {
+        "en": "I'm NOT angry!",
+        "fa": "عصبی نیستم که!"
+       },
+       "color": "#ffffff",
+       "outline": "#de2f72",
+       "size": 32,
+       "pop": true,
+       "y": 0.24,
+       "at": 0.95,
+       "length": 2.6
+      }
+     }
+    ]
+   }
+  ],
+  "rain": {
+   "image": "rain.webp",
+   "size": 40
+  }
+ }
+}

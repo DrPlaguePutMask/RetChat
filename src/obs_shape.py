@@ -51,7 +51,8 @@ function shApply(d){if(!SH||!d.isConnected)return;const S0=SH,V=SH.variants;
       d._shs=Object.assign({},S0,{box:v.box?Object.assign({},S0.box,{corners:Object.assign({},S0.box.corners,v.box)}):S0.box,
         tab:v.tab?Object.assign({},S0.tab,{corners:Object.assign({},S0.tab.corners,v.tab)}):S0.tab});d._shsrc=S0}
     SH=d._shs}
-  try{shApply0(d)}finally{SH=S0}}
+  try{shApply0(d)}finally{SH=S0}
+  if(d._ms)msSil(d)}
 function shApply0(d){const head=d.querySelector('.head'),box=d.querySelector('.box');if(!head||!box)return;
   const rtl=d.getAttribute('dir')==='rtl',t=performance.now()/1000%3600,tw=head.offsetWidth,th=head.offsetHeight,w=box.offsetWidth,hb=box.offsetHeight;
   if(!tw||!w)return;const H=th-1+hb,sl=SH.box.slant||0;
@@ -60,13 +61,14 @@ function shApply0(d){const head=d.querySelector('.head'),box=d.querySelector('.b
     box.style.clipPath=shPoly(shRect(c,w,h2,null),w,rtl,sl,0,h2);return}
   head.style.clipPath=shPoly(shTab(tw,th,t,rtl),tw,rtl,sl,0,H);
   box.style.clipPath=shPoly(shBox(w,hb,tw,t,rtl),w,rtl,sl,th-1,H)}
-const SH_RO=new ResizeObserver(es=>{for(const e of es)shApply(e.target)});
-function shWatch(d){if(SH&&document.body.classList.contains('bubbles')){SH_RO.observe(d);shApply(d)}}
+const SH_RO=new ResizeObserver(es=>{for(const d of new Set(es.map(e=>e.target.closest('.msg')||e.target)))shApply(d)});
+function shWatch(d){if(SH&&document.body.classList.contains('bubbles')){SH_RO.observe(d);
+  const h=d.querySelector('.head');if(h)SH_RO.observe(h);shApply(d)}}      // the tab grows when its icons have loaded
 function shSet(s,packId,bw){SH=s||null;const r=document.documentElement.style,b=document.body;b.classList.toggle('shp',!!SH);b.classList.toggle('shfull',!!(SH&&SH.tab&&SH.tab.full));b.classList.toggle('shbar',!!(SH&&SH.tab&&SH.tab.bar));
   let st=document.getElementById('shst');if(!st){st=document.createElement('style');st.id='shst';document.head.append(st)}
   st.textContent='';SH_RO.disconnect();
   for(const el of document.querySelectorAll('.msg .head,.msg .box'))el.style.clipPath='';
-  if(!SH)return;
+  if(!SH){b.classList.remove('cfill');return}
   const px=v=>v+'px';
   r.setProperty('--shbw',px(Math.max(0,+bw||0)));
   r.setProperty('--shglow',b.classList.contains('tfx-pack')?'drop-shadow(0 0 var(--pkgs,6px) var(--pkglow,transparent))':' ');
@@ -74,7 +76,7 @@ function shSet(s,packId,bw){SH=s||null;const r=document.documentElement.style,b=
   if(SH.tab.pad){r.setProperty('--shhx',px(SH.tab.pad[0]));r.setProperty('--shhy',px(SH.tab.pad[1]))}else{r.removeProperty('--shhx');r.removeProperty('--shhy')}
   r.setProperty('--shex',px(SH.tab.extra||0));
   if(SH.gap!=null)r.setProperty('--gap',px(SH.gap-6));
-  r.setProperty('--shav',SH.avatar.size||1);r.setProperty('--shcr',px(SH.compact_radius??6));
+  r.setProperty('--shav',SH.avatar.size||1);r.setProperty('--shcr',px(SH.compact_radius??6));b.classList.toggle('cfill',SH.compact_fill!=null);if(SH.compact_fill!=null)r.setProperty('--shcf',(SH.compact_fill*100)+'%');
   b.classList.toggle('avnone',SH.avatar.shape==='none');
   let css='';const av=SH.avatar.shape,ring=SH.avatar.ring??1;
   if(av==='square')css+='body.shp .avatar{border-radius:0}';

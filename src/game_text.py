@@ -1,0 +1,335 @@
+"""Words of the chat games: what the game box says (:data:`LAB`, also sent to the OBS page) and the Persian for it and
+for the Games tab."""
+
+from __future__ import annotations
+
+import i18n
+from i18n import T
+
+NAMES = {"poll": "Poll", "raffle": "Raffle", "wheel": "Punishment wheel", "boss": "Boss fight",
+         "war": "Site against site", "race": "Viewer race", "word": "Guess the word", "predict": "Prediction",
+         "board": "Best players"}
+EMOJI = {"poll": "📊", "raffle": "🎁", "wheel": "🎡", "boss": "👹", "war": "🚩", "race": "🏁", "word": "🔤",
+         "predict": "🔮", "board": "🏆"}
+
+LAB = {
+    "chat": "Chat",
+    "closed": "Closed",
+    "no_one": "No one joined",
+    "people": "{n} people",
+    "fighters": "{n} fighters",
+    "runners": "{n} runners",
+    "pts": "{n} points",
+    "prize": "Prize: {x}",
+    # wheel
+    "wheel_vote": "What goes on the wheel?",
+    "wheel_vote_how": "Type a number. The {n} favourites go on the wheel.",
+    "wheel_ready": "Ready to spin",
+    "wheel_don": "A donation from {n} spins it",
+    "wheel_don_any": "Every donation spins it",
+    "wheel_don_super": "A Super Chat spins it",
+    "wheel_chat": "Type !spin – {n} of {need}",
+    "wheel_rest": "Chat can spin again in {s} s",
+    "wheel_spins": "{who} spins the wheel!",
+    "wheel_by": "spun by {who}",
+    "wheel_waiting": "{n} more spins waiting",
+    # boss
+    "boss": "The boss",
+    "boss_how": "Type {word} to hit the boss!",
+    "boss_don": "Donations hit much harder",
+    "boss_won": "Chat beat the boss!",
+    "boss_lost": "The boss survived – the streamer is safe",
+    # war
+    "war_how": "Type {word} to pull for your site!",
+    "war_how_words": "Type {a} or {b}",
+    "war_fair": "The share of viewers counts, so a small site can win",
+    "war_share": "{p} of its viewers ({n})",
+    "war_won": "{who} wins!",
+    "war_tie": "A tie!",
+    # race
+    "race_how": "Type {word} to run!",
+    "race_go": "GO!",
+    "race_on": "Running",
+    "race_end": "Finish!",
+    "race_won": "Winner of the race",
+    # word
+    "word_hint": "Hint: {x}",
+    "word_how": "Type one letter – the letter with the most votes is played. Know the word? Type it!",
+    "word_hit": "{ch} is in the word!",
+    "word_miss": "{ch} is not in the word",
+    "word_wrong": "Not in it: {x}",
+    "word_won": "Chat found the word!",
+    "word_solver": "{who} found the word!",
+    "word_lost": "Not found this time",
+    # predictions, points
+    "predict_how": "Type your answer and points, like {x}",
+    "predict_free": "Points only, no money. Everybody starts with 100.",
+    "predict_wait": "Good luck! The result comes after the round.",
+    "predict_none": "Nobody got it right",
+    "board_empty": "No points yet – play a game!",
+}
+
+
+def num(x) -> str:
+    s = str(x)
+    return s.translate(str.maketrans("0123456789%", "۰۱۲۳۴۵۶۷۸۹٪")) if i18n.LANG == "fa" else s
+
+
+def lab(key: str, **kw) -> str:
+    s = T(LAB[key])
+    for k, v in kw.items():                         # not format(): names and words from chat may contain { }
+        s = s.replace("{" + k + "}", str(v))
+    return s
+
+
+def platform_name(p: str) -> str:
+    return {"twitch": "Twitch", "kick": "Kick", "youtube": "YouTube", "aparat": "Aparat", "onefa": "OneFa"}.get(p, p)
+
+
+FA = {
+    # ── names ──
+    "Punishment wheel": "گردونه‌ی مجازات",
+    "Boss fight": "نبرد با غول",
+    "Site against site": "سایت علیه سایت",
+    "Viewer race": "مسابقه‌ی بیننده‌ها",
+    "Guess the word": "حدس کلمه",
+    "Prediction": "پیش‌بینی",
+    "Best players": "بهترین بازیکن‌ها",
+    # ── the game box ──
+    "Chat": "چت",
+    "Closed": "بسته شد",
+    "{n} people": "{n} نفر",
+    "{n} fighters": "{n} مبارز",
+    "{n} runners": "{n} دونده",
+    "{n} points": "{n} امتیاز",
+    "Prize: {x}": "جایزه: {x}",
+    "What goes on the wheel?": "چه چیزی روی گردونه برود؟",
+    "Type a number. The {n} favourites go on the wheel.": "یک عدد بنویسید. {n} مورد محبوب‌تر روی گردونه می‌روند.",
+    "Ready to spin": "آماده‌ی چرخیدن",
+    "A donation from {n} spins it": "دونیت از {n} آن را می‌چرخاند",
+    "Every donation spins it": "هر دونیتی آن را می‌چرخاند",
+    "A Super Chat spins it": "سوپرچت آن را می‌چرخاند",
+    "Type !spin – {n} of {need}": "\u200e!spin\u200e را بنویسید – {n} از {need}",
+    "Chat can spin again in {s} s": "چت تا {s} ثانیه‌ی دیگر دوباره می‌تواند بچرخاند",
+    "{who} spins the wheel!": "{who} گردونه را می‌چرخاند!",
+    "spun by {who}": "چرخاننده: {who}",
+    "{n} more spins waiting": "{n} چرخش دیگر در صف",
+    "The boss": "غول",
+    "Type {word} to hit the boss!": "برای زدن غول {word} را بنویسید!",
+    "Donations hit much harder": "دونیت‌ها خیلی محکم‌تر می‌زنند",
+    "Chat beat the boss!": "چت غول را شکست داد!",
+    "The boss survived – the streamer is safe": "غول زنده ماند – استریمر در امان است",
+    "Type {word} to pull for your site!": "برای کشیدن به نفع سایت خودتان {word} را بنویسید!",
+    "Type {a} or {b}": "{a} یا {b} را بنویسید",
+    "The share of viewers counts, so a small site can win": "سهم بیننده‌ها حساب می‌شود، پس سایت کوچک هم می‌تواند ببرد",
+    "{p} of its viewers ({n})": "{p} بیننده‌هایش ({n} نفر)",
+    "{who} wins!": "{who} برد!",
+    "A tie!": "مساوی!",
+    "Type {word} to run!": "برای دویدن {word} را بنویسید!",
+    "GO!": "برو!",
+    "Running": "در حال دویدن",
+    "Finish!": "خط پایان!",
+    "Winner of the race": "برنده‌ی مسابقه",
+    "Hint: {x}": "راهنمایی: {x}",
+    "Type one letter – the letter with the most votes is played. Know the word? Type it!":
+        "یک حرف بنویسید – حرفی که بیشترین رأی را دارد بازی می‌شود. کلمه را می‌دانید؟ بنویسیدش!",
+    "{ch} is in the word!": "«{ch}» در کلمه هست!",
+    "{ch} is not in the word": "«{ch}» در کلمه نیست",
+    "Not in it: {x}": "در کلمه نیست: {x}",
+    "Chat found the word!": "چت کلمه را پیدا کرد!",
+    "{who} found the word!": "{who} کلمه را پیدا کرد!",
+    "Not found this time": "این بار پیدا نشد",
+    "Type your answer and points, like {x}": "جواب و امتیازتان را بنویسید، مثلاً {x}",
+    "Points only, no money. Everybody starts with 100.": "فقط امتیاز، بدون پول. همه با ۱۰۰ شروع می‌کنند.",
+    "Good luck! The result comes after the round.": "موفق باشید! نتیجه بعد از دور می‌آید.",
+    "Nobody got it right": "هیچ‌کس درست نگفت",
+    "No points yet – play a game!": "هنوز امتیازی نیست – یک بازی کنید!",
+    # ── Games tab: choosing ──
+    "Choose a game": "یک بازی انتخاب کنید",
+    "Viewers play by typing in chat. Chat delay is fair for every site.":
+        "بیننده‌ها با نوشتن در چت بازی می‌کنند. تأخیر چت برای همه‌ی سایت‌ها منصفانه است.",
+    "Ask chat a question": "از چت سؤال بپرسید",
+    "Pick a random winner": "یک برنده‌ی تصادفی انتخاب کنید",
+    "Donations and chat spin it, and it really happens": "دونیت و چت می‌چرخانند و واقعاً اتفاق می‌افتد",
+    "Chat beats the boss, or you are safe": "چت غول را می‌زند، وگرنه شما در امانید",
+    "Which chat pulls harder?": "کدام چت محکم‌تر می‌کشد؟",
+    "Viewers run across your stream": "بیننده‌ها روی استریم شما می‌دوند",
+    "Chat finds a hidden word together": "چت با هم یک کلمه‌ی پنهان را پیدا می‌کند",
+    "Viewers use points to guess what happens": "بیننده‌ها با امتیاز حدس می‌زنند چه می‌شود",
+    "Game settings": "تنظیمات بازی‌ها",
+    "Where games show, moderators, chat delay": "کجا نشان داده شود، مدیرها، تأخیر چت",
+    "{game} is on – open it": "{game} روشن است – باز کردن",
+    "{n} s": "{n} ثانیه",
+    "More": "بیشتر",
+    "▶  Start": "▶  شروع",
+    "Another game is running. End it first.": "بازی دیگری در جریان است. اول آن را تمام کنید.",
+    # ── a game's page ──
+    "Viewers type the number or the answer. The last vote counts.": "بیننده‌ها عدد یا جواب را می‌نویسند. آخرین رأی حساب می‌شود.",
+    "Viewers type the word once. A name is drawn at the end.": "بیننده‌ها کلمه را یک بار می‌نویسند. در پایان یک نام قرعه‌کشی می‌شود.",
+    "The wheel stays on your stream until you stop it. What it lands on really happens.":
+        "گردونه تا وقتی متوقفش کنید روی استریم می‌ماند. روی هر چه بایستد واقعاً انجام می‌شود.",
+    "Chat hits the boss by typing. If chat wins in time, you get the punishment.":
+        "چت با نوشتن غول را می‌زند. اگر چت به‌موقع ببرد، مجازات می‌شوید.",
+    "Tug of war. For sites, the share of viewers counts, so a small site can win.":
+        "طناب‌کشی. بین سایت‌ها سهم بیننده‌ها حساب می‌شود، پس سایت کوچک هم می‌تواند ببرد.",
+    "Viewers type the word to get a runner with their name. Who wins is pure luck.":
+        "بیننده‌ها کلمه را می‌نویسند و دونده‌ای با نام خودشان می‌گیرند. برنده کاملاً شانسی است.",
+    "Viewers vote for letters. The letter with the most votes is played.":
+        "بیننده‌ها به حرف‌ها رأی می‌دهند. حرفی که بیشترین رأی را دارد بازی می‌شود.",
+    "Start it before your round. Afterwards you choose what happened. Points only, no money.":
+        "قبل از دور شروعش کنید. بعد انتخاب می‌کنید چه شد. فقط امتیاز، بدون پول.",
+    "Options can press a key": "گزینه‌ها بتوانند کلید بزنند",
+    "On the wheel": "روی گردونه",
+    "+  Add": "+  افزودن",
+    "just the text": "فقط متن",
+    "Chat delay per site": "تأخیر چت هر سایت",
+    "RetChat presses a key": "زدن کلید",
+    "Block the whole keyboard": "مسدود کردن کل کیبورد",
+    "Shut down the PC": "خاموش کردن کامپیوتر",
+    "Aparat rubies": "روبی آپارات",
+    "Kicks": "Kicks",
+    "Bits": "بیت",
+    "Late chat messages still count for a few seconds.": "پیام‌هایی که دیر می‌رسند تا چند ثانیه هنوز حساب می‌شوند.",
+    "Change": "تغییر",
+    "Remove": "حذف",
+    "Add at least two things to the wheel.": "دست‌کم دو چیز روی گردونه بگذارید.",
+    "What spins it": "چه چیزی آن را می‌چرخاند",
+    "A donation": "یک دونیت",
+    "Smallest amount": "کمترین مبلغ",
+    "Chat, when this many viewers type !spin": "چت، وقتی این تعداد بیننده \u200e!spin\u200e بنویسند",
+    "You can always spin it yourself.": "خودتان همیشه می‌توانید بچرخانید.",
+    "Viewers vote what goes on the wheel first": "اول بیننده‌ها رأی بدهند چه چیزی روی گردونه برود",
+    "Time to vote": "زمان رأی دادن",
+    "How many go on it": "چند مورد روی آن برود",
+    "Show the wheel only while it spins": "گردونه فقط هنگام چرخیدن نشان داده شود",
+    "Triggers are paused, so nothing is done to your PC.": "تریگرها متوقف‌اند، پس کاری روی کامپیوترتان انجام نمی‌شود.",
+    "Boss name": "نام غول",
+    "The boss": "غول",
+    "If chat wins": "اگر چت ببرد",
+    "Strength": "قدرت",
+    "Easy to beat": "آسان",
+    "Medium": "متوسط",
+    "Hard to beat": "سخت",
+    "It adapts to how many people are chatting.": "با تعداد کسانی که چت می‌کنند تنظیم می‌شود.",
+    "Word to hit": "کلمه‌ی ضربه",
+    "A donation takes this much health": "هر دونیت این‌قدر از جانش کم می‌کند",
+    "Use the chat theme's character": "استفاده از شخصیت تم چت",
+    "If your chat theme has a character, it is the boss.": "اگر تم چت شما شخصیتی داشته باشد، همان غول است.",
+    "Your sites": "سایت‌های شما",
+    "Two words": "دو کلمه",
+    "First word": "کلمه‌ی اول",
+    "Second word": "کلمه‌ی دوم",
+    "Word to pull": "کلمه‌ی کشیدن",
+    "Connect channels on at least two sites, or choose Two words.": "کانال‌های دست‌کم دو سایت را وصل کنید، یا «دو کلمه» را انتخاب کنید.",
+    "Write both words.": "هر دو کلمه را بنویسید.",
+    "Time to join": "زمان شرکت",
+    "Prize (optional)": "جایزه (اختیاری)",
+    "e.g. 1 month sub": "مثلاً اشتراک یک‌ماهه",
+    "Length of the race": "مدت مسابقه",
+    "Random word": "کلمه‌ی تصادفی",
+    "My own word": "کلمه‌ی خودم",
+    "Language": "زبان",
+    "The secret word": "کلمه‌ی مخفی",
+    "Show or hide the word here": "نمایش یا پنهان کردن کلمه در اینجا",
+    "Hint (optional)": "راهنمایی (اختیاری)",
+    "The word needs at least two letters.": "کلمه باید دست‌کم دو حرف داشته باشد.",
+    "Time for each letter": "زمان هر حرف",
+    "Wrong letters allowed": "تعداد حرف اشتباه مجاز",
+    "e.g. Will I win this round?": "مثلاً: این دور را می‌برم؟",
+    "Answers": "جواب‌ها",
+    "Yes": "آره",
+    "No": "نه",
+    "Time to answer": "زمان جواب دادن",
+    "Show the best players on stream": "نمایش بهترین بازیکن‌ها در استریم",
+    "Set all points back to the start": "برگرداندن همه‌ی امتیازها به شروع",
+    "Everybody's points go back to 100. Are you sure?": "امتیاز همه به ۱۰۰ برمی‌گردد. مطمئنید؟",
+    "Playing games earns points": "بازی کردن امتیاز می‌آورد",
+    "Viewers get a few points for every game they play, more when they win. Points are for fun only: "
+    "nobody can buy them or turn them into money.":
+        "بیننده‌ها برای هر بازی چند امتیاز می‌گیرند و با بردن بیشتر. امتیازها فقط برای سرگرمی‌اند: "
+        "نمی‌شود آن‌ها را خرید یا به پول تبدیل کرد.",
+    "Moderators type:": "مدیرها می‌نویسند:",
+    # ── running ──
+    "The streamer": "استریمر",
+    "Chat games": "بازی با چت",
+    "just the chat game": "فقط بازی چت",
+    "Games tab: pick a game and press Start – a poll, a raffle, a punishment wheel, a boss fight and more. Viewers play "
+    "by typing in chat. The wheel and the boss can really block your mouse or keyboard: press Esc 5 times to stop that.":
+        "تب بازی‌ها: یک بازی انتخاب کنید و شروع را بزنید – نظرسنجی، قرعه‌کشی، گردونه‌ی مجازات، نبرد با غول و بیشتر. "
+        "بیننده‌ها با نوشتن در چت بازی می‌کنند. گردونه و غول واقعاً می‌توانند ماوس یا کیبورد را مسدود کنند: برای "
+        "توقف ۵ بار Esc بزنید.",
+    "⟳  Spin now": "⟳  الان بچرخان",
+    "⏹  Stop the wheel": "⏹  توقف گردونه",
+    "⏹  End the vote": "⏹  پایان رأی‌گیری",
+    "Play another game": "بازی دیگر",
+    "The wheel waits and comes back after it.": "گردونه صبر می‌کند و بعد از آن برمی‌گردد.",
+    "What happened?": "چه شد؟",
+    "Nobody loses points": "کسی امتیاز از دست ندهد",
+    "✕  Call it off": "✕  لغو پیش‌بینی",
+    "▶  Again": "▶  دوباره",
+    "✓  Done": "✓  تمام",
+    "👁  Show": "👁  نمایش",
+    "⏹  Show the word": "⏹  نمایش کلمه",
+    "Stop the wheel? {n} paid spins are still waiting.": "گردونه متوقف شود؟ {n} چرخش پرداخت‌شده هنوز در صف است.",
+    "Word: {w}": "کلمه: {w}",
+    # ── settings ──
+    "Where it shows": "کجا نشان داده شود",
+    "Fair play": "بازی منصفانه",
+    "Moderators": "مدیرها",
+    "Show all commands": "نمایش همه‌ی دستورها",
+    "Start a prediction": "شروع پیش‌بینی",
+    "Say how the prediction ended": "اعلام نتیجه‌ی پیش‌بینی",
+    "Turn on the wheel, as set in the tab": "روشن کردن گردونه، با تنظیمات تب",
+    "Spin the wheel": "چرخاندن گردونه",
+    "Start the boss fight": "شروع نبرد با غول",
+    "Site against site, or two words": "سایت علیه سایت، یا دو کلمه",
+    "Start the race": "شروع مسابقه",
+    "Start a random word": "شروع یک کلمه‌ی تصادفی",
+    "Show the best players": "نمایش بهترین بازیکن‌ها",
+    "End the round now": "پایان همین دور",
+    # ── the "what happens" window ──
+    "What happens": "چه می‌شود",
+    "Name on the wheel": "نام روی گردونه",
+    "e.g. Mouse off 10 s": "مثلاً: ۱۰ ثانیه بدون ماوس",
+    "Nothing, just the text": "هیچ، فقط متن",
+    "Block these keys": "مسدود کردن این کلیدها",
+    "Block the mouse": "مسدود کردن ماوس",
+    "One of my triggers": "یکی از تریگرهای من",
+    "Key": "کلید",
+    "e.g. G or W, A": "مثلاً G یا W, A",
+    "How long": "چه مدت",
+    "Trigger": "تریگر",
+    "You have no triggers yet.": "هنوز تریگری ندارید.",
+    "Save": "ذخیره",
+    "Cancel": "لغو",
+    "Give it a name.": "یک نام برایش بنویسید.",
+    "This trigger shuts down your PC. If it is chosen here, your PC really turns off. Add it anyway?":
+        "این تریگر کامپیوتر شما را خاموش می‌کند. اگر اینجا انتخاب شود، کامپیوتر واقعاً خاموش می‌شود. با این حال اضافه شود؟",
+    "Blocks end by themselves. Esc 5 times always ends them.": "مسدودی‌ها خودشان تمام می‌شوند. ۵ بار Esc همیشه تمامشان می‌کند.",
+    # first things on the wheel
+    "Nothing happens": "هیچ اتفاقی نمی‌افتد",
+    "Mouse off 5 s": "۵ ثانیه بدون ماوس",
+    "Keyboard off 3 s": "۳ ثانیه بدون کیبورد",
+    "Drop your weapon": "اسلحه را بینداز",
+    "10 push-ups": "۱۰ شنا",
+    # ── activity log ──
+    "🎮 {game} started": "🎮 {game} شروع شد",
+    "🛡 {who} started: {game}": "🛡 {who} شروع کرد: {game}",
+    "🛡 {who} spun the wheel": "🛡 {who} گردونه را چرخاند",
+    "🛡 {who}: the result is “{x}”": "🛡 {who}: نتیجه «{x}» است",
+    "🛡 {who} wanted to start {game}, but another game is running": "🛡 {who} خواست {game} را شروع کند، ولی بازی دیگری در جریان است",
+    "🛡 {who} could not start {game}: set it up in the Games tab first":
+        "🛡 {who} نتوانست {game} را شروع کند: اول در تب بازی‌ها تنظیمش کنید",
+    "🎡 The wheel landed on “{x}” ({who})": "🎡 گردونه روی «{x}» ایستاد ({who})",
+    "⏸ Triggers are paused: “{x}” was not done": "⏸ تریگرها متوقف‌اند: «{x}» انجام نشد",
+    "👹 Chat beat the boss": "👹 چت غول را شکست داد",
+    "👹 The boss survived": "👹 غول زنده ماند",
+    "🚩 {x} won": "🚩 {x} برد",
+    "🚩 A tie": "🚩 مساوی",
+    "🏁 {u} won the race": "🏁 {u} مسابقه را برد",
+    "🏁 Nobody joined the race": "🏁 کسی در مسابقه شرکت نکرد",
+    "🔤 The word was “{x}” – found": "🔤 کلمه «{x}» بود – پیدا شد",
+    "🔤 The word was “{x}” – not found": "🔤 کلمه «{x}» بود – پیدا نشد",
+    "🔮 The result is “{x}”": "🔮 نتیجه «{x}» است",
+}
+i18n.FA.update({k: v for k, v in FA.items() if k not in i18n.FA})

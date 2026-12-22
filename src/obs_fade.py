@@ -7,6 +7,11 @@ pictures such rules use (``var(--zigzag)`` …) at a faded copy the page makes (
 
 Left alone: text colours, badges, names, profile pictures, reply cards, and the layers that already fade as a whole
 (special looks, pack layers, event cards, glass).
+
+Outline and glow: they are drop-shadows of the whole message, and a drop-shadow also lies BEHIND the message – a
+see-through box showed it as a box full of the border colour.  Below 100 % they are therefore drawn by a layer of
+their own (.msil, OUTLINE_JS): a solid copy of the message's shape with the same filters, and that shape cut out of
+it.  ``fade`` gives the layer a copy of every filter / animation rule a message has, so themes need nothing extra.
 """
 from __future__ import annotations
 
@@ -118,9 +123,70 @@ def _fade(css: str, frames: set) -> Tuple[str, List[str]]:
             new = _decls(body, imgs)
             used |= {v for v in imgs if f"var(--{v}-ma," in new}
             body = new
-        out.append(sel + "{" + body + "}")
+        out.append(sel + "{" + body + "}" + ("" if kf is not None else _outline_rule(sel, body)))
         i = k + 1
     return "".join(out), sorted(used)
+
+
+def _outline_rule(sel: str, body: str) -> str:
+    """The rule for the outline layer (.msil) of a message rule with a filter or an animation, or ""."""
+    keep = [d for d in re.split(r";(?![^(]*\))", body)
+            if re.match(r"\s*(?:filter|animation(?:-[a-z]+)?)\s*:", re.sub(r"/\*.*?\*/", "", d, flags=re.S))]
+    if not keep:
+        return ""
+    sels = []
+    for s in re.split(r",(?![^(]*\))", re.sub(r"/\*.*?\*/", "", sel, flags=re.S)):
+        plain = re.sub(r"\[[^\]]*\]", "", s)
+        while re.search(r"\([^()]*\)", plain):
+            plain = re.sub(r"\([^()]*\)", "", plain)
+        last = re.split(r"[\s>+~]+", plain.strip())[-1]
+        if re.search(r"\.(?:msg|evrow)(?![\w-])", last) and "::" not in last:
+            sels.append(s.strip() + " .msil")
+    return "\n" + ",".join(sels) + "{" + ";".join(keep) + "}" if sels else ""
+
+
+OUTLINE_CSS = """
+.msg.mal,.row.evrow.mal{filter:none!important;position:relative;isolation:isolate}
+.mscut,.msil,.msil i{position:absolute!important;pointer-events:none}
+.mscut,.msil{inset:0;z-index:-1}
+.msil{transform:none!important;opacity:1!important}
+.msil i{background:var(--bcraw,#000)}      /* cut away; only its soft edge pixels are left */
+.evrow .msil i{background:var(--evbd,var(--ec))}
+"""
+
+# msSil(d): d = a message (.msg) or the row of an event card. Its outline layer, only while "Message opacity" is < 100 %.
+OUTLINE_JS = r"""
+const MS_ALL='M-600 -600H6000V6000H-600Z';
+const msLen=(v,full)=>{let n=0;for(const m of v.matchAll(/([+-]?)\s*([\d.]+)(px|%)/g))n+=(m[1]==='-'?-1:1)*m[2]*(m[3]==='%'?full/100:1);return n};
+// the element's visible shape (polygon or rounded box) as an svg path, moved by x, y
+function msPath(el,w,h,x,y){const cs=getComputedStyle(el),P=(a,b)=>(a+x).toFixed(2)+' '+(b+y).toFixed(2),pg=/^polygon\((.*)\)$/.exec(cs.clipPath);
+  if(pg)return 'M'+pg[1].replace(/^\s*(evenodd|nonzero)\s*,/,'').split(/,(?![^(]*\))/).map(p=>{const c=p.match(/calc\([^)]*\)|\S+/g);return P(msLen(c[0],w),msLen(c[1],h))}).join('L')+'Z';
+  if(el.classList.contains('evt')&&document.body.classList.contains('evc-ticket')){const m=h/2,k=7.2;   // a ticket: a round bite on both sides
+    return `M${P(0,0)}L${P(w,0)}L${P(w,m-k)}A${k} ${k} 0 0 0 ${P(w,m+k)}L${P(w,h)}L${P(0,h)}L${P(0,m+k)}A${k} ${k} 0 0 0 ${P(0,m-k)}Z`}
+  let r=['TopLeft','TopRight','BottomRight','BottomLeft'].map(c=>{const v=cs['border'+c+'Radius'].split(' ');return [msLen(v[0],w),msLen(v[1]||v[0],h)]});
+  const f=Math.min(1,w/((r[0][0]+r[1][0])||1),w/((r[2][0]+r[3][0])||1),h/((r[0][1]+r[3][1])||1),h/((r[1][1]+r[2][1])||1));r=r.map(q=>[q[0]*f,q[1]*f]);
+  const A=(q,a,b)=>q[0]&&q[1]?`A${q[0]} ${q[1]} 0 0 1 ${P(a,b)}`:`L${P(a,b)}`;
+  return `M${P(r[0][0],0)}L${P(w-r[1][0],0)}${A(r[1],w,r[1][1])}L${P(w,h-r[2][1])}${A(r[2],w-r[2][0],h)}L${P(r[3][0],h)}${A(r[3],0,h-r[3][1])}L${P(0,r[0][1])}${A(r[0],r[0][0],0)}Z`}
+function msDrop(d){if(d._ms){d._ms.remove();d._ms=null}d.classList.remove('mal')}
+function msSil(d){if(!d.isConnected)return;const B=document.body.classList,ev=d.classList.contains('evrow');
+  if(MA>=0.999||MA<0.004||B.contains('glass'))return msDrop(d);                                          // 0 %: every colour is gone anyway
+  let els=ev?[d.querySelector('.evt')]:B.contains('bubbles')?[d.querySelector('.head'),d.querySelector('.box')]:[d];
+  if(els.length>1&&els[1]&&B.contains('shfull')&&!B.contains('shbar'))els=[els[1]];                                             // one card: the box is behind the name too
+  if(els.some(e=>!e))return msDrop(d);
+  if(els[0]===d){const m=/[\/,]\s*([\d.]+%?)\s*\)$/.exec(getComputedStyle(d).backgroundColor);           // Compact without a filled strip: nothing to shine through
+    if(m&&parseFloat(m[1])<.004&&/^(rgba|color)/.test(getComputedStyle(d).backgroundColor))return msDrop(d)}
+  d.classList.add('mal');let c=d._ms;
+  if(!c||c.parentNode!==d){c=d._ms=document.createElement('span');c.className='mscut';c.setAttribute('aria-hidden','true');
+    const s=document.createElement('span');s.className='msil';c.append(s);d.append(c)}
+  const s=c.firstChild,cut=[c,s];while(s.children.length<els.length)s.append(document.createElement('i'));while(s.children.length>els.length)s.lastChild.remove();
+  c.style.clipPath=s.style.clipPath='';
+  els.forEach((e,k)=>{const w=e.offsetWidth,h=e.offsetHeight,x=e===d?-d.clientLeft:e.offsetLeft,y=e===d?-d.clientTop:e.offsetTop,i=s.children[k];
+    i.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;clip-path:path("${msPath(e,w,h,0,0)}")`;
+    cut[k].style.clipPath=`path(evenodd,"${MS_ALL}${msPath(e,w,h,x,y)}")`})}
+const MS_RO=new ResizeObserver(es=>{for(const d of new Set(es.map(e=>e.target.closest('.msg,.evrow'))))if(d)msSil(d)});
+function msWatch(d){msSil(d);if(MA>=0.999)return;MS_RO.observe(d);for(const e of d.querySelectorAll('.head,.box,.evt'))MS_RO.observe(e)}
+function msAll(){MS_RO.disconnect();for(const d of document.querySelectorAll('#chat .msg,#chat .row.evrow'))msWatch(d)}
+"""
 
 
 # The page keeps a faded copy of each such picture in --<name>-ma (svg: an opacity on its root, others: a canvas).

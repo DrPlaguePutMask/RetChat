@@ -16,6 +16,8 @@ more than the messages on screen.
     {"free": 2, "x": "mx + mw*p", "y": "my - sin(p*pi)*40"}         any path from formulas
     {"wait": 1}
 Any step may give "chance": 0–1 – it is skipped the other times, so the routine isn't the same every time.
+Any step may give "hit": seconds, or up to 8 of them, counted from the start of the step (5.4) – at those moments the
+message the character is on (or its target) gets the reaction "hit" (motion.react): a stomp or a paw swipe shakes it.
 A character that is still on screen at the end walks off; then it waits "cooldown" seconds.
 """
 from __future__ import annotations
@@ -85,6 +87,8 @@ class Runner:
         self.skip = False
         self.state_t0 = 0.0                               # when the current animation state began
         self.rat: Optional[float] = None                  # a random "at" after a jump to a random message
+        self.hits: List[object] = []                      # messages hit since the last frame (a step's "hit" times)
+        self.hit_i = 0                                    # how many of this step's hits are done
 
     # ── starting ──────────────────────────────────────────────────────────────
     def trigger(self, kinds: set, msg_id, boxes: List[Box], now: float, W: float, H: float) -> bool:
@@ -153,6 +157,7 @@ class Runner:
         self.st0, self.sx, self.sy = now, self.x, self.y
         self.clip = None
         self.skip = False
+        self.hit_i = 0
         if self.si >= len(self.steps):
             return
         st = self.steps[self.si]
@@ -202,7 +207,11 @@ class Runner:
 
     def _abort(self, now, W, H, boxes=()):
         """The target left the chat: hop onto the nearest message below (then down message by message), or drop to
-        the floor when there is none, and walk off."""
+        the floor when there is none, and walk off. With "leave": "last" it goes by its own last step instead."""
+        if self.r.get("leave") == "last":
+            self.steps, self.target, self.si = [self.r["steps"][-1]], None, 0
+            self._begin(now, list(boxes), W, H)
+            return
         below = [b for b in boxes if b.y > self.y + 2]
         self.steps = [{"kind": "jump", "arg": "floor", "height": 20.0, "duration": 0.5, "at": 0.5, "state": None},
                       {"kind": "go", "arg": "offscreen", "speed": 160.0, "at": 0.5, "state": None}]
@@ -222,6 +231,7 @@ class Runner:
     # ── every frame ───────────────────────────────────────────────────────────
     def tick(self, now: float, boxes: List[Box], W: float, H: float):
         """→ (x, y_feet, state, face, clip_y) or None when off stage."""
+        self.hits = []
         if not self.active and "always" in self.r["when"] and now >= self.cool and boxes:
             self._start(self._pick(boxes[0].id, boxes) if self.r["target"] != "self" else boxes[0].id, now, W, H, boxes)
         if not self.active:
@@ -297,6 +307,12 @@ class Runner:
             if state != self.state:
                 self.state_t0 = now
             self.state = state
+            for at in (st.get("hit") or ())[self.hit_i:]:
+                if t < at:
+                    break
+                self.hit_i += 1
+                if b is not None:
+                    self.hits.append(b.id)
             if p >= 1.0:
                 if k == "hop_messages" and self.hops > 1:
                     self.hops -= 1

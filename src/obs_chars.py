@@ -25,7 +25,7 @@ function chReset(){for(const r of CHR)for(const k in r.els)r.els[k].remove();CHR
   if(!PK||!PK.theme)return;chFront();
   PK.theme.background.movers.forEach((m,i)=>{if(m.path!=='routine'||!m.routine)return;
     CHR.push({m,R:m.routine,size:m.size[0],seed:(i*.618+.13)%1,active:false,steps:[],si:0,st0:0,sx:0,sy:0,dx:0,dy:0,dur:0,
-      x:null,y:0,face:1,state:'idle',stT0:0,target:null,cool:0,hops:0,clip:null,leftOff:false,skip:false,els:{}})})}
+      x:null,y:0,face:1,state:'idle',stT0:0,target:null,cool:0,hops:0,hitI:0,clip:null,leftOff:false,skip:false,els:{}})})}
 function chBoxes(){const c=document.getElementById('chat');if(!c)return [];const cr=c.getBoundingClientRect(),out=[];
   const rows=[...c.children].filter(r=>r._mo&&!r._mo.leave);
   for(let i=rows.length-1;i>=0;i--){const row=rows[i],msg=row.querySelector('.msg')||row;
@@ -51,7 +51,7 @@ function chHop(C,boxes,mode){const ids=boxes.map(b=>b.id);let i=ids.indexOf(C.ta
 function chTop(C,b,at){const s=C.size;return [b.x+Math.max(s/2,Math.min(b.w-s/2,b.w*at)),b.y]}
 function chNextHop(C,boxes){const i=boxes.findIndex(b=>b.id===C.target);
   if(i>=0)C.target=i+1<boxes.length?boxes[i+1].id:null;else if(boxes.length)C.target=boxes[0].id}
-function chBegin(C,now,boxes,W,H){C.st0=now;C.sx=C.x;C.sy=C.y;C.clip=null;C.skip=false;if(C.si>=C.steps.length)return;
+function chBegin(C,now,boxes,W,H){C.st0=now;C.sx=C.x;C.sy=C.y;C.clip=null;C.skip=false;C.hitI=0;if(C.si>=C.steps.length)return;
   let st=C.steps[C.si],k=st.kind;const floor=H-2;
   if(k==='go'||k==='jump'||k==='hop_messages')C.rat=null;
   if((st.chance??1)<1&&Math.random()>=st.chance){C.skip=true;C.dur=0;return}      // left out this time
@@ -72,7 +72,9 @@ function chBegin(C,now,boxes,W,H){C.st0=now;C.sx=C.x;C.sy=C.y;C.clip=null;C.skip
 function chStart(C,tgt,now,W,H,boxes){C.active=true;C.target=tgt;C.si=0;C.rat=null;C.steps=C.R.steps.slice();C.leftOff=false;
   if(C.x===null||C.x<-C.size||C.x>W+C.size){C.x=Math.random()<.5?-C.size:W+C.size;C.y=H-2}chBegin(C,now,boxes,W,H)}
 // the target left: hop onto the nearest message below (then down one by one), or drop to the floor when there is none
-function chAbort(C,now,W,H,boxes){boxes=boxes||[];const below=boxes.filter(b=>b.y>C.y+2);
+function chAbort(C,now,W,H,boxes){boxes=boxes||[];
+  if(C.R.leave==="last"){C.steps=[C.R.steps[C.R.steps.length-1]];C.target=null;C.si=0;chBegin(C,now,boxes,W,H);return}   // "leave": by its own last step
+  const below=boxes.filter(b=>b.y>C.y+2);
   C.steps=[{kind:'jump',arg:'floor',height:20,duration:.5,at:.5,state:null},{kind:'go',arg:'offscreen',speed:160,at:.5,state:null}];C.target=null;
   if(below.length){const n=below.reduce((a,b)=>b.y<a.y?b:a);C.target=n.id;C.steps.unshift({kind:'jump',arg:'target',height:16,duration:.5,at:.5,state:null})}
   C.si=0;chBegin(C,now,boxes,W,H)}
@@ -107,6 +109,7 @@ function chStep(C,now,boxes,W,H){
     else if(k==='wait'){if(b&&Math.abs(C.sy-b.y)<3)C.y=b.y}
     if(Math.abs(C.x-px)>.3)C.face=C.x>px?1:-1;
     if(state!==C.state)C.stT0=now;C.state=state;
+    for(const h=st.hit||[];C.hitI<h.length&&t>=h[C.hitI];){C.hitI++;if(b)moReact(b.id,new Set(['hit']))}   // a stomp / paw swipe shakes the message
     if(p>=1){if(k==='hop_messages'&&C.hops>1){C.hops--;chNextHop(C,boxes);
         if(chBox(C,boxes)){C.st0=now;C.sx=C.x;C.sy=C.y;return [C.x,C.y,C.state,C.face,C.clip]}}
       C.si++;chBegin(C,now,boxes,W,H);continue}

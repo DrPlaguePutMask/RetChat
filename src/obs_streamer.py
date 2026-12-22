@@ -448,3 +448,101 @@ function spLolita(c,tn){const s=document.createElement('div');s.className='lfsp'
 setInterval(()=>{const t=performance.now()/1000;for(const s of document.querySelectorAll('.lfsp')){const i=LF_SEQ[Math.floor((t+s._ph)*12)%LF_SEQ.length];
   s.style.backgroundPosition=((i%5)/4*100)+'% '+(Math.floor(i/5)/2*100)+'%'}},1000/12);
 """.replace("__LFSEQ__", str(LOLITA_SEQ))
+
+
+# ── otokex (Kick): raspberry gingham, a stitched edge, her chibi (logo/otokex_girl.png, 8 × 12 frames) ────────
+# The same timeline as the app (streamer_art.OTOKEX_SEQ); her mood is a class on the message: ok-puff, ok-shout …
+from streamer_art import OTOKEX_SEQ, OTOKEX_SHOUT  # noqa: E402
+_CLAW = "".join(f'<path d="M{x} {y}Q{x - l * .08 - 2.6:.1f} {y + l * .5:.1f} {x - l * .32:.1f} {y + l}Q{x - l * .06 + 2.6:.1f} {y + l * .55:.1f} {x} {y}Z"/>'
+                for x, y, l in ((14, 4, 32), (27, 1, 38), (40, 3, 31)))
+OTOKEX_CSS = r"""
+/* special message: otokex – raspberry gingham with stitches; heats up, gets clawed, claims she is not angry */
+.sp-otokex .sptint{overflow:hidden;border:none;box-shadow:inset 0 0 0 2.4px #fff0f6,0 0 7px rgba(255,92,158,.5);
+  background:linear-gradient(90deg,rgba(255,255,255,.055) 50%,transparent 50%) 0 0/16px 16px,
+    linear-gradient(rgba(255,255,255,.055) 50%,transparent 50%) 0 0/16px 16px,
+    linear-gradient(135deg,rgba(154,26,85,.78),rgba(216,52,122,.74))}
+.sp-otokex .sptint::before{content:"";position:absolute;inset:.6px;z-index:1;border-radius:inherit;border:1.2px dashed #e8356f}   /* stitches */
+body.tfx-pack .sp-otokex .sptint{box-shadow:none}body.tfx-pack .sp-otokex .sptint::before{display:none}   /* the theme draws its own outline */
+.okheat{position:absolute;inset:0;background:linear-gradient(0deg,rgba(255,18,48,.6),rgba(255,18,48,0));opacity:0}
+.ok-puff .okheat{opacity:.8;transition:opacity 1.6s linear}.ok-shout .okheat{opacity:1}
+.ok-hmph .okheat,.ok-cool .okheat,.ok-glare .okheat,.ok-smile .okheat{opacity:0;transition:opacity 1.4s ease-out}
+.okclaw{position:absolute;top:50%;height:min(46px,90%);aspect-ratio:44/40;transform:translateY(-50%);opacity:0;overflow:visible}
+.okclaw path{fill:rgba(74,6,32,.6);stroke:rgba(255,217,232,.75);stroke-width:1}
+.ok-claw .okclaw{animation:okclaw 3s ease-out both}.ok-claw .okclaw.b{animation-delay:.36s}
+@keyframes okclaw{0%{opacity:1;clip-path:inset(0 -20% 100% -20%)}8%{opacity:1;clip-path:inset(0 -20% -5% -20%)}45%{opacity:1}100%{opacity:0;clip-path:inset(0 -20% -5% -20%)}}
+.msg.sp-otokex.ok-shout .body{animation:okshake .11s linear infinite}
+@keyframes okshake{25%{transform:translateX(1.4px)}75%{transform:translateX(-1.4px)}}
+.sp-otokex .spc{aspect-ratio:auto;width:100%;display:flex;justify-content:center}
+.oksp{height:100%;aspect-ratio:180/234;flex:none;background:url(/logo/otokex_girl.png) 0% 0%/800% 1200% no-repeat}
+.msg.sp.sp-otokex{--spw:5.07em;--sph:6.5em}                       /* a bigger strip: 1.3 × (special_users.BIGGER) */
+body:not(.bubbles) .msg.sp.sp-otokex{--spw:3.64em;--sph:4.42em}
+body.bubbles .msg.sp-otokex .head{margin-inline-end:calc(var(--spw) + 9.6em)}
+.sp-otokex .spsay span{animation:none;transition:opacity .16s;background:#fff7fa;color:#a3123f;border-color:#ff5c9e}
+.sp-otokex .spsay span:is(.cool,.laugh,.wave){color:#3a1428}
+.sp-otokex .spsay span::after{border-left-color:#fff7fa}[dir=rtl].sp-otokex .spsay span::after{border-right-color:#fff7fa}
+.ok-puff .spsay .puff,.ok-shout .spsay .shout,.ok-hmph .spsay .hmph,.ok-cool .spsay .cool,.ok-laugh .spsay .laugh,.ok-wave .spsay .wave{opacity:1}
+"""
+OTOKEX_JS = r"""
+// otokex: her picture and mood (12 fps, each copy at its own moment)
+const OK_SEQ=__OKSEQ__,OK_SHOUT=__OKSHOUT__;
+function spOtokex(c,x,tn,d,m){const s=document.createElement('div');s.className='oksp';s._ph=Math.random()*41;s._m=d;c.append(s);
+  tn.innerHTML='<div class="okheat"></div>'+['left:26%','left:58%'].map((p,i)=>`<svg class="okclaw${i?' b':''}" style="${p}" viewBox="0 0 44 40">__OKCLAW__</svg>`).join('');
+  const L=m.sp_lines||{},say=document.createElement('div');say.className='spsay';
+  for(const k in L){const e=document.createElement('span');e.className=k;e.textContent=L[k];e.dir='auto';say.append(e)}x.append(say)}
+setInterval(()=>{const t=performance.now()/1000;for(const s of document.querySelectorAll('.oksp')){const n=Math.floor((t+s._ph)*12)%OK_SEQ.length,i=OK_SEQ[n];
+  s.style.backgroundPosition=(i%8/7*100)+'% '+(Math.floor(i/8)/11*100)+'%';
+  const mood=i<14?'glare':i<30?'puff':i<38?'shout':i<50?'hmph':i<64?'cool':i<78?'smile':i<86?'laugh':'wave',c=s._m.classList;
+  if(s._mood!==mood){if(s._mood)c.remove('ok-'+s._mood);c.add('ok-'+mood);s._mood=mood}
+  c.toggle('ok-claw',n>=OK_SHOUT&&n<OK_SHOUT+41)}},1000/12);
+""".replace("__OKSEQ__", str(OTOKEX_SEQ)).replace("__OKSHOUT__", str(OTOKEX_SHOUT)).replace("__OKCLAW__", _CLAW)
+
+
+# ── Miss Dawn (Kick): deep violet, a sun rising behind her, a few stars, her portrait (logo/dawn_girl.png, 10 × 10 frames) ──
+from streamer_art import DAWN_SEQ  # noqa: E402
+DAWN_CSS = r"""
+/* special message: Miss Dawn – the same look as special_users._under_dawn */
+.msg.sp-dawn{--bw:1.5px;--bcraw:#ff9cc6;--bc:color-mix(in srgb,#ff9cc6 calc(var(--ma,1)*100%),transparent)}
+body:not(.dnlow) .msg.sp-dawn{--text:#fff4f9}body:not(.dnlow) .msg.sp-dawn .body{color:#fff4f9}  /* light words on her violet, in light themes too … */
+.sp-dawn .reply{--user:#ffc4df}body.dnlow .sp-dawn .reply{--user:#a3205f}body.dnlow .sp-dawn .name{color:#a3205f!important}   /* … until it is mostly see-through */
+.sp-dawn .sptint{overflow:hidden;border:none;background:linear-gradient(rgba(42,18,72,.93),rgba(77,26,98,.93));
+  box-shadow:0 0 6px rgba(255,127,180,.35)}
+.sp-dawn .head .sptint{background:rgba(42,18,72,.93)}
+.dnsky,.dnsun{position:absolute;inset-inline-end:2.6em}
+.dnsky{bottom:0;width:0;height:100%}
+.dnsky::before{content:"";position:absolute;bottom:-92%;left:-80vw;width:160vw;height:184%;opacity:.86;
+  background:radial-gradient(closest-side,rgba(255,122,156,.84),rgba(224,72,154,.5) 40%,rgba(160,58,168,0));animation:dnsky 9s ease-in-out infinite;animation-delay:inherit}
+.dnsun{bottom:0;width:0;height:0}
+.dnsun::before{content:"";position:absolute;width:5em;height:5em;left:-2.5em;bottom:-1.45em;border-radius:50%;
+  background:linear-gradient(rgba(255,217,168,.95),rgba(255,154,134,.8) 50%,rgba(255,95,162,.35));animation:dnsun 9s ease-in-out infinite;animation-delay:inherit}
+body:not(.bubbles) .dnsun::before{width:3.9em;height:3.9em;left:-1.95em;bottom:-1.13em}
+@keyframes dnsky{0%,100%{transform:scale(.9);opacity:.8}50%{transform:scale(1.08);opacity:1}}
+@keyframes dnsun{50%{transform:translateY(-12%)}}
+.dnst{position:absolute;width:var(--r);height:var(--r);opacity:.15;animation:dnst var(--p) linear infinite}
+.dnst path{fill:#fff}.dnst:nth-child(3n) path{fill:#ffd3e6}
+@keyframes dnst{0%,50%,100%{opacity:.15;transform:scale(.75)}25%{opacity:.75;transform:scale(1.1)}}
+body.tfx-pack .sp-dawn .sptint{box-shadow:none}
+.sp-dawn .spc{aspect-ratio:auto;width:100%;display:flex;justify-content:center}
+.dnsp{height:100%;aspect-ratio:180/234;flex:none;background:url(/logo/dawn_girl.png) 0% 0%/1000% 1000% no-repeat}
+[dir=rtl].sp-dawn .dnsp,[dir=rtl] .sp-dawn .dnsp{transform:scaleX(-1)}      /* she looks toward the text */
+.msg.sp.sp-dawn{--spw:5.07em;--sph:6.5em}                         /* a bigger strip: 1.3 × (special_users.BIGGER) */
+body:not(.bubbles) .msg.sp.sp-dawn{--spw:3.64em;--sph:4.42em}
+body.shp.shfull.bubbles .msg.sp-dawn .head{background:none!important}body.shp.shfull.bubbles .msg.sp-dawn .head::after{content:none!important}
+body.shp.shfull.bubbles .sp-dawn .head .sptint{display:none}   /* one card: the box's tint lies under the name too */
+body.glass.bubbles .sp-dawn .head .sptint{display:none}body.glass.bubbles .msg.sp-dawn .box{position:static}   /* glass: one pane, the tint fills all of it */
+body.glass .msg.sp-dawn .sptint{border-radius:var(--glr)}body.glass.bubbles .msg.sp-dawn .head{margin-inline-end:calc(var(--spw) + 6px)}
+body.shp.shfull.bubbles .msg.sp-dawn .head{padding-inline-end:calc(var(--spw) + 8px)!important}   /* … and she never covers it */
+"""
+DAWN_JS = r"""
+// Miss Dawn: her picture (12 fps, each copy at its own moment), the light and the stars behind it.  The stars stay around
+// her and along the edges: between Persian letters they would look like dots
+const DN_SEQ=__DNSEQ__;
+function dnTone(c){const h=/^#([0-9a-f]{6})/i.exec(c.color_text||''),v=h?[0,2,4].map(i=>parseInt(h[1].substr(i,2),16)):[255];     // = special_users.faded_light
+  document.body.classList.toggle('dnlow',MA<.55&&!document.body.classList.contains('glass')&&(Math.max(...v)+Math.min(...v))/510<.45)}
+function spDawn(c,tn){const s=document.createElement('div');s.className='dnsp';s._ph=Math.random()*43;c.append(s);
+  const dl=(-Math.random()*9).toFixed(2)+'s';let h=`<div class="dnsky" style="animation-delay:${dl}"></div><div class="dnsun" style="animation-delay:${dl}"></div>`;
+  for(let i=0;i<9;i++){const p=(4.5+Math.random()*4).toFixed(2);
+    h+=`<svg class="dnst" viewBox="-1 -1 2 2" style="${i%2?`inset-inline-end:${(.3+6.2*Math.random()).toFixed(1)}em;top:${(10+75*Math.random()).toFixed(1)}%`:`left:${(3+80*Math.random()).toFixed(1)}%;${Math.random()<.5?'top':'bottom'}:${(1+2*Math.random()).toFixed(1)}px`};--r:${(3.4+4*Math.random()).toFixed(1)}px;--p:${p}s;animation-delay:-${(Math.random()*p).toFixed(2)}s"><path d="M0 -1Q.13 -.13 1 0Q.13 .13 0 1Q-.13 .13 -1 0Q-.13 -.13 0 -1Z"/></svg>`}
+  tn.innerHTML=h}
+setInterval(()=>{const t=performance.now()/1000;for(const s of document.querySelectorAll('.dnsp')){const i=DN_SEQ[Math.floor((t+s._ph)*12)%DN_SEQ.length];
+  s.style.backgroundPosition=(i%10/9*100)+'% '+(Math.floor(i/10)/9*100)+'%'}},1000/12);
+""".replace("__DNSEQ__", str(DAWN_SEQ))

@@ -9,6 +9,7 @@ Supported:  Twitch · Kick · YouTube · Aparat · OneFa   (no browser needed)
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -41,6 +42,7 @@ from i18n import T, translate_tree
 from binding_dialog import BindingDialog
 from bindings import BAR_FIELDS, DEFAULT_BOTS, ROLES, Binding, BindingManager, bot_names, is_bot, name_keys, shows_on
 from chat_view import FX_ROLES, ChatStyle, ChatView, msg_alpha, RainCount, ScreenRain, _readable, effect_for, rain_symbol, rain_symbols
+import special_users
 from special_users import special_for
 from events import EVENT_KINDS, announce_kind, event_look, from_bot as events_from_bot
 import packs
@@ -68,7 +70,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.3"
+VERSION = "5.4"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -277,10 +279,14 @@ def theme_grid(on_pick, cols: int = 6):
         k_ = len(GAME_THEMES) + n_
         grid.addWidget(b, grow_ + 1 + k_ // cols, k_ % cols)
     srow_ = grow_ + 1 + (len(GAME_THEMES) + len(gpacks) + cols - 1) // cols
-    spacks = packs.theme_list(i18n.LANG, "streamer")     # streamer themes that come as packs ("category": "streamer")
+    # built-in streamer themes, R3sTivE's in its pack version (packs.REPLACED)
+    streamers = [(n_, packs.replacement(t_["theme_fx"]) or t_) for n_, t_ in STREAMER_THEMES]
+    own_ = {t_["theme_fx"] for _n, t_ in streamers}
+    spacks = [(n_, t_) for n_, t_ in packs.theme_list(i18n.LANG, "streamer")     # those that come as packs ("category": "streamer")
+              if t_["theme_fx"] not in own_]
     if STREAMER_THEMES or spacks:
-        grid.addWidget(_row_label("Streamer themes", sum(pack_is_new(t) for _n, t in spacks)), srow_, 0, 1, cols)
-    for n_, (name_, th) in enumerate(STREAMER_THEMES):
+        grid.addWidget(_row_label("Streamer themes", sum(pack_is_new(t) for _n, t in streamers + spacks)), srow_, 0, 1, cols)
+    for n_, (name_, th) in enumerate(streamers):
         b = QPushButton()
         b.setFixedSize(28, 28)
         b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -290,7 +296,7 @@ def theme_grid(on_pick, cols: int = 6):
         b.setIconSize(QSize(24, 24))
         b.setStyleSheet("QPushButton{border:2px solid %s;border-radius:14px;background:%s;padding:0;}"
                         "QPushButton:hover{border-color:white;}" % (th["border_color"], th["bg"]))
-        b.clicked.connect(lambda _, t=th: on_pick(t))
+        _pack_button(b, th, on_pick)
         grid.addWidget(b, srow_ + 1 + n_ // cols, n_ % cols)
     for n_, (name_, th) in enumerate(spacks):
         b = QPushButton()
@@ -1623,7 +1629,8 @@ class MainWindow(QMainWindow):
                 self.on_message(self.donations.test_msg(site, amount, T("Test") + (f" {i + 1}" if times > 1 else ""), note))
         QTimer.singleShot(3000, send)
 
-    LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("motion", "🎬", "Motion"),
+    LOOK_SECTIONS = (("style", "🎨", "Style"), ("messages", "💬", "Messages"), ("donation", "💰", "Donation card"),
+                     ("motion", "🎬", "Motion"),
                      ("bots", "🤖", "Bots"), ("rain", "🌧", "Rain"), ("viewers", "👁", "Viewers"), ("triggers", "⚡", "Triggers"),
                      ("backup", "💾", "Backup"))
 
@@ -1674,6 +1681,8 @@ class MainWindow(QMainWindow):
         self.look_stack.setCurrentIndex(self._look_index[key])
         self.look_btns[key].setChecked(True)
         self._look_section = key
+        if key == "donation":
+            self._donation_sample()
 
     def _tab_look(self) -> QWidget:
         from PyQt6.QtWidgets import QButtonGroup, QStackedWidget
@@ -1699,7 +1708,7 @@ class MainWindow(QMainWindow):
             b.setProperty("noTranslate", True)
             b.clicked.connect(lambda _, k=key: self.show_look_section(k))
             grp.addButton(b)
-            nav.addWidget(b, n_ // 4, n_ % 4)
+            nav.addWidget(b, n_ // 3, n_ % 3)
             self.look_btns[key] = b
             inner = QWidget()
             lay = QVBoxLayout(inner)
@@ -1964,6 +1973,31 @@ class MainWindow(QMainWindow):
         self.anim_cb = QCheckBox("Animate GIF emotes")
         self.anim_cb.toggled.connect(lambda on: setattr(self.images, "animate", on))
         v.addWidget(self.anim_cb)
+
+        v = page("donation")
+        dh = label("What a donation's card shows in the chat, the overlay and OBS – for every kind of donation: donation "
+                   "sites, Super Chats, bits, Kicks and rubies.", muted=True)
+        dh.setWordWrap(True)
+        v.addWidget(dh)
+        self.don_st = ChatStyle()
+        self.don_view = ChatView(self.images, self.don_st)     # a sample card in the chat's own look
+        self.don_view.setFixedHeight(112)
+        self.don_view.setMinimumWidth(40)
+        v.addWidget(self.don_view)
+        self.don_cbs = {}
+        for key_, text_, tip_ in (
+                ("don_name", "Show the donor's name", "Off: the card says “Someone”"),
+                ("don_amount", "Show the amount", "Off: the card only says that somebody donated"),
+                ("don_text", "Show the donor's message", "Off: nobody can put words on your stream by donating")):
+            c = QCheckBox(text_)
+            c.setToolTip(tip_)
+            c.toggled.connect(lambda on, k=key_: self._set_donation_card(k, on))
+            self.don_cbs[key_] = c
+            v.addWidget(c)
+        dh = label("Triggers don't change: one that waits for a word in the message still starts when the message is "
+                   "hidden. Which events show at all: Messages ▸ Events.", muted=True)
+        dh.setWordWrap(True)
+        v.addWidget(dh)
 
         v = page("rain")
         v.addWidget(label("Emoji rain", "h2"))
@@ -2268,6 +2302,16 @@ class MainWindow(QMainWindow):
         self.timer_lbl_cb = QCheckBox("Say what is blocked")
         self.timer_lbl_cb.toggled.connect(lambda on: self._set("timer_label", on))
         v.addWidget(self.timer_lbl_cb)
+        self.timer_who_cb = QCheckBox("Say who set it off")
+        self.timer_who_cb.setToolTip("The name of the last viewer who filled the trigger, or of the donor. A donor's name "
+                                     "stays hidden when Appearance ▸ Donation card hides it.")
+        self.timer_who_cb.toggled.connect(lambda on: self._set("timer_who", on))
+        v.addWidget(self.timer_who_cb)
+        self.timer_anim_cb = QCheckBox("Animation beside it")
+        self.timer_anim_cb.setToolTip("A little keyboard in chains, a mouse in a cage … In a theme with its own character, the character comes "
+                                      "running and tries to free it.")
+        self.timer_anim_cb.toggled.connect(lambda on: self._set("timer_anim", on))
+        v.addWidget(self.timer_anim_cb)
 
         def box_row(text, items, key):
             box = QComboBox()
@@ -2283,7 +2327,7 @@ class MainWindow(QMainWindow):
         self.timer_mon_box.setProperty("noTranslate", True)
         self.timer_sl, self.timer_sl_lbl = slider_row("Size", 50, 200, "timer_scale", "%")
         self.timer_test = button("▶  Show an example (10 s)", self.test_countdown, None,
-                                 "Only the countdown – nothing is blocked. Change the settings while it runs.")
+                                 "Only the countdown – nothing is blocked. Click again for the next one: keyboard, mouse, keys.")
         v.addWidget(self.timer_test)
 
         v = page("backup")
@@ -2381,6 +2425,9 @@ class MainWindow(QMainWindow):
         self.viewers_ov_cb.setChecked(st.viewers_overlay)
         self.burst_box.setCurrentIndex(max(0, self.burst_box.findData(st.theme_bursts)))
         self.burst_cb.setChecked(st.theme_bursts_on)
+        for k_, c_ in self.don_cbs.items():
+            c_.setChecked(getattr(st, k_))
+        self._donation_sample()
         self.events_cb.setChecked(st.show_events)
         self.events_bot_cb.setChecked(st.events_from_bots)
         self.events_bot_cb.setEnabled(st.show_events)
@@ -2454,6 +2501,31 @@ class MainWindow(QMainWindow):
             self._restyle.timeout.connect(self._apply_style)
         self._restyle.start(150)
 
+    def _set_donation_card(self, key: str, on: bool):
+        """Name, amount or message of a donation: also on the cards that are already in the chat and on the stream."""
+        if getattr(self.style_, key) == on:
+            return
+        self._set(key, on)
+        self._donation_sample()
+        if self.obs_cb.isChecked():
+            self.obs.publish("cards", [{"id": f"{m.get('source', '')}|{m.get('id', '')}", "event": self._obs_event(m)}
+                                       for m in self.messages if m.get("event") == "donate"])
+
+    def _donation_sample(self):
+        """The sample card on Appearance ▸ Donation card."""
+        st = copy.copy(self.style_)
+        st.fade_after, st.max_messages, st.bg_alpha = 0.0, 1, max(0.6, st.bg_alpha)
+        st.rain_enabled = st.theme_rain = st.theme_bursts_on = False
+        st.show_events, st.event_kinds, st.show_history = True, ["donate"], True
+        self.don_st.__dict__.update(st.__dict__)
+        self.don_view.apply_style()
+        self.don_view.clear_chat()
+        self.don_view.add_message({
+            "id": "don-sample", "source": "demo", "platform": "donofa", "channel": "", "username": T("Ali"), "event": "donate",
+            "ev": {"provider": "donofa", "toman": 50_000, "note": T("Good luck!")}, "text": "", "parts": [], "badges": [],
+            "role": ["regular"], "user_key": "demo:ali", "color": None, "avatar": None, "proxy": "", "reply": None,
+            "bot": False, "history": True, "ts": time.time()})
+
     def _bar_look(self):
         """(spec, texture, palette) of the trigger bars – the chat theme's look (None when they don't follow it) and
         its bar colours (for triggers set to "the theme's colour")."""
@@ -2499,6 +2571,8 @@ class MainWindow(QMainWindow):
         self.viewer_bar.set_theme(self.style_)
         for w in self.viewer_windows:
             w.set_theme(self.style_)
+        if getattr(self, "_look_section", "") == "donation":
+            self._donation_sample()
         self._obs_config()
         self._glass_link()
         self._obs_progress()                         # bars set to the theme's colour change with the theme
@@ -2639,13 +2713,18 @@ class MainWindow(QMainWindow):
         cfg["name_rgba"] = f"rgba({nc.red()},{nc.green()},{nc.blue()},{st.bubble_alpha:.2f})"
         self.obs.publish("config", cfg)
 
+    def _obs_event(self, m: dict) -> dict:
+        lk = event_look(m, self.style_)
+        ev = {k: lk.get(k, "") for k in ("kind", "icon", "user", "rest", "note", "img")}
+        ev["color"] = theme_look.kind_color(theme_look.event_spec(self.style_), lk["kind"], lk["color"])
+        return ev
+
     def _obs_msg(self, m: dict) -> dict:
         st = self.style_
-        ev = None
-        if m.get("event"):
-            lk = event_look(m)
-            ev = {k: lk.get(k, "") for k in ("kind", "icon", "user", "rest", "note", "img")}
-            ev["color"] = theme_look.kind_color(theme_look.event_spec(st), lk["kind"], lk["color"])
+        ev = self._obs_event(m) if m.get("event") else None
+        if m.get("event") == "donate":                  # what the card hides doesn't leave the app at all
+            m = {**m, "username": ev["user"], "text": "", "parts": [{"type": "text", "text": ""}],
+                 "user_key": m.get("user_key") if st.don_name else ""}
         return {
             "id": f"{m.get('source', '')}|{m.get('id', '')}",
             "event": ev,
@@ -2654,6 +2733,7 @@ class MainWindow(QMainWindow):
                 st.theme_fx, _readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user,
                 st.name_bg) if st.layout == "bubbles" else
             (_readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user),
+            **({"color": own} if (own := special_users.name_color(special_for(m))) and not packs.is_pack_fx(special_for(m)) else {}),
             "parts": m.get("parts") or [{"type": "text", "text": m.get("text", "")}],
             "badges": m.get("badges") or [],
             "platform": m.get("platform", ""),
@@ -2666,6 +2746,7 @@ class MainWindow(QMainWindow):
             "special": special_for(m) or "",            # built-in look of a few streamers (special_users.py)
             **self._obs_pack_look(special_for(m)),
             "sp_text": T("haha"),
+            "sp_lines": special_users.say_lines(special_for(m)),   # what the character says, by mood
             "proxy": m.get("proxy") or "",
             "avatar": m.get("avatar") or "",
             "user_key": m.get("user_key") or "",
@@ -2721,7 +2802,8 @@ class MainWindow(QMainWindow):
         """Appearance ▸ Triggers shows what the style says."""
         st = self.style_
         for w_, val in ((self.bars_theme_cb, st.bars_follow_theme), (self.timer_cb, st.timer_show),
-                        (self.timer_lbl_cb, st.timer_label)):
+                        (self.timer_lbl_cb, st.timer_label), (self.timer_who_cb, st.timer_who),
+                        (self.timer_anim_cb, st.timer_anim)):
             w_.blockSignals(True)
             w_.setChecked(bool(val))
             w_.blockSignals(False)
@@ -2741,7 +2823,7 @@ class MainWindow(QMainWindow):
         self._enable_timer_rows()
 
     def _enable_timer_rows(self):
-        for w_ in (self.timer_lbl_cb, self.timer_look_box, self.timer_pos_box, self.timer_mon_box, self.timer_sl,
+        for w_ in (self.timer_lbl_cb, self.timer_who_cb, self.timer_anim_cb, self.timer_look_box, self.timer_pos_box, self.timer_mon_box, self.timer_sl,
                    self.timer_test):
             w_.setEnabled(self.style_.timer_show)
 
@@ -2990,8 +3072,9 @@ class MainWindow(QMainWindow):
             for b in fired:
                 self._fire(b, who)
 
-    def _fire(self, b: Binding, who: str, test: bool = False, first: bool = False):
-        """A trigger's moment: its bar celebrates and its action is done."""
+    def _fire(self, b: Binding, who: str, test: bool = False, first: bool = False, name: Optional[str] = None):
+        """A trigger's moment: its bar celebrates and its action is done.  *name*: who the countdown names (a donor's
+        name stays off the screen when the donation card hides it)."""
         self.progress.celebrate(b)
         if self.overlay:
             self.overlay.progress.celebrate(b)
@@ -3001,8 +3084,9 @@ class MainWindow(QMainWindow):
             self.log_activity(T("Shut down triggers can't be tested (it would shut down the PC)"))
             return
         self._media_first = first
+        self._by = who if name is None else name
         self.run_action(b)
-        self._media_first = False
+        self._media_first, self._by = False, ""
         self.log_activity(T("🔑 '{word}' reached {n} → {key}  (last: {who})").format(
             word=b.title(), n=b.threshold, key=b.action_text(), who=who))
 
@@ -3011,7 +3095,7 @@ class MainWindow(QMainWindow):
         self.donations.log.add("app", f"turn of {len(t.triggers)} trigger(s): " + ", ".join(
             f"'{b.title()}' → {b.action_text()}" for b in t.triggers) + f" – {len(self.line.waiting)} still waiting")
         for b in t.triggers:
-            self._fire(b, t.who, t.test, first=True)
+            self._fire(b, t.who, t.test, first=True, name=t.who if self.style_.don_name else "")
             if b.action == "media" and not b.duration and not b.media_screen:
                 self._obs_media_turn(t, b)            # only OBS knows when it ends: ask the file how long it is
         self._dirty_bindings = True
@@ -3520,7 +3604,10 @@ class MainWindow(QMainWindow):
                 self.screen_rain = ScreenRain(self.images)
             self.screen_rain.rain(sym, amount, proxy, st.rain_screen_monitor)
         if self.obs_cb.isChecked():
-            self.obs.publish("rain", {**sym, "amount": amount})
+            pack = packs.pack_of_fx(sym.get("draw"))         # a pack theme's rain: the page needs its picture (or emoji)
+            r = pack["theme"]["rain"] if pack else None
+            extra = {} if not r else {"pack": pack["id"], "image": r["image"]} if r["image"] else {"draw": "", "emoji": r["emoji"]}
+            self.obs.publish("rain", {**sym, **extra, "amount": amount})
 
     def _test_rain(self):
         self._rain_everywhere({"emoji": random.choice(["🎉", "🔥", "😂", "❤️", "⭐", "🍕", "👑", "💎"])})
@@ -3814,10 +3901,14 @@ class MainWindow(QMainWindow):
             if self._shutdown_box is None or self.countdown.running("shutdown"):
                 return                                  # Windows refused, or one is counting down already
             secs = int(max(10, b.duration))
-        self.countdown.start(what["key"], what["icon"], what["text"], secs)
+        self.countdown.start(what["key"], what["icon"], what["text"], secs, getattr(self, "_by", ""), what.get("keys", ()))
 
     def test_countdown(self):
-        self.countdown.start("test", "keyboard", T("Keyboard blocked"), 10)
+        """An example; every click shows the next one: keyboard, mouse, a few keys."""
+        self._example = (getattr(self, "_example", -1) + 1) % 3
+        what = for_trigger(*(("block_keyboard", ""), ("block_mouse", ""), ("block_key", "W, A"))[self._example], T)
+        self.countdown.items = [it for it in self.countdown.items if not it.key.startswith("test:")]
+        self.countdown.start("test:" + what["key"], what["icon"], what["text"], 10, T("Ali"), what.get("keys", ()))
 
     def _show_media(self, b: Binding):
         """Show the trigger's picture / GIF / video on this screen and/or the OBS "Rain + media" page."""

@@ -10,6 +10,10 @@ is in use (any platform, both layouts, both directions):
 * ``sausage`` (r3stive)  – a cartoon sausage that dances and laughs, with "haha" bubbles and a candy border.
 * ``lolita`` (lolitadiary, Kick only) – strawberry-milk pink with fawn spots, a soft light passing over, and
   her own animated anime picture with fawn ears (blinks, twitches an ear, eats a strawberry, smiles).
+* ``otokex`` (otokex, Kick only) – raspberry gingham with a stitched edge and a cute chibi: mostly she smiles, waves and laughs;
+  now and then she puffs up her cheeks (the message turns red), shouts (it shakes and gets claw marks), sulks, and claims she is not angry.
+* ``dawn`` (Miss_Dawn, Kick only) – deep violet with a sun slowly rising behind her and a few quiet stars, and an elegant drawing of
+  her (long wine-red hair, white headphones): her butterfly lands on her finger, she closes her eyes to the music, she winks.
 
 The other artwork is drawn here with QPainter paths (the OBS page draws the same characters in SVG/CSS
 and shows the same GIF).
@@ -34,6 +38,7 @@ from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QImageRea
 
 import packs
 import pack_render as pr
+from i18n import T
 
 # lower-case name → style.  Only the exact name counts, upper / lower case ignored (a leading "@" as on
 # YouTube and spaces at the ends are not part of the name): "TTVGirl" and "@ttvgirl" count;
@@ -53,15 +58,26 @@ SPECIAL_USERS = {
 SITE_USERS = {
     "aparat": {"ttvgiri": "tvgirl"},              # TTVGirl's Aparat account
     "twitch": {"ttvgirl_": "tvgirl"},             # TTVGirl's Twitch account
-    "kick": {"lolitadiary": "lolita"},             # LolitaDiary (only her Kick account)
+    "kick": {"lolitadiary": "lolita",             # LolitaDiary (only her Kick account)
+             "otokex": "otokex",                   # otokex (only her Kick account)
+             "miss_dawn": "dawn", "miss-dawn": "dawn"},   # Miss_Dawn (only her Kick account; "miss-dawn" is its address)
 }
-KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion", "chair", "lolita")
+KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion", "chair", "lolita", "otokex", "dawn")
 
 # a bigger character strip for these looks (a detailed picture needs the room)
-BIGGER = {"lolita": 1.3}
+BIGGER = {"lolita": 1.3, "otokex": 1.3, "dawn": 1.3}
 
 # the detective's lines – always English (also when RetChat is in Persian)
 DETECTIVE_LINES = ("Interesting...", "I already knew.", "Obviously.", "Case closed.", "Hmm... clever.")
+
+
+# what otokex says in her speech bubble, by mood (translated: T())
+OTOKEX_LINES = {"wave": "Hiii!", "laugh": "Hehe!", "puff": "Grrr…", "shout": "Sikim!", "hmph": "Hmph!", "cool": "I'm NOT angry!"}
+
+
+def say_lines(kind: Optional[str]) -> Optional[dict]:
+    """mood → words in the app's language, for the OBS page (None = this look doesn't need them)."""
+    return {k: T(v) for k, v in OTOKEX_LINES.items()} if kind == "otokex" else None
 
 
 def _match(name, platform: str = "") -> Optional[str]:
@@ -91,9 +107,24 @@ def special_for(msg: dict) -> Optional[str]:
     return got[0] if got else None
 
 
-def name_color(kind: Optional[str]) -> str:
-    """A colour for the name of this special user ("" = the normal one)."""
+def faded_light(theme_text: str, alpha: float) -> bool:
+    """A light theme (dark words) whose messages are mostly see-through: light words would get lost on it."""
+    c = QColor(theme_text)
+    return alpha < 0.55 and c.isValid() and c.lightnessF() < 0.45
+
+
+def name_color(kind: Optional[str], low: bool = False) -> str:
+    """A colour for the name of this special user ("" = the normal one).  *low*: faded_light()"""
+    if kind == "otokex":                                # white on her raspberry, whatever the theme's name colour is
+        return "#fff5f9"
+    if kind == "dawn":                                  # soft pink on her deep violet
+        return "#a3205f" if low else "#ffc4df"
     return pr.name_color(kind) if packs.is_pack_fx(kind) else ""
+
+
+def text_color(kind: Optional[str], low: bool = False) -> str:
+    """A colour for this special user's own words ("" = the theme's): Miss Dawn's box is dark in light themes too."""
+    return "#fff4f9" if kind == "dawn" and not low else ""
 
 
 # ── sizes ─────────────────────────────────────────────────────────────────────
@@ -126,10 +157,11 @@ def tab_room(kind: Optional[str], fs: float) -> float:
     """Extra free width the name-tab row needs beside the character (the detective's speech bubble)."""
     if packs.is_pack_fx(kind):
         return pr.tab_room(kind, fs)
-    if kind != "detective":
+    if kind not in ("detective", "otokex"):
         return 0.0
     fm = QFontMetricsF(_say_font(fs))
-    return max(fm.horizontalAdvance(t) for t in DETECTIVE_LINES) + 16
+    lines = DETECTIVE_LINES if kind == "detective" else [T(t) for t in OTOKEX_LINES.values()]
+    return max(fm.horizontalAdvance(t) for t in lines) + 16
 
 
 def _c(hex_: str, a: float = 1.0) -> QColor:
@@ -167,6 +199,8 @@ def text_offset(kind: Optional[str], now: float, seed: float) -> float:
     """Sideways jolt of the message text (TV glitch)."""
     if kind == "tvgirl" and _glitch(now, seed):
         return 2.0 if int(now * 40) % 2 else -2.0
+    if kind == "otokex" and art.otokex_mood(art.otokex_step(now, seed)) == "shout":
+        return 1.4 * math.sin(now * 55)
     return 0.0
 
 
@@ -175,7 +209,7 @@ def text_offset(kind: Optional[str], now: float, seed: float) -> float:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainterPath, body: QRectF,
-                now: float, seed: float, fs: float):
+                now: float, seed: float, fs: float, rtl: bool = False):
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     if packs.is_pack_fx(kind):
@@ -194,6 +228,10 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
         _under_chair(p, shape, body_path, body, now, seed)
     elif kind == "lolita":
         _under_lolita(p, shape, body_path, body, now, seed)
+    elif kind == "otokex":
+        _under_otokex(p, shape, body_path, body, now, seed)
+    elif kind == "dawn":
+        _under_dawn(p, shape, body_path, body, now, seed, fs, rtl)
     p.restore()
 
 
@@ -342,6 +380,11 @@ def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, 
         _in_box(p, cx, base, sc, False, lambda: art.draw_chair(p, now, seed))
     elif kind == "lolita":
         _in_box(p, cx, base, sc, False, lambda: art.draw_lolita(p, now, seed))
+    elif kind == "otokex":
+        _in_box(p, cx, base, sc, False, lambda: art.draw_otokex(p, now, seed))
+        _say_otokex(p, strip, body, now, seed, fs, rtl, sc)
+    elif kind == "dawn":                                # she looks toward the text
+        _in_box(p, cx, base, sc, rtl, lambda: art.draw_dawn(p, now, seed))
     p.restore()
 
 
@@ -940,6 +983,11 @@ def _say(p, strip: QRectF, body: QRectF, now, seed, fs, rtl, sc):
     if ph < 0.08 or ph > 0.82:
         return
     a = min(1.0, (ph - 0.08) / 0.08, (0.82 - ph) / 0.08)
+    _bubble(p, strip, body, line, a, fs, rtl, sc, "#c9a227", "#fbf6e9", "#2a1d12")
+
+
+def _bubble(p, strip: QRectF, body: QRectF, line: str, a: float, fs, rtl, sc, edge: str, fill: str, ink: str):
+    """A speech bubble beside the character's head, on the text side (in the name-tab row / above the line)."""
     f = _say_font(fs)
     fm = QFontMetricsF(f)
     w = fm.horizontalAdvance(line) + 12
@@ -962,11 +1010,11 @@ def _say(p, strip: QRectF, body: QRectF, now, seed, fs, rtl, sc):
     bub = QPainterPath()
     bub.addRoundedRect(r, h / 2, h / 2)
     bub = bub.united(tail)
-    p.setPen(QPen(QColor("#c9a227"), 1.0))
-    p.setBrush(QColor("#fbf6e9"))
+    p.setPen(QPen(QColor(edge), 1.0))
+    p.setBrush(QColor(fill))
     p.drawPath(bub)
     p.setFont(f)
-    p.setPen(QColor("#2a1d12"))
+    p.setPen(QColor(ink))
     p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), line)
     p.restore()
 
@@ -1130,4 +1178,148 @@ def _under_lolita(p, shape, body_path, body, now, seed):
     p.setPen(QPen(_c("#ff8fb1", 0.3 * pulse), 5))
     p.drawPath(shape)
     p.setPen(QPen(_c("#ffd3df", 0.95), 1.6))
+    p.drawPath(shape)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# otokex: raspberry gingham with a stitched edge; it heats up with her cheeks and gets clawed when she shouts
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _claw_marks(p, x: float, y: float, h: float, k: float):
+    """Three claw marks *h* tall from (x, y): torn open in a flash, then healing (k 0 → 1)."""
+    if not 0.0 < k < 1.0:
+        return
+    grow, gone = min(1.0, k / 0.08), max(0.0, (k - 0.45) / 0.55)
+    p.setPen(QPen(_c("#ffd9e8", 0.75 * (1 - gone)), 1.0))
+    p.setBrush(_c("#4a0620", 0.6 * (1 - gone)))
+    for dx, dy, part in ((-0.32, 0.08, 0.8), (0.0, 0.0, 1.0), (0.32, 0.06, 0.78)):
+        ln, w = h * part * grow, h * 0.07 * (1 - gone * 0.8)
+        x0, y0 = x + dx * h, y + dy * h
+        q = QPainterPath(QPointF(x0, y0))
+        q.quadTo(QPointF(x0 - ln * 0.08 - w, y0 + ln * 0.5), QPointF(x0 - ln * 0.32, y0 + ln))
+        q.quadTo(QPointF(x0 - ln * 0.06 + w, y0 + ln * 0.55), QPointF(x0, y0))
+        p.drawPath(q)
+
+
+def _under_otokex(p, shape, body_path, body, now, seed):
+    step = art.otokex_step(now, seed)
+    heat = art.otokex_heat(step)
+    g = QLinearGradient(body.topLeft(), body.bottomRight())
+    g.setColorAt(0, _c("#9a1a55", 0.78))
+    g.setColorAt(1, _c("#d8347a", 0.74))
+    p.fillPath(shape, QBrush(g))
+    p.save()
+    p.setClipPath(shape)
+    r = shape.boundingRect()
+    x = r.left()
+    while x < r.right():                                # gingham: two soft stripes that cross
+        p.fillRect(QRectF(x, r.top(), 8, r.height()), _c("#ffffff", 0.055))
+        x += 16
+    y = r.top()
+    while y < r.bottom():
+        p.fillRect(QRectF(r.left(), y, r.width(), 8), _c("#ffffff", 0.055))
+        y += 16
+    if heat > 0.01:                                     # boiling up from the bottom
+        hg = QLinearGradient(body.bottomLeft(), QPointF(body.left(), body.bottom() - body.height() * (0.5 + heat)))
+        hg.setColorAt(0, _c("#ff1230", 0.6 * heat))
+        hg.setColorAt(1, _c("#ff1230", 0.0))
+        p.fillRect(body, QBrush(hg))
+    p.restore()
+    p.save()
+    p.setClipPath(body_path)
+    k = (step - art.OTOKEX_SHOUT) / 36.0
+    h = min(46.0, body.height() * 0.9)
+    _claw_marks(p, body.left() + body.width() * 0.3, body.center().y() - h * 0.5, h, k)
+    _claw_marks(p, body.left() + body.width() * 0.62, body.center().y() - h * 0.42, h * 0.85, k - 0.12)
+    p.restore()
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(_c("#ff2b4a" if heat > 0.5 else "#ff5c9e", 0.2 + 0.3 * heat), 5))
+    p.drawPath(shape)
+    p.setPen(QPen(_c("#fff0f6", 0.97), 2.4))
+    p.drawPath(shape)
+    pen = QPen(_c("#e8356f", 0.95), 1.0)                # stitches
+    pen.setDashPattern([4.0, 3.4])
+    p.setPen(pen)
+    p.drawPath(shape)
+
+
+def _say_otokex(p, strip, body, now, seed, fs, rtl, sc):
+    step = art.otokex_step(now, seed)
+    mood = art.otokex_mood(step)
+    if mood not in OTOKEX_LINES:
+        return
+    n = int(step)                                       # fade in and out with the mood
+    a = b = n
+    while a > 0 and art.otokex_mood(a - 1) == mood:
+        a -= 1
+    while b + 1 < len(art.OTOKEX_SEQ) and art.otokex_mood(b + 1) == mood:
+        b += 1
+    k = min(1.0, (step - a) / 2.0, (b + 1 - step) / 2.0)
+    _bubble(p, strip, body, T(OTOKEX_LINES[mood]), k, fs, rtl, sc, "#ff5c9e", "#fff7fa", "#3a1428" if mood in ("cool", "laugh", "wave") else "#a3123f")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Miss Dawn: deep violet, a sun slowly rising behind her, a few quiet stars, a fine line of dawn light around it
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _star4(x: float, y: float, r: float) -> QPainterPath:
+    q = QPainterPath(QPointF(x, y - r))
+    for dx, dy, ex, ey in ((1, -1, r, 0), (1, 1, 0, r), (-1, 1, -r, 0), (-1, -1, 0, -r)):
+        q.quadTo(QPointF(x + dx * r * 0.13, y + dy * r * 0.13), QPointF(x + ex, y + ey))
+    return q
+
+
+def _under_dawn(p, shape, body_path, body, now, seed, fs, rtl):
+    g = QLinearGradient(body.topLeft(), body.bottomLeft())
+    g.setColorAt(0, _c("#2a1248", 0.93))
+    g.setColorAt(1, _c("#4d1a62", 0.93))
+    p.fillPath(shape, QBrush(g))
+    rise = 0.5 - 0.5 * math.cos(2 * math.pi * _wave(now, 9.0, seed))      # 0 … 1 … 0: the light grows and rests
+    r = fs * (2.5 if body.height() > fs * 4.6 else 1.95)
+    sx = body.left() + fs * 2.6 if rtl else body.right() - fs * 2.6       # behind her
+    p.save()
+    p.setClipPath(body_path)
+    # the sky: pink light spreading from the horizon behind the words
+    p.save()
+    p.translate(sx, body.bottom())
+    w, h = body.width() * (0.72 + 0.16 * rise), body.height() * (0.84 + 0.14 * rise)
+    p.scale(w / 100.0, h / 100.0)
+    rg = QRadialGradient(QPointF(0, 0), 100)
+    rg.setColorAt(0, _c("#ff7a9c", 0.70 + 0.14 * rise))
+    rg.setColorAt(0.4, _c("#e0489a", 0.40 + 0.1 * rise))
+    rg.setColorAt(1, _c("#a03aa8", 0.0))
+    p.fillRect(QRectF(-400, -200, 800, 200), QBrush(rg))
+    p.restore()
+    # the sun, half risen
+    cy = body.bottom() - r * (0.42 + 0.3 * rise)
+    p.setPen(Qt.PenStyle.NoPen)
+    sg = QLinearGradient(QPointF(0, cy - r), QPointF(0, cy + r))
+    sg.setColorAt(0, _c("#ffd9a8", 0.95))
+    sg.setColorAt(0.5, _c("#ff9a86", 0.8))
+    sg.setColorAt(1, _c("#ff5fa2", 0.35))
+    p.setBrush(QBrush(sg))
+    p.drawEllipse(QPointF(sx, cy), r, r)
+    # a few four-point stars, each in its own slow rhythm
+    rnd = random.Random(int(seed * 7919))
+    n = max(4, min(11, int(body.width() / 34)))
+    for i in range(n):
+        if i % 2:                                        # around her …
+            x = sx + (1 if rtl else -1) * fs * (6.2 * rnd.random() - 2.0)
+            y = body.top() + body.height() * (0.1 + 0.8 * rnd.random())
+        else:                                            # … and along the edges: between Persian letters they would look like dots
+            x = body.left() + body.width() * (0.03 + 0.8 * rnd.random())
+            y = body.top() + 3.5 + 2 * rnd.random() if rnd.random() < 0.5 else body.bottom() - 3.5 - 2 * rnd.random()
+        size, per, off = 1.6 + 2.0 * rnd.random(), 4.5 + 4.0 * rnd.random(), rnd.random()
+        k = max(0.0, math.sin(2 * math.pi * (now / per + off)))
+        p.setBrush(_c("#ffffff" if i % 3 else "#ffd3e6", 0.15 + 0.6 * k))
+        p.drawPath(_star4(x, y, size * (0.75 + 0.35 * k)))
+    p.restore()
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(_c("#ff7fb4", 0.16 + 0.12 * rise), 5))
+    p.drawPath(shape)
+    lg = QLinearGradient(body.topRight() if rtl else body.topLeft(), body.bottomLeft() if rtl else body.bottomRight())
+    lg.setColorAt(0, _c("#c79bff", 0.95))
+    lg.setColorAt(0.55, _c("#ff8fc0", 0.95))
+    lg.setColorAt(1, _c("#ffc9a0", 0.98))
+    p.setPen(QPen(QBrush(lg), 1.5))
     p.drawPath(shape)

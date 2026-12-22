@@ -33,6 +33,9 @@ body.tfx-pack .msg{filter:drop-shadow(0 0 var(--pkgs,6px) var(--pkglow,transpare
 body.tfx-pack.pkol.bubbles .msg .box,body.tfx-pack.pkol.bubbles .msg .head{box-shadow:0 0 0 2.5px var(--pkolc)}
 body.tfx-pack .msg .name{font-family:var(--pkff,inherit);font-weight:var(--pkfw,700);font-style:var(--pkfs,normal);
   text-transform:var(--pkft,none);letter-spacing:var(--pkls,normal)}
+/* Compact: a filled strip like in the app, for packs that ask for it (shape.compact_fill); the others are an outline here */
+body.tfx-pack.cfill:not(.bubbles) .msg:not(.trig){background:color-mix(in srgb,var(--bubble) var(--shcf,55%),transparent)}
+body.tfx-pack.cfill:not(.bubbles) .msg .name{overflow:clip;vertical-align:baseline}
 .pkdec{pointer-events:none;z-index:1}
 .pkfx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:16}
 .pkfx .pkt{font-family:'Arial Black',sans-serif;white-space:nowrap;transform-origin:50% 50%}
@@ -144,7 +147,8 @@ function packApply(pk){
     else{const hh=(L.height*100).toFixed(1)+'%';d.style.height=hh;
       d.style[L.anchor==='top'?'top':(L.anchor==='center'?'top':'bottom')]=L.anchor==='center'?((1-L.height)*50)+'%':'0';
       d.style.backgroundImage=src;
-      if(!['drift','parallax'].includes(L.motion.type))d.style.backgroundRepeat='no-repeat',d.style.backgroundSize='100% 100%'}
+      if(L.repeat)d.style.backgroundRepeat='repeat-x',d.style.backgroundSize='auto 100%',d.style.backgroundPosition='50% 0';   // own proportions, side by side
+      else if(!['drift','parallax'].includes(L.motion.type))d.style.backgroundRepeat='no-repeat',d.style.backgroundSize='100% 100%'}
     d.style.opacity=L.opacity;bg.append(d);PKST.layers.push({L,d})}
   th.background.particles.forEach(cfg=>{const list=[];
     for(let i=0;i<cfg.count;i++){const s=pkR(cfg.size);let el;
@@ -218,8 +222,8 @@ function pkDecTf(el,mo){const m=mo||[0,0,0,1,1];
   if(mo)el.style.opacity=(el._op*m[4]).toFixed(3)}
 function decTick(t){for(const el of PKDEC){if(!el.isConnected){if(el._seen)PKDEC.delete(el);continue}el._seen=1;
   const tt=t+el._ph*7;pkArtTick(el,tt);pkDecTf(el,el._mo?pkMotion(el._mo,tt,el._ph):null)}}
-function packDecor(d,box,head,bubbles,rtl){if(!PK||!bubbles)return;
-  for(const [dc,slide,ph] of pkDecorFor(PK.theme.decor)){const host=dc.on==='tab'?head:box;if(!host)continue;
+function packDecor(d,box,head,bubbles,rtl,special){if(!PK||!bubbles)return;
+  for(const [dc,slide,ph] of pkDecorFor(PK.theme.decor)){if(special&&dc.special===false)continue;const host=dc.on==='tab'?head:box;if(!host)continue;
     const el=pkArtEl(PK.id,dc.art,dc.size);el.className=dc.inside?'pkdec pkin':'pkdec';el.style.opacity=dc.opacity;let dw=dc.size;       // dw = its real width (size is the height)
     let a=dc.anchor;if(rtl)a=a.replace('left','§').replace('right','left').replace('§','right');
     el._mir=!!(rtl&&dc.mirror_rtl);el._op=dc.opacity;el._ph=ph;el._mo=(dc.motion&&dc.motion.type&&dc.motion.type!=='none')?dc.motion:null;
@@ -228,7 +232,7 @@ function packDecor(d,box,head,bubbles,rtl){if(!PK||!bubbles)return;
     if(el._k){const meas=()=>{el._off=el._k*Math.max(0,host.offsetWidth-(el.offsetWidth||dw));if(!PKDEC.has(el))pkDecTf(el,null)};
       requestAnimationFrame(meas);setTimeout(meas,400);setTimeout(meas,1500)}
     const o=dc.inside?'0':(-dc.size/2)+'px';
-    if(a.startsWith('stretch')){el.style.left='4px';el.style.right='4px';el.style.width='auto';el.style.height=dc.size+'px';
+    if(a.startsWith('stretch')){el.style.left='4px';if(dc.fill)el.style.width='calc(100% - 8px)';else{el.style.right='4px';el.style.width='auto'}el.style.height=dc.size+'px';
       el.style.objectFit='fill';el.style[a==='stretch-bottom'?'bottom':'top']='0';el.style.top=a==='stretch-bottom'?'auto':'0'}
     else{el.style.top='auto';el.style.left='auto';
       if(a.includes('top'))el.style.top=o;else if(a.includes('bottom'))el.style.bottom=o;else el.style.top=`calc(50% - ${dc.size/2}px)`;
@@ -313,7 +317,7 @@ function packBurst(b,x,y){const e=b.pack_effect,id=b.pack_id;if(!e||!id)return;
         if(['left','right','random-side'].includes(to))to=fr==='left'?'right':'left'}S.ends=[fr,to];
       for(let i=0;i<s.count;i++){const el=pkArtEl(id,s.art,s.size);el.style.opacity=0;L.append(el);
         S.els.push({el,t0:i*s.stagger,jit:(Math.random()*2-1)*s.spread,sd:Math.random()})}}
-    else if(s.kind==='text'){const el=document.createElement('div');el.className='pkt';
+    else if(s.kind==='text'){const el=document.createElement('div');el.className='pkt';el.dir='auto';
       el.textContent=(s.text[document.documentElement.lang==='fa'?'fa':'en']||s.text.en||Object.values(s.text)[0]);
       el.style.cssText+=`font-family:'${(s.font||'Arial Black').replace(/['\\;]/g,'')}','Arial Black',sans-serif;font-weight:${s.font&&s.font!=='Arial Black'?700:400};font-size:${s.size}px;color:${s.color};-webkit-text-stroke:${Math.max(3,s.size/8)/2}px ${s.outline};paint-order:stroke fill;opacity:0`;
       L.append(el);S.els=[el]}

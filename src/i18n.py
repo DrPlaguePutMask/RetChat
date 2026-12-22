@@ -57,6 +57,12 @@ FA = {
     "▶  Show an example (10 s)": "▶  نمایش یک نمونه (۱۰ ثانیه)",
     "Only the countdown – nothing is blocked. Change the settings while it runs.":
         "فقط شمارش معکوس – چیزی مسدود نمی‌شود. همان موقع تنظیمات را عوض کنید.",
+    'by {who}': 'توسط {who}',
+    'Say who set it off': 'نشان دادن اینکه چه کسی آن را اجرا کرد',
+    "The name of the last viewer who filled the trigger, or of the donor. A donor's name stays hidden when Appearance ▸ Donation card hides it.": 'نام آخرین بیننده\u200cای که تریگر را پر کرد، یا نام حمایت\u200cکننده. اگر «ظاهر ← کارت دونیت» نام حمایت\u200cکننده را پنهان کند، اینجا هم نشان داده نمی\u200cشود.',
+    'Animation beside it': 'انیمیشن کنار آن',
+    'A little keyboard in chains, a mouse in a cage … In a theme with its own character, the character comes running and tries to free it.': 'یک کیبورد کوچک در زنجیر، یک ماوس در قفس … در تم\u200cهایی که شخصیت خودشان را دارند، شخصیت می\u200cدود و سعی می\u200cکند آزادش کند.',
+    'Only the countdown – nothing is blocked. Click again for the next one: keyboard, mouse, keys.': 'فقط شمارش معکوس – چیزی مسدود نمی\u200cشود. برای نمونه\u200cی بعدی دوباره بزنید: کیبورد، ماوس، کلیدها.',
     "{keys} blocked": "\u200f\u2068{keys}\u2069 مسدود است",
     "Keyboard blocked": "کیبورد مسدود است",
     "Mouse blocked": "ماوس مسدود است",
@@ -93,6 +99,12 @@ FA = {
     "Copy text": "کپی متن",
     "Copy link": "کپی لینک",
     "Open link": "باز کردن لینک",
+    "Grrr…": "غرررر…",                 # what otokex's chibi says (special user style)
+    "Sikim!": "سیکیم!",                # her own catchphrase
+    "Hiii!": "سلااام!",
+    "Hehe!": "هه‌هه!",
+    "Hmph!": "ایش!",
+    "I'm NOT angry!": "عصبی نیستم که!",
     "haha": "هههه",                    # laugh bubbles of the dancing sausage (special user style)
     "Special effects": "جلوه‌های ویژه",
     "Subscribers, VIPs and OG users can get an effect on their messages. Pick one per site.":
@@ -968,6 +980,16 @@ FA = {
     'Bars follow the chat theme': 'نوارها از تم چت پیروی کنند',
     "On: the trigger bars get the theme's colours, texture and shape.\nOff: each bar uses the colour set in its trigger.": 'روشن: نوارهای تریگر رنگ، بافت و شکل تم را می\u200cگیرند.\nخاموش: هر نوار رنگی را دارد که در تریگرش تنظیم شده.',
     # ── donation triggers and donation sites ──
+    'Donation card': 'کارت دونیت',
+    "What a donation's card shows in the chat, the overlay and OBS – for every kind of donation: donation sites, Super Chats, bits, Kicks and rubies.": 'کارت دونیت در چت، اورلی و OBS چه چیزی نشان دهد – برای همه\u200cی دونیت\u200cها: سایت\u200cهای دونیت، سوپرچت، بیتس، Kicks و روبی.',
+    "Show the donor's name": 'نمایش نام حمایت\u200cکننده',
+    'Off: the card says “Someone”': 'خاموش: روی کارت نوشته می\u200cشود «یک نفر»',
+    'Show the amount': 'نمایش مبلغ',
+    'Off: the card only says that somebody donated': 'خاموش: کارت فقط می\u200cگوید کسی دونیت کرد',
+    "Show the donor's message": 'نمایش پیام حمایت\u200cکننده',
+    'Off: nobody can put words on your stream by donating': 'خاموش: هیچ\u200cکس نمی\u200cتواند با دونیت متنی روی استریم شما بگذارد',
+    "Triggers don't change: one that waits for a word in the message still starts when the message is hidden. Which events show at all: Messages ▸ Events.": 'تریگرها عوض نمی\u200cشوند: تریگری که منتظر کلمه\u200cای در پیام است، وقتی پیام پنهان باشد هم اجرا می\u200cشود. اینکه کدام رویدادها نشان داده شوند: پیام\u200cها ← رویدادها.',
+    'Good luck!': 'موفق باشی!',
     'A donation can start a trigger too': 'دونیت هم می\u200cتواند تریگر را اجرا کند',
     'For example: 50,000 Toman blocks your mouse for 10 seconds. RetChat only sees donations after you connect your donation site, so set it up once RetChat is open:': 'مثلاً: ۵۰٬۰۰۰ تومان ماوس شما را ۱۰ ثانیه مسدود کند. RetChat فقط بعد از وصل کردن سایت دونیتتان دونیت\u200cها را می\u200cبیند؛ پس وقتی برنامه باز شد این کارها را انجام دهید:',
     'Donations tab: paste your API key from Donofa, Reymit or Sibmo and press Connect. Under each site it says where to find the key.': 'تب «دونیت\u200cها»: کلید API خود را از دونوفا، ریمیت یا سیبمو بچسبانید و «اتصال» را بزنید. زیر هر سایت نوشته شده کلید را از کجا بردارید.',

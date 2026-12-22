@@ -326,6 +326,59 @@ class Triggers(unittest.TestCase):
         self.assertEqual(Binding.from_dict({"source": "??", "donate_from": 3}).source, "word")
 
 
+class Card(unittest.TestCase):
+    """What a donation's card says (Appearance ▸ Donation card)."""
+    def look(self, msg, name=True, amount=True, text=False):
+        from types import SimpleNamespace
+        from events import event_look
+        lk = event_look(msg, SimpleNamespace(don_name=name, don_amount=amount, don_text=text))
+        return (lk["user"] + lk["rest"]).replace("\u2068", "").replace("\u2069", ""), lk["note"]
+
+    def test_message_is_hidden_unless_wanted(self):
+        from chat_view import ChatStyle
+        from events import event_look
+        self.assertEqual((ChatStyle().don_name, ChatStyle().don_amount, ChatStyle().don_text), (True, True, False))
+        self.assertFalse(ChatStyle.from_dict({"font_size": 14}).don_text)              # settings from before: hidden too
+        m = event("donofa", provider="donofa", toman=50000, note="bad words")
+        self.assertEqual(event_look(m, ChatStyle())["note"], "")
+        self.assertEqual(self.look(m), ("Ali donated 50,000 Toman", ""))
+        self.assertEqual(self.look(m, text=True), ("Ali donated 50,000 Toman", "bad words"))
+        bm = BindingManager()                                # a trigger still sees the word
+        bm.bindings = [Binding(word="", key="a", source="donate", donate_word="bad", match="word")]
+        bm.ensure_groups()
+        self.assertEqual(len(bm.process(m)), 1)
+
+    def test_name_and_amount(self):
+        m = event("donofa", provider="donofa", toman=50000, note="hi")
+        self.assertEqual(self.look(m, name=False), ("Someone donated 50,000 Toman", ""))
+        self.assertEqual(self.look(m, amount=False), ("Ali donated", ""))
+        self.assertEqual(self.look(m, False, False, True), ("Someone donated", "hi"))
+        self.assertEqual(self.look(event("aparat", rubies=30, img="x.png"), amount=False), ("Ali donated", ""))
+        self.assertEqual(self.look(event("kick", gift="Hype", amount="500 Kicks"), amount=False), ("Ali sent Hype", ""))
+        self.assertEqual(self.look(event("youtube", amount="$5.00", note="yo")), ("Ali donated $5.00", ""))
+
+    def test_a_bots_sentence(self):
+        for text, shown in (("Ali tipped $5!", "Ali tipped $5!"), ("Ali tipped $5: bad words", "Ali tipped $5"),
+                            ("Ali donated $5 – bad words", "Ali donated $5"), ("Ali donated $5 “bad words”", "Ali donated $5")):
+            self.assertEqual(self.look(event("kick", text=text)), (shown, ""))
+        m = event("kick", text="Ali tipped $5: hello")
+        self.assertEqual(self.look(m, text=True), ("Ali tipped $5: hello", ""))
+        self.assertEqual(self.look(m, name=False), ("Someone tipped $5", ""))
+        self.assertEqual(self.look(m, amount=False), ("Ali donated", ""))
+        n = event("kick", name="", text="Thanks Ali for the $5 tip")       # who it is about can't be told
+        self.assertEqual(self.look(n, name=False), ("Someone donated", ""))
+        self.assertEqual(self.look(event("kick", text="Big thanks to Ali and Ali"), name=False), ("Someone donated", ""))
+
+    def test_several_fake_donations_are_several_cards(self):
+        ids = {dn.to_msg(dn.sample(p, 5, "a", "b"), test=True)["id"] for p in dn.PROVIDERS for _ in range(4)}
+        self.assertEqual(len(ids), 4 * len(dn.PROVIDERS))
+        self.assertEqual(dn.to_msg(dn.parse_donofa(donofa(501)))["id"], "501")
+
+    def test_other_events_are_left_alone(self):
+        m = {"event": "redeem", "platform": "kick", "username": "Ali", "ev": {"reward": "Hydrate", "note": "now"}}
+        self.assertEqual(self.look(m, False, False, False), ("Ali redeemed “Hydrate”", "now"))
+
+
 class Line(unittest.TestCase):
     """donation_line.py with its own clock."""
     def setUp(self):

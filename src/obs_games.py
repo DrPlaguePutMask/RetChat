@@ -1,4 +1,4 @@
-"""Chat games (poll / raffle) on the OBS page.
+"""Chat games on the OBS page: the game box, polls and raffles.  The bigger games are drawn by obs_play.py.
 
 The app sends the game box as a ``chatgame`` event (the same dict as :meth:`games.Game.state`, plus ``lab``
 with the words in the app's language).  ``{"kind": null}`` hides it.
@@ -8,6 +8,8 @@ with the words in the app's language).  ``{"kind": null}`` hides it.
 
 Timers count down on the page itself, so the app sends only when something changes.
 """
+
+from obs_play import PLAY_CSS, PLAY_JS
 
 CHATGAME_CSS = r"""
 #cgame{display:none;margin-bottom:8px;font-family:var(--font,'Segoe UI'),'Segoe UI',sans-serif}
@@ -89,13 +91,13 @@ const CGCOL0=['#7c5cff','#22c3ee','#22c55e','#f97316','#ec4899','#eab308'];
 let CGCOL=CGCOL0;
 function cgRestyle(){CGCOL=(cfg.game&&cfg.game.options&&cfg.game.options.length)?cfg.game.options:CGCOL0;   // the theme's colours
   document.body.classList.toggle('cglight',!!(cfg.game&&cfg.game.light));
-  if(CGS){const d=CGS;CGS=null;CGLAST='';chatGame(d)}}
+  if(CGS){const d={...CGS,age:cgEl()};CGS=null;CGLAST='';chatGame(d)}}
 function cgEsc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cgNum(s){s=String(s);return CGS&&CGS.lab&&CGS.lab.fa?s.replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]):s}
 function cgFmt(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
-function cgL(k,o){let s=(CGS&&CGS.lab&&CGS.lab[k])||k;for(const n in o||{})s=s.replace('{'+n+'}',o[n]);return s}
+function cgL(k,o){let s=(CGS&&CGS.lab&&CGS.lab[k])||k;for(const n in o||{})s=s.replace('{'+n+'}',()=>o[n]);return s}
 function cgEl(){return (performance.now()-CGT0)/1000}
-function cgStatus(){const d=CGS,el=cgEl();
+function cgStatus(){const d=CGS,el=cgEl(),own=CGX[d.kind]?cgPill(d):null;if(own!=null)return own;
   if(d.phase==='open')return d.left!=null?cgFmt(d.left-el):cgL('open');
   if(d.phase==='closing')return cgL('result_in',{s:Math.max(0,Math.ceil((d.result_in||0)-el))});
   if(d.phase==='spin')return cgL('drawing');return cgL('ended')}
@@ -107,16 +109,18 @@ function cgConfetti(box){for(let i=0;i<26;i++){const c=document.createElement('i
 function chatGame(d){
   if(GAMEQ==='0'||!d||!d.kind){CGS=null;CG.classList.remove('on');CG.innerHTML='';CGLAST='';return}
   const fresh=!CGS||CGS.kind!==d.kind;const wasDone=CGS&&(CGS.phase==='done');
-  if(d.phase==='spin'&&!(CGS&&CGS.phase==='spin'))CGSPIN0=performance.now();
-  CGS=d;CGT0=performance.now();
+  const op=CGS&&CGS.kind===d.kind?CGS.phase:'',age=(d.age||0)*1000;      // age: this page opened later than the game
+  if(d.phase==='spin'&&!(CGS&&CGS.phase==='spin'))CGSPIN0=performance.now()-age;
+  CGS=d;CGT0=performance.now()-age;
+  if(CGX[d.kind]){CGLAST='';return cgPlay(d,fresh,op)}
   const fa=d.lab&&d.lab.fa, dir=fa?'rtl':'ltr', raf=d.kind==='raffle', done=d.phase==='done';
   let h='<div class="cgh"><span class="cgt">'+(raf?'🎁 '+cgEsc(cgL('raffle')):'📊 '+cgEsc(cgL('poll')))+
     '</span><span class="cgp"></span></div>';
   if(!raf){
     if(d.question)h+='<div class="cgq" dir="auto">'+cgEsc(d.question)+'</div>';
     (d.options||[]).forEach((o,i)=>{const pct=d.total?o.n/d.total*100:0;
-      h+='<div class="cgo'+(o.win?' w':'')+'" style="--oc:'+CGCOL[i%6]+'"><i style="width:'+(o.n?Math.max(3,pct):0)+'%"></i><span><b dir="auto">'+
-        (o.win?'🏆 ':'')+cgNum(i+1)+'&nbsp;&nbsp;'+cgEsc(o.text)+'</b><em>'+cgNum(o.pct+'%  ·  '+o.n)+'</em></span></div>'});
+      h+='<div class="cgo'+(o.win?' w':'')+'" style="--oc:'+CGCOL[i%6]+'"><i style="width:'+(o.n?Math.max(3,pct):0)+'%"></i><span><b>'+
+        (o.win?'🏆 ':'')+cgNum(i+1)+'&nbsp;&nbsp;'+cgU(o.text)+'</b><em>'+cgNum(o.pct+'%  ·  '+o.n)+'</em></span></div>'});
     let f;const n=(d.options||[]).length;
     if(done){f=d.total?cgL('votes',{n:d.total}):cgL('no_votes');if(d.tie)f+='  ·  '+cgL('tie')}
     else f=cgL('type_nums',{nums:Array.from({length:n},(_,i)=>i+1).join(', ')})+'  ·  '+cgL('votes',{n:d.total});
@@ -145,7 +149,7 @@ function chatGame(d){
     else CG.innerHTML=box}
   if(done&&!wasDone&&key!==CGLAST&&(d.winner!=null)){const b=CG.firstChild;b.classList.add('win');cgConfetti(b)}
   CGLAST=key;CG.classList.add('on');cgTick()}
-function cgTick(){if(!CGS)return;const p=CG.querySelector('.cgp');if(p){p.textContent=cgNum(cgStatus());
+function cgTick(){if(!CGS)return;if(CGX[CGS.kind]&&CGX[CGS.kind].tick)CGX[CGS.kind].tick(CGS);const p=CG.querySelector('.cgp');if(p){p.textContent=cgNum(cgStatus());
     p.classList.toggle('hot',CGS.phase==='open'&&CGS.left!=null&&CGS.left-cgEl()<=10)}
   const cl=CG.querySelector('.cgcl');if(cl){const t=(CGS.claim_left||0)-cgEl();
     cl.textContent=cgNum(t>0?cgL('say',{t:cgFmt(t)}):cgL('waiting'))}}
@@ -155,3 +159,5 @@ setInterval(cgTick,250);
   requestAnimationFrame(cgSpin)})();
 if(typeof cfg!=='undefined'&&cfg)cgRestyle();
 """
+CHATGAME_CSS += PLAY_CSS
+CHATGAME_JS = CHATGAME_JS.replace("function cgEsc(", PLAY_JS + "\nfunction cgEsc(", 1)      # before its first use

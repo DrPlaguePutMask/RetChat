@@ -1,5 +1,6 @@
-"""Chat games in the app: the Games tab (set up and run a poll / raffle), the game box shown in the chat
-pane and the overlay, and the glue that feeds chat into :mod:`games` and sends the box to the OBS page.
+"""Chat games in the app: the game box shown in the chat pane and the overlay, and the glue that feeds chat into
+:mod:`games`, runs what a game wants done and sends the box to the OBS page.  The Games tab is games_tab.py, the box of
+the bigger games is drawn by game_draw.py.
 
 The app only needs a few small hooks (see app.py): create ``GamesController(self)`` before building the
 window, add ``.tab`` as a tab and ``.panel`` to the chat pane, call ``on_message`` / ``on_delete``,
@@ -10,15 +11,19 @@ from __future__ import annotations
 
 import math
 import time
-from typing import List, Optional
+import zlib
+from pathlib import Path
+from typing import Optional
 
 from PyQt6.QtCore import QObject, QRect, QRectF, Qt, QTimer
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                             QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtWidgets import QSizePolicy, QWidget
 
+import game_art
+import game_draw
 import games as G
 import i18n
+from game_text import EMOJI, LAB, NAMES, lab, num
 from i18n import T
 
 # ── Persian text for everything in this file (added to i18n.FA, so translate_tree and T() find it) ──
@@ -153,7 +158,8 @@ def labels() -> dict:
             "votes": T("{n} votes"), "entered": T("{n} entered"), "type_word": T("Type {word} to join"),
             "luck": T("Subs & VIPs: 2 tickets"), "tie": T("Tie – picked at random"), "no_votes": T("No votes"),
             "no_one": T("No one joined"), "winner": T("Winner"), "say": T("Say something in chat! {t}"),
-            "waiting": T("Waiting for the winner…"), "fa": i18n.LANG == "fa"}
+            "waiting": T("Waiting for the winner…"), "fa": i18n.LANG == "fa",
+            **{"t_" + k: T(v) for k, v in NAMES.items()}, **{k: T(v) for k, v in LAB.items()}}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -171,6 +177,7 @@ class GamePanel(QWidget):
         self.look: Optional[dict] = None         # game_look.spec – the chat theme's look ("Follow the chat theme")
         self._t0 = time.time()                  # when the state arrived (timers count down from it)
         self._done_at = 0.0
+        self.boss_pm: Optional[QPixmap] = None
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self._timer = QTimer(self)
@@ -192,6 +199,11 @@ class GamePanel(QWidget):
             return pr._c(L[key])
         return QColor({"poll": POLL_COLOR, "raffle": RAFFLE_COLOR, "win": WIN_COLOR, "text": "#ffffff",
                        "muted": "#aab0c3"}[key])
+
+    def _accent(self, kind: str) -> QColor:
+        if self.look or kind in ("poll", "raffle"):
+            return self._c(kind if kind in ("poll", "raffle") else game_draw.THEME_ACCENT.get(kind, "poll"))
+        return QColor(game_art.COLORS[kind])
 
     def _opt(self, i: int) -> QColor:
         if self.look:
@@ -252,15 +264,19 @@ class GamePanel(QWidget):
         old = self.state
         self.state = st
         self._t0 = time.time()
+        if st and st["kind"] in game_draw.DRAW:
+            game_draw.new_state(self, old, st)
         if not st:
             self._timer.stop()
             self.hide()
             return
-        if st.get("phase") == "done" and not (old and old.get("phase") == "done" and old.get("kind") == st.get("kind")):
+        end = ("done", "land")
+        if st.get("phase") in end and st["kind"] != "board" and \
+                not (old and old.get("phase") in end and old.get("kind") == st.get("kind")):
             self._done_at = time.time()           # a fresh result: glow for a moment
         if st.get("phase") == "spin" and not (old and old.get("phase") == "spin"):
             self._spin_t0 = time.time()
-        self._timer.start(33 if st.get("phase") == "spin" or self._glowing() else 250)
+        self._timer.start(33 if self._fast() else 250)
         self.setFixedHeight(self._layout(None, max(200, self.width())))
         self.show()
         self.update()
@@ -271,11 +287,15 @@ class GamePanel(QWidget):
     def _glowing(self) -> bool:
         return time.time() - self._done_at < 2.4
 
+    def _fast(self) -> bool:
+        st = self.state or {}
+        return st.get("phase") == "spin" or self._glowing() or game_draw.wants_frames(self, st)
+
     def _tick(self):
         st = self.state
         if not st:
             return
-        fast = st.get("phase") == "spin" or self._glowing()
+        fast = self._fast()
         if fast != (self._timer.interval() == 33):
             self._timer.setInterval(33 if fast else 250)
         self.update()
@@ -309,6 +329,10 @@ class GamePanel(QWidget):
     def _status(self, st: dict) -> str:
         el = self._elapsed()
         ph = st.get("phase")
+        if st["kind"] in game_draw.DRAW:
+            own = game_draw.status(self, st)
+            if own is not None:
+                return own
         if ph == "open":
             return fmt_secs(st["left"] - el) if st.get("left") is not None else T("Open")
         if ph == "closing":
@@ -320,8 +344,9 @@ class GamePanel(QWidget):
     def _layout(self, p: Optional[QPainter], width: int) -> int:
         """Lay out (and with a painter, draw) the box. Returns its height."""
         st = self.state or {}
-        raffle = st.get("kind") == "raffle"
-        acc = self._c("raffle" if raffle else "poll")
+        kind = st.get("kind", "poll")
+        raffle = kind == "raffle"
+        acc = self._accent(kind)
         rtl = self._rtl()
         # AlignAbsolute: in right-to-left mode Qt would otherwise swap left and right a second time
         ab = Qt.AlignmentFlag.AlignAbsolute
@@ -336,13 +361,15 @@ class GamePanel(QWidget):
         # header: "📊 POLL" ··· timer pill
         f = self._font(12, True)
         fm = QFontMetrics(f)
-        title = ("🎁  " + T("RAFFLE")) if raffle else ("📊  " + T("POLL"))
+        title = EMOJI[kind] + "  " + (T("RAFFLE") if raffle else T("POLL") if kind == "poll" else T(NAMES[kind]))
         status = _fa_digits(self._status(st))
         sw = fm.horizontalAdvance(status) + 18
         if p is not None:
             p.setFont(f)
             p.setPen(acc)
-            p.drawText(QRect(x0, y, w - sw - 8, fm.height() + 6), start | Qt.AlignmentFlag.AlignVCenter, title)
+            p.drawText(QRect(x0 + (sw + 8 if rtl else 0), y, w - sw - 8, fm.height() + 6),
+                       start | Qt.AlignmentFlag.AlignVCenter, title)
+        if p is not None and status:
             pill = QRectF(x0 if rtl else x0 + w - sw, y, sw, fm.height() + 6)
             pp = QPainterPath()
             pp.addRoundedRect(pill, pill.height() / 2, pill.height() / 2)
@@ -352,6 +379,8 @@ class GamePanel(QWidget):
                      QColor("#c81e1e") if urgent else self._c("text"))
             p.drawText(pill, Qt.AlignmentFlag.AlignCenter, status)
         y += fm.height() + 6 + 8
+        if kind in game_draw.DRAW:
+            return game_draw.draw(self, p, st, x0, y, w, acc) + P
         y = self._raffle(p, st, x0, y, w, start, end_, acc) if raffle else self._poll(p, st, x0, y, w, start, end_)
         return y + P
 
@@ -477,7 +506,11 @@ class GamePanel(QWidget):
             p.setPen(self._c("text"))
             p.drawText(QRect(int(xs) + 30, y, int(nw) + 2, fm.height()), Qt.AlignmentFlag.AlignVCenter,
                        fm.elidedText(wn["user"], Qt.TextElideMode.ElideRight, int(nw) + 2))
-        y += fm.height() + 6
+        return self._claim(p, st, x0, y + fm.height() + 6, w)
+
+    def _claim(self, p, st, x0, y, w) -> int:
+        """What the winner said in chat, or how long they still have to say something."""
+        small = self._font(12)
         claim = st.get("claim") or []
         if claim:
             for c in claim[-2:]:
@@ -492,459 +525,6 @@ class GamePanel(QWidget):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# The Games tab
-# ══════════════════════════════════════════════════════════════════════════════
-
-def _label(text="", obj=None, muted=False) -> QLabel:
-    lb = QLabel(text)
-    if obj:
-        lb.setObjectName(obj)
-    if muted:
-        lb.setProperty("muted", True)
-    return lb
-
-
-def _button(text, cb=None, obj=None, tip=None) -> QPushButton:
-    b = QPushButton(text)
-    if obj:
-        b.setObjectName(obj)
-    if tip:
-        b.setToolTip(tip)
-    if cb:
-        b.clicked.connect(cb)
-    b.setCursor(Qt.CursorShape.PointingHandCursor)
-    return b
-
-
-def _secs_box(lo: int, hi: int, val: int, zero_text: str = "") -> QSpinBox:
-    s = QSpinBox()
-    s.setRange(lo, hi)
-    s.setSuffix(" s")
-    if zero_text:
-        s.setSpecialValueText(zero_text)
-    s.setValue(val)
-    return s
-
-
-class GamesTab(QWidget):
-    def __init__(self, ctl: "GamesController"):
-        super().__init__()
-        self.ctl = ctl
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 12, 0, 0)
-        sa = QScrollArea()
-        sa.setWidgetResizable(True)
-        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        inner = QWidget()
-        inner.setObjectName("scrollInner")
-        sa.setWidget(inner)
-        sa.viewport().setAutoFillBackground(False)
-        outer.addWidget(sa)
-        v = QVBoxLayout(inner)
-        v.setContentsMargins(0, 0, 6, 0)
-        v.setSpacing(8)
-
-        intro = _label("Viewers play by typing in chat. Rounds are open for a while and everyone who answers in "
-                       "time counts, so chat delay doesn't matter.", muted=True)
-        intro.setWordWrap(True)
-        v.addWidget(intro)
-
-        # which game
-        r = QHBoxLayout()
-        self.poll_btn = _button("📊  Poll", lambda: self._pick("poll"))
-        self.raffle_btn = _button("🎁  Raffle", lambda: self._pick("raffle"))
-        for b in (self.poll_btn, self.raffle_btn):
-            b.setCheckable(True)
-            b.setMinimumHeight(34)
-            r.addWidget(b, 1)
-        v.addLayout(r)
-
-        # ── poll setup ──
-        self.poll_card = QFrame()
-        self.poll_card.setObjectName("card")
-        pv = QVBoxLayout(self.poll_card)
-        pv.setContentsMargins(12, 10, 12, 12)
-        pv.setSpacing(6)
-        pv.addWidget(_label("Question", "h2"))
-        self.question = QLineEdit()
-        self.question.setPlaceholderText("e.g. Which map next?")
-        self.question.setMaxLength(140)
-        pv.addWidget(self.question)
-        pv.addWidget(_label("Options", "h2"))
-        self.opt_lay = QVBoxLayout()
-        self.opt_lay.setSpacing(4)
-        pv.addLayout(self.opt_lay)
-        self.opt_rows: List[tuple] = []
-        self.add_opt_btn = _button("+  Add option", lambda: self._add_option())
-        pv.addWidget(self.add_opt_btn, 0, Qt.AlignmentFlag.AlignLeft)
-        r = QHBoxLayout()
-        r.addWidget(_label("Time", muted=True))
-        self.poll_secs = _secs_box(0, 3600, 60, "until I end it")
-        r.addWidget(self.poll_secs)
-        r.addStretch()
-        pv.addLayout(r)
-        self.poll_err = _label("")
-        self.poll_err.setStyleSheet("color:#ff8a8a; font-size:12px;")
-        self.poll_err.hide()
-        pv.addWidget(self.poll_err)
-        self.poll_start = _button("▶  Start poll", self._start_poll, "primary")
-        self.poll_start.setMinimumHeight(34)
-        pv.addWidget(self.poll_start)
-        v.addWidget(self.poll_card)
-
-        # ── raffle setup ──
-        self.raffle_card = QFrame()
-        self.raffle_card.setObjectName("card")
-        rv = QVBoxLayout(self.raffle_card)
-        rv.setContentsMargins(12, 10, 12, 12)
-        rv.setSpacing(6)
-        r = QHBoxLayout()
-        r.addWidget(_label("Word to join", "h2"))
-        self.raffle_word = QLineEdit("!join")
-        self.raffle_word.setMaxLength(30)
-        r.addWidget(self.raffle_word, 1)
-        rv.addLayout(r)
-        r = QHBoxLayout()
-        r.addWidget(_label("Time", muted=True))
-        self.raffle_secs = _secs_box(0, 3600, 120, "until I end it")
-        r.addWidget(self.raffle_secs)
-        r.addStretch()
-        rv.addLayout(r)
-        self.raffle_luck = QCheckBox("Subscribers and VIPs get 2 tickets")
-        rv.addWidget(self.raffle_luck)
-        self.raffle_start = _button("▶  Start raffle", self._start_raffle, "primary")
-        self.raffle_start.setMinimumHeight(34)
-        rv.addWidget(self.raffle_start)
-        v.addWidget(self.raffle_card)
-
-        # ── what is running now ──
-        v.addWidget(_label("Now", "h2"))
-        now = QFrame()
-        now.setObjectName("card")
-        nv = QVBoxLayout(now)
-        nv.setContentsMargins(12, 10, 12, 10)
-        self.now_lbl = _label("No game running.", muted=True)
-        self.now_lbl.setWordWrap(True)
-        self.now_lbl.setProperty("noTranslate", True)
-        nv.addWidget(self.now_lbl)
-        r = QGridLayout()
-        r.setSpacing(6)
-        self.end_btn = _button("⏹  End now", ctl.end_now, None,
-                               "End the round now. Late messages still count for a few seconds (the delay below).")
-        self.reroll_btn = _button("🎲  Draw again", ctl.reroll, None,
-                                  "Pick another winner (the previous winners are left out)")
-        self.cancel_btn = _button("✕  Cancel", ctl.cancel, "danger", "Stop the game without a result")
-        self.hide_btn = _button("👁  Hide", ctl.hide, None, "Hide the game box from the app, overlay and OBS")
-        for i, b in enumerate((self.end_btn, self.reroll_btn, self.hide_btn, self.cancel_btn)):
-            r.addWidget(b, i // 2, i % 2)
-        nv.addLayout(r)
-        v.addWidget(now)
-
-        # ── settings ──
-        v.addWidget(_label("Settings", "h2"))
-        sc = QFrame()
-        sc.setObjectName("card")
-        sv = QVBoxLayout(sc)
-        sv.setContentsMargins(12, 10, 12, 12)
-        sv.setSpacing(6)
-        self.mods_cb = QCheckBox("Moderators can run games from chat")
-        sv.addWidget(self.mods_cb)
-        self.merge_cb = QCheckBox("Same name on different sites = one person")
-        self.merge_cb.setToolTip("On: someone called Ali on Twitch and Ali on Kick get one vote / one ticket together.")
-        sv.addWidget(self.merge_cb)
-        gl = _label("Chat delay per site (seconds)", muted=True)
-        gl.setToolTip("After a round ends, messages from that site still count for this long, because its chat "
-                      "arrives later than the video.")
-        sv.addWidget(gl)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        self.grace_boxes = {}
-        for i, pf in enumerate(G.PLATFORMS):
-            lb = _label(PLATFORM_NAMES[pf])
-            lb.setProperty("noTranslate", True)
-            box = QSpinBox()
-            box.setRange(0, 60)
-            box.setValue(G.DEFAULT_GRACE[pf])
-            box.setToolTip(gl.toolTip())
-            grid.addWidget(lb, i // 2, (i % 2) * 2)
-            grid.addWidget(box, i // 2, (i % 2) * 2 + 1)
-            self.grace_boxes[pf] = box
-        grid.setColumnStretch(4, 1)
-        sv.addLayout(grid)
-        r = QHBoxLayout()
-        r.addWidget(self._wrapping("Result stays on screen"), 1)
-        self.hide_after = _secs_box(0, 3600, 60, "until hidden")
-        r.addWidget(self.hide_after)
-        r.addStretch()
-        sv.addLayout(r)
-        r = QHBoxLayout()
-        r.addWidget(self._wrapping("Winner has this long to answer in chat"), 1)
-        self.claim_secs = _secs_box(0, 900, 120)
-        r.addWidget(self.claim_secs)
-        r.addStretch()
-        sv.addLayout(r)
-        r = QHBoxLayout()
-        r.addWidget(self._wrapping("Show the game in"), 1)
-        self.show_app = QCheckBox("App")
-        self.show_overlay = QCheckBox("Overlay")
-        self.show_obs = QCheckBox("OBS")
-        for c in (self.show_app, self.show_overlay, self.show_obs):
-            r.addWidget(c)
-        r.addStretch()
-        sv.addLayout(r)
-        self.follow_cb = QCheckBox("Follow the chat theme")
-        self.follow_cb.setToolTip("On: the game box takes the chat theme's look – its card shape, colours, texture "
-                                  "and font – in the app, overlay and OBS.\nOff: the classic dark game box.")
-        sv.addWidget(self.follow_cb)
-        ol = _label("OBS: the game box is on the \"Chat + bars\" page, or use the \"Game\" link (OBS tab) "
-                    "for a separate source.", muted=True)
-        ol.setWordWrap(True)
-        sv.addWidget(ol)
-        v.addWidget(sc)
-
-        # how viewers play – and every moderator command, plainly listed (from games.GameManager's command lists)
-        def card(title):
-            fr = QFrame()
-            fr.setObjectName("cmdCard")
-            fr.setStyleSheet("QFrame#cmdCard{background:#151926;border:1px solid #2a3042;border-radius:10px}"
-                             "QFrame#cmdCard QLabel{background:transparent;border:none}")
-            cv = QVBoxLayout(fr)
-            cv.setContentsMargins(10, 8, 10, 10)
-            cv.setSpacing(6)
-            t = _label(title)
-            t.setStyleSheet("font-weight:700;font-size:13px;color:#e6e8ef")
-            cv.addWidget(t)
-            v.addWidget(fr)
-            return cv
-        cv = card(T("🎮 How viewers play"))
-        how = _label(T("Poll: type the number (1, 2 …) or the option name. The last vote counts.") + chr(10) +
-                     T("Raffle: type the word (e.g. !join) once."), muted=True)
-        how.setWordWrap(True)
-        cv.addWidget(how)
-        cv = card(T("🛡 Moderator commands (in chat)"))
-        note = _label(T("Moderators (and you) can run the games by typing these in chat – on any site. "
-                        "Turn it off above with \"Moderators can run games from chat\"."), muted=True)
-        note.setWordWrap(True)
-        cv.addWidget(note)
-        M = G.GameManager
-        rows = [
-            (M.POLL_CMDS, T("Start a poll – optional time, the question, then options split by |"),
-             "!poll 60 Best map? | Dust | Mirage | Inferno"),
-            (M.RAFFLE_CMDS, T("Start a raffle – optional join word and time"), "!raffle !join 2m"),
-            (M.END_CMDS, T("End the poll now / draw the raffle winner now"), "!end"),
-            (M.REROLL_CMDS, T("Raffle: draw another winner"), "!reroll"),
-            (M.CANCEL_CMDS, T("Stop the game without a result"), "!cancel"),
-        ]
-        html = ["<table cellspacing='0' cellpadding='4' style='width:100%'>"]
-        for cmds, what, ex in rows:
-            names = " · ".join(f"<code style='color:#ffd36a'>{c}</code>" for c in cmds)
-            html.append(f"<tr><td style='padding-top:6px'><b>{names}</b><br>"
-                        f"<span style='color:#c5c9d8'>{what}</span><br>"
-                        f"<span style='color:#8b90a5'>{T('Example')}:</span> "
-                        f"<code style='color:#9be38f'>{ex}</code></td></tr>")
-        html.append("</table>")
-        cmds_lbl = QLabel("".join(html))
-        cmds_lbl.setWordWrap(True)
-        cmds_lbl.setTextFormat(Qt.TextFormat.RichText)
-        cmds_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        cmds_lbl.setProperty("noTranslate", True)
-        cv.addWidget(cmds_lbl)
-        tip = _label(T("Time: a number of seconds (60) or minutes (2m). Without a time the default above is used."),
-                     muted=True)
-        tip.setWordWrap(True)
-        cv.addWidget(tip)
-        v.addStretch()
-
-        for _ in range(2):
-            self._add_option()
-        self._pick("poll")
-        # settings → manager as they change
-        self.mods_cb.toggled.connect(lambda on: ctl.set_setting("mods_control", on))
-        self.merge_cb.toggled.connect(lambda on: ctl.set_setting("merge_names", on))
-        for pf, box in self.grace_boxes.items():
-            box.valueChanged.connect(lambda val, pf=pf: ctl.set_grace(pf, val))
-        self.hide_after.valueChanged.connect(lambda val: ctl.set_setting("hide_after", val))
-        self.claim_secs.valueChanged.connect(lambda val: ctl.set_setting("claim_secs", val))
-        self.show_app.toggled.connect(lambda on: ctl.set_setting("show_app", on))
-        self.show_overlay.toggled.connect(lambda on: ctl.set_setting("show_overlay", on))
-        self.show_obs.toggled.connect(lambda on: ctl.set_setting("show_obs", on))
-        self.follow_cb.toggled.connect(ctl.set_follow)
-
-    @staticmethod
-    def _wrapping(text: str) -> QLabel:
-        lb = _label(text, muted=True)
-        lb.setWordWrap(True)
-        lb.setMinimumWidth(60)
-        return lb
-
-    # ── options ───────────────────────────────────────────────────────────────
-    def _add_option(self, text: str = "", key: str = ""):
-        if len(self.opt_rows) >= G.MAX_OPTIONS:
-            return
-        row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(4)
-        num = _label(str(len(self.opt_rows) + 1))
-        num.setFixedWidth(16)
-        num.setProperty("noTranslate", True)
-        h.addWidget(num)
-        ed = QLineEdit(text)
-        ed.setMaxLength(60)
-        ed.setPlaceholderText(T("Option {n}").format(n=len(self.opt_rows) + 1))
-        ed.setProperty("noTranslate", True)
-        h.addWidget(ed, 1)
-        key_ed = QLineEdit(key)
-        key_ed.setPlaceholderText(T("Key (optional)"))
-        key_ed.setToolTip(T("When this option wins, RetChat presses this key (e.g. F2). Leave empty for none."))
-        key_ed.setMaxLength(30)
-        key_ed.setFixedWidth(84)
-        key_ed.setProperty("noTranslate", True)
-        h.addWidget(key_ed, 1)
-        rm = _button("✕", None, "ghost", T("Remove this option"))
-        rm.setProperty("noTranslate", True)
-        rm.clicked.connect(lambda: self._remove_option(row))
-        h.addWidget(rm)
-        self.opt_lay.addWidget(row)
-        self.opt_rows.append((row, num, ed, key_ed, rm))
-        self._renumber()
-
-    def _remove_option(self, row: QWidget):
-        if len(self.opt_rows) <= 2:
-            for r in self.opt_rows:
-                if r[0] is row:
-                    r[2].clear()
-                    r[3].clear()
-            return
-        self.opt_rows = [r for r in self.opt_rows if r[0] is not row]
-        row.setParent(None)
-        row.deleteLater()
-        self._renumber()
-
-    def _renumber(self):
-        for i, (_, num, ed, _k, rm) in enumerate(self.opt_rows):
-            num.setText(str(i + 1))
-            ed.setPlaceholderText(T("Option {n}").format(n=i + 1))
-            rm.setEnabled(len(self.opt_rows) > 2)
-        self.add_opt_btn.setEnabled(len(self.opt_rows) < G.MAX_OPTIONS)
-
-    def _pick(self, kind: str):
-        self.poll_btn.setChecked(kind == "poll")
-        self.raffle_btn.setChecked(kind == "raffle")
-        self.poll_btn.setObjectName("primary" if kind == "poll" else "")
-        self.raffle_btn.setObjectName("primary" if kind == "raffle" else "")
-        for b in (self.poll_btn, self.raffle_btn):
-            b.style().unpolish(b)
-            b.style().polish(b)
-        self.poll_card.setVisible(kind == "poll")
-        self.raffle_card.setVisible(kind == "raffle")
-
-    # ── start ─────────────────────────────────────────────────────────────────
-    def poll_form(self):
-        opts = [ed.text().strip() for _, _, ed, _, _ in self.opt_rows]
-        keys = [k.text().strip() for _, _, _, k, _ in self.opt_rows]
-        return self.question.text().strip(), opts, keys, self.poll_secs.value()
-
-    def _start_poll(self):
-        q, opts, keys, secs = self.poll_form()
-        pairs = [(o, k) for o, k in zip(opts, keys) if o]
-        err = ""
-        if len(pairs) < 2:
-            err = T("Write at least two options.")
-        else:
-            from input_sender import parse_key
-            for _, k in pairs:
-                if k:
-                    try:
-                        parse_key(k)
-                    except Exception:
-                        err = T("Unknown key: {k}").format(k=k)
-                        break
-        self.poll_err.setText(err)
-        self.poll_err.setVisible(bool(err))
-        if not err:
-            self.ctl.start_poll(q, [o for o, _ in pairs], secs, [k for _, k in pairs])
-
-    def _start_raffle(self):
-        word = self.raffle_word.text().strip() or "!join"
-        self.raffle_word.setText(word)
-        self.ctl.start_raffle(word, self.raffle_secs.value(), self.raffle_luck.isChecked())
-
-    # ── settings in / out ─────────────────────────────────────────────────────
-    def load(self, s: dict):
-        widgets = (self.mods_cb, self.merge_cb, self.hide_after, self.claim_secs, self.show_app,
-                   self.show_overlay, self.show_obs, self.follow_cb, *self.grace_boxes.values())
-        for w in widgets:
-            w.blockSignals(True)
-        self.mods_cb.setChecked(bool(s.get("mods_control", True)))
-        self.merge_cb.setChecked(bool(s.get("merge_names", True)))
-        for pf, box in self.grace_boxes.items():
-            box.setValue(int(s.get("grace", {}).get(pf, G.DEFAULT_GRACE[pf])))
-        self.hide_after.setValue(int(s.get("hide_after", 60)))
-        self.claim_secs.setValue(int(s.get("claim_secs", 120)))
-        self.show_app.setChecked(bool(s.get("show_app", True)))
-        self.show_overlay.setChecked(bool(s.get("show_overlay", True)))
-        self.show_obs.setChecked(bool(s.get("show_obs", True)))
-        self.follow_cb.setChecked(bool(s.get("follow_theme", True)))
-        for w in widgets:
-            w.blockSignals(False)
-        self.question.setText(str(s.get("poll_question", "")))
-        opts = list(s.get("poll_options") or ["", ""])
-        keys = list(s.get("poll_keys") or [])
-        while len(self.opt_rows) > 2:
-            self._remove_option(self.opt_rows[-1][0])
-        while len(self.opt_rows) < min(G.MAX_OPTIONS, max(2, len(opts))):
-            self._add_option()
-        for i, (_, _, ed, k, _) in enumerate(self.opt_rows):
-            ed.setText(str(opts[i]) if i < len(opts) else "")
-            k.setText(str(keys[i]) if i < len(keys) else "")
-        self.poll_secs.setValue(int(s.get("poll_secs", 60)))
-        self.raffle_word.setText(str(s.get("raffle_word", "!join")) or "!join")
-        self.raffle_secs.setValue(int(s.get("raffle_secs", 120)))
-        self.raffle_luck.setChecked(bool(s.get("raffle_luck", False)))
-
-    def form(self) -> dict:
-        q, opts, keys, secs = self.poll_form()
-        return {"poll_question": q, "poll_options": opts, "poll_keys": keys, "poll_secs": secs,
-                "raffle_word": self.raffle_word.text().strip() or "!join", "raffle_secs": self.raffle_secs.value(),
-                "raffle_luck": self.raffle_luck.isChecked()}
-
-    def show_now(self, gm: G.GameManager):
-        g = gm.game
-        if g is None:
-            self.now_lbl.setText(T("No game running."))
-        else:
-            st = g.state(gm.clock())
-            name = T("Poll") if g.kind == "poll" else T("Raffle")
-            bits = [name]
-            if g.kind == "poll" and g.question:
-                bits.append(f"“{g.question}”")
-            ph = st["phase"]
-            if ph == "open":
-                bits.append(fmt_secs(st["left"]) if st.get("left") is not None else T("Open"))
-            elif ph == "closing":
-                bits.append(T("Result in {s} s…").format(s=int(math.ceil(st.get("result_in") or 0))))
-            elif ph == "spin":
-                bits.append(T("Drawing…"))
-            else:
-                bits.append(T("Ended"))
-            bits.append(T("{n} votes").format(n=st["total"]) if g.kind == "poll"
-                        else T("{n} entered").format(n=st["entries"]))
-            if g.kind == "raffle" and st.get("winner"):
-                bits.append("🏆 " + st["winner"]["user"])
-            if gm.hidden:
-                bits.append(T("(hidden)"))
-            self.now_lbl.setText(_fa_digits("  ·  ".join(bits)))
-        running = gm.running
-        self.end_btn.setEnabled(running)
-        self.cancel_btn.setEnabled(g is not None)
-        self.hide_btn.setEnabled(g is not None and not gm.hidden)
-        self.reroll_btn.setVisible(g is not None and g.kind == "raffle")
-        self.reroll_btn.setEnabled(g is not None and g.kind == "raffle" and g.phase == "done"
-                                   and len(getattr(g, "winners", [])) < len(getattr(g, "entries", {})))
-
-
-# ══════════════════════════════════════════════════════════════════════════════
 # Glue
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -953,15 +533,22 @@ class GamesController(QObject):
 
     def __init__(self, app):
         super().__init__(app)
+        from games_tab import GamesTab
+        from points import Points
         self.app = app
-        self.gm = G.GameManager()
+        self.gm = G.GameManager(points=Points(Path.home() / ".retchat2_points.json"))
         self.panel = GamePanel()
         self.overlay_panel: Optional[GamePanel] = None
-        self.tab = GamesTab(self)
-        self.tab.load(self.gm.settings)
+        self._save_soon = QTimer(self)
+        self._save_soon.setSingleShot(True)
+        self._save_soon.setInterval(1500)
+        self._save_soon.timeout.connect(self.save)
+        self._art = ""                              # where the OBS page finds the boss's picture
         self._dirty = True
         self._last_sig = None
-        self._last_obs = 0.0
+        self._points_saved = 0.0
+        self.tab = GamesTab(self)
+        self.tab.load(self.gm.settings)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(200)
@@ -969,6 +556,12 @@ class GamesController(QObject):
     # ── hooks the main window calls ───────────────────────────────────────────
     def on_message(self, msg: dict):
         try:
+            if msg.get("event") == "donate" and not msg.get("history"):
+                from bindings import donation_of
+                don = donation_of(msg)
+                if don:
+                    self._handle(self.gm.on_donation((msg.get("username") or "").strip(), don, bool(msg.get("test"))))
+                return
             self._handle(self.gm.on_message(msg))
         except Exception as exc:                    # a game must never break the chat
             self._log(f"✗ games: {exc}", error=True)
@@ -980,6 +573,7 @@ class GamesController(QObject):
     def attach_overlay(self, overlay):
         """Put a game box in the overlay, under its trigger bars."""
         self.overlay_panel = GamePanel()
+        self.overlay_panel.boss_pm = self.panel.boss_pm
         lay = overlay.layout()
         idx = lay.indexOf(overlay.progress)
         lay.insertWidget(idx + 1 if idx >= 0 else 1, self.overlay_panel)
@@ -992,6 +586,7 @@ class GamesController(QObject):
 
     def to_cfg(self) -> dict:
         self.gm.settings.update(self.tab.form())
+        self.gm.points.save()
         return self.gm.to_cfg()
 
     def load_cfg(self, cfg: dict):
@@ -1000,10 +595,54 @@ class GamesController(QObject):
         self._dirty = True
         self.restyle()
 
+    # ── what the tab asks ─────────────────────────────────────────────────────
+    def triggers(self) -> list:
+        return list(self.app.bm.ordered())
+
+    def triggers_on(self) -> bool:
+        return bool(getattr(self.app, "triggers_on", True))
+
+    def sites(self) -> tuple:
+        self._platforms()
+        return self.gm.platforms
+
+    def save(self):
+        try:
+            self.app.save_settings()
+        except Exception:
+            pass
+
     # ── tab actions ───────────────────────────────────────────────────────────
+    def start(self, kind: str, word: str = "", hint: str = ""):
+        gm = self.gm
+        self._platforms()
+        gm.settings.update(self.tab.form())
+        s = gm.settings
+        self._prepare(kind)
+        try:
+            if kind == "poll":
+                self.start_poll(s["poll_question"], s["poll_options"], s["poll_secs"], s["poll_keys"])
+                return
+            if kind == "raffle":
+                self.start_raffle(s["raffle_word"], s["raffle_secs"], s["raffle_luck"])
+                return
+            if kind == "predict":
+                names = [o or T(d) for o, d in zip(s["pred_options"], ("Yes", "No"))]
+                gm.start_predict(s["pred_question"], names, s["pred_secs"])
+            elif kind == "word":
+                gm.start_word(word, hint)
+            else:
+                getattr(gm, "start_" + kind)()
+        except ValueError as exc:
+            self._log(f"✗ {T(NAMES[kind])}: {exc}", error=True)
+            return
+        self._log(T("🎮 {game} started").format(game=T(NAMES[kind])))
+        self._changed()
+
     def start_poll(self, q, opts, secs, keys):
         self._platforms()
-        g = self.gm.start_poll(q, opts, secs, keys)
+        pairs = [(o, k) for o, k in zip(opts, list(keys or []) + [""] * len(opts)) if str(o).strip()]
+        g = self.gm.start_poll(q, [o for o, _ in pairs], secs, [k for _, k in pairs])
         self._log(T("📊 Poll started: {q}").format(q=g.question or " / ".join(g.options)))
         self._changed()
 
@@ -1012,6 +651,19 @@ class GamesController(QObject):
         g = self.gm.start_raffle(word, secs, luck)
         self._log(T("🎁 Raffle started – type {w}").format(w=g.word))
         self._changed()
+
+    def show_board(self):
+        if self.gm.can_start("board"):
+            self.gm.show_board()
+            self._changed()
+
+    def spin(self):
+        if self.gm.spin(T("The streamer")):
+            self._changed()
+
+    def settle(self, i: int):
+        if self.gm.settle(i):
+            self._changed()
 
     def end_now(self):
         self._platforms()
@@ -1027,13 +679,19 @@ class GamesController(QObject):
         self._changed()
 
     def hide(self):
-        self.gm.hide()
+        self.gm.show() if self.gm.hidden else self.gm.hide()
         self._changed()
+
+    def reset_points(self):
+        self.gm.points.reset()
+        self.gm.points.save()
 
     def set_setting(self, key, value):
         self.gm.settings[key] = value
-        self._dirty = True
-        self._last_sig = None
+        if key.startswith("show_") or key in ("hide_after", "wheel_quiet"):
+            self._dirty = True
+            self._last_sig = None
+        self._save_soon.start()
 
     # ── look ──────────────────────────────────────────────────────────────────
     def look(self) -> Optional[dict]:
@@ -1047,15 +705,33 @@ class GamesController(QObject):
             self._log(f"✗ game look: {exc}", error=True)
             return None
 
+    def _panels(self) -> list:
+        return [x for x in (self.panel, self.overlay_panel) if x is not None]
+
     def restyle(self):
         """The chat theme changed (or the switch did): redraw the game boxes in the new look."""
         lk = self.look()
+        if self.gm.game is not None and self.gm.game.kind == "boss":
+            self._boss_art()
         self.panel.set_look(lk)
         if self.overlay_panel is not None:
             try:
                 self.overlay_panel.set_look(lk)
             except RuntimeError:
                 self.overlay_panel = None
+
+    def _boss_art(self):
+        """The boss's picture for the app, the overlay and the OBS page."""
+        own = self.gm.settings.get("boss_theme", True)
+        img = game_art.boss_image(self.app.style_ if own else None)
+        for x in self._panels():
+            x.boss_pm = QPixmap.fromImage(img)
+        try:
+            data = game_art.png(img)
+            self.app.obs.game_art["boss"] = data
+            self._art = f"/gameart/boss?v={zlib.crc32(data):x}"
+        except Exception:
+            self._art = ""
 
     def set_follow(self, on: bool):
         self.set_setting("follow_theme", bool(on))
@@ -1071,15 +747,24 @@ class GamesController(QObject):
         g = self.gm.game
         if g is not None and g.phase == "open":
             g.grace[pf] = float(val)
+        self._save_soon.start()
 
     # ── inside ────────────────────────────────────────────────────────────────
+    def _prepare(self, kind: str):
+        """What a game needs to know before it starts."""
+        s = self.gm.settings
+        if not s["word_lang"]:
+            s["word_lang"] = i18n.LANG
+        if kind == "wheel":
+            from bindings import DONATE_FROM
+            unit, frm = DONATE_FROM[s["wheel_from"]][2], s["wheel_from"]
+            self.gm.don_note = (lab("wheel_don", n=f"{num(format(int(s['wheel_min']), ','))} {T(unit)}") if unit else
+                                lab("wheel_don_super") if frm == "superchat" else lab("wheel_don_any"))
+
     def _changed(self):
         self._dirty = True
         self._tick()
-        try:
-            self.app.save_settings()
-        except Exception:
-            pass
+        self.save()
 
     def _platforms(self):
         """Sites with a connected channel: the result waits for the longest delay among them."""
@@ -1087,13 +772,35 @@ class GamesController(QObject):
             ps = {r.target.platform for r in self.app.rows.values() if r.state != "stopped"}
         except Exception:
             ps = set()
-        self.gm.platforms = tuple(sorted(ps))
+        self.gm.platforms = tuple(p for p in G.PLATFORMS if p in ps)
+        try:
+            self.gm.sizes = dict(self.app._viewer_totals())
+        except Exception:
+            self.gm.sizes = {}
 
     def _log(self, text, error=False):
         try:
             self.app.log_activity(text, error=error)
         except Exception:
             pass
+
+    def _do(self, item: dict, who: str, test: bool):
+        """Run a wheel item / punishment like a trigger: through the same line as donations, so two blocks never swallow
+        each other, with the same limits, breaks, countdown and Esc 5×."""
+        act = item.get("act")
+        if not act:
+            return
+        if not self.triggers_on():
+            self._log(T("⏸ Triggers are paused: “{x}” was not done").format(x=item["text"]))
+            return
+        from bindings import Binding
+        from games_tab import _same
+        b = Binding.from_dict(act)
+        live = next((t for t in self.app.bm.bindings if _same(t, b)), None)      # its newest settings, same action
+        b = Binding.from_dict((live or b).to_dict())
+        b.source, b.word, b.threshold, b.cooldown = "word", item["text"], 1, 0.0
+        self.app.line.add([b], who or lab("chat"), test)
+        self.app._line_tick()
 
     def _handle(self, events):
         for ev in events:
@@ -1108,6 +815,10 @@ class GamesController(QObject):
                     self._log(T("🔑 Poll winner → {key}").format(key=ev[1]))
                 except Exception as exc:
                     self._log(f"✗ {ev[1]}: {exc}", error=True)
+            elif kind == "landed":
+                self._log(T("🎡 The wheel landed on “{x}” ({who})").format(x=ev[1]["text"], who=ev[2] or lab("chat")))
+            elif kind == "do":
+                self._do(*ev[1:])
             elif kind == "result":
                 self._log_result(ev[1])
             elif kind == "claimed":
@@ -1117,9 +828,19 @@ class GamesController(QObject):
         if isinstance(x, str):
             return x
         what, who, arg = x
-        return {"mod_poll": T("🛡 {who} started a poll: {x}"), "mod_raffle": T("🛡 {who} started a raffle: {x}"),
-                "mod_end": T("🛡 {who} ended the game"), "mod_cancel": T("🛡 {who} cancelled the game"),
-                "mod_reroll": T("🛡 {who} drew again: {x}")}.get(what, "{who} {x}").format(who=who, x=arg)
+        fixed = {"mod_poll": T("🛡 {who} started a poll: {x}"), "mod_raffle": T("🛡 {who} started a raffle: {x}"),
+                 "mod_end": T("🛡 {who} ended the game"), "mod_cancel": T("🛡 {who} cancelled the game"),
+                 "mod_reroll": T("🛡 {who} drew again: {x}"), "mod_spin": T("🛡 {who} spun the wheel"),
+                 "mod_result": T("🛡 {who}: the result is “{x}”")}
+        if what in fixed:
+            return fixed[what].format(who=who, x=arg)
+        g = self.gm.game
+        if what in ("mod_busy", "mod_failed"):
+            name = T(NAMES.get(arg, "Game")) if what == "mod_busy" else T("Game")
+            return (T("🛡 {who} wanted to start {game}, but another game is running") if what == "mod_busy" else
+                    T("🛡 {who} could not start {game}: set it up in the Games tab first")).format(who=who, game=name)
+        return T("🛡 {who} started: {game}").format(who=who, game=T(NAMES.get(what[4:], "Game")) + (
+            f" ({arg})" if arg and g is not None and g.kind == "predict" else ""))
 
     def _log_result(self, g):
         if isinstance(g, G.Poll):
@@ -1129,12 +850,24 @@ class GamesController(QObject):
                 c = g.counts()
                 self._log(T("📊 Poll ended: “{o}” wins ({n} of {t} votes)").format(
                     o=g.options[g.winner], n=c[g.winner], t=sum(c)))
-        elif isinstance(g, G.Raffle):
+        elif g.kind == "raffle":
             if g.winner:
                 e = g.entries[g.winner]
                 self._log(T("🎁 Raffle winner: {u} ({p})").format(u=e["user"], p=PLATFORM_NAMES.get(e["platform"], e["platform"])))
             else:
                 self._log(T("🎁 Raffle ended – no one joined"))
+        elif g.kind == "race":
+            self._log(T("🏁 {u} won the race").format(u=g.entries[g.winner]["user"]) if g.winner else
+                      T("🏁 Nobody joined the race"))
+        elif g.kind == "boss":
+            self._log(T("👹 Chat beat the boss") if g.beaten else T("👹 The boss survived"))
+        elif g.kind == "war":
+            name = g.sides[g.winner] if g.winner is not None else ""
+            self._log(T("🚩 {x} won").format(x=PLATFORM_NAMES.get(name, name)) if name else T("🚩 A tie"))
+        elif g.kind == "word":
+            self._log((T("🔤 The word was “{x}” – found") if g.won else T("🔤 The word was “{x}” – not found")).format(x=g.word))
+        elif g.kind == "predict":
+            self._log(T("🔮 The result is “{x}”").format(x=g.options[g.winner]))
 
     def _tick(self):
         if self.gm.running:
@@ -1143,10 +876,13 @@ class GamesController(QObject):
             self._handle(self.gm.tick())
         except Exception as exc:
             self._log(f"✗ games: {exc}", error=True)
+        g = self.gm.game
+        if g is not getattr(self, "_known_game", None):         # a game began (from the tab or by a moderator)
+            self._known_game = g
+            if g is not None and g.kind == "boss":
+                self._boss_art()
         st = self.gm.state()
-        sig = None if st is None else (st["kind"], st["phase"], st.get("total"), st.get("entries"),
-                                        str(st.get("winner")), len(st.get("claim") or []), st.get("draws"),
-                                        tuple(o["n"] for o in st.get("options") or []))
+        sig = None if st is None else (st["kind"], st["phase"], *g.sig())
         try:
             obs_on = bool(self.app.obs_cb.isChecked())
         except Exception:
@@ -1159,6 +895,9 @@ class GamesController(QObject):
             self._dirty = False
             self._push(st)
         self.tab.show_now(self.gm)
+        if self.gm.points.dirty and time.time() - self._points_saved > 10:
+            self._points_saved = time.time()
+            self.gm.points.save()
 
     def _push(self, st=None, force=False):
         if force:
@@ -1173,7 +912,7 @@ class GamesController(QObject):
         app = self.app
         try:
             if app.obs_cb.isChecked():
-                data = dict(st, lab=labels()) if (st and s.get("show_obs", True)) else {"kind": None}
+                data = dict(st, lab=labels(), art=self._art) if (st and s.get("show_obs", True)) else {"kind": None}
                 app.obs.publish("chatgame", data)
         except Exception:
             pass

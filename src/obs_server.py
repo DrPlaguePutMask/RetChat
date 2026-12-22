@@ -55,7 +55,9 @@ class ObsServer:
         self._config: dict = {}
         self._progress: list = []
         self._viewers: dict = {}                 # last viewer counts (sent to pages that open later)
-        self._chatgame: dict = {}                # the running chat game (poll / raffle), see obs_games.py
+        self._chatgame: dict = {}                # the running chat game, see obs_games.py
+        self._chatgame_at = 0.0
+        self.game_art: Dict[str, bytes] = {}     # pictures a game shows (PNG), e.g. the boss
         self._sessions: Dict[str, aiohttp.ClientSession] = {}
         self.lan = False
         # image URLs that appeared in chat → proxy route. /img only fetches these, so the
@@ -82,6 +84,7 @@ class ObsServer:
                 app.router.add_get("/font/{key}", self._font)
                 app.router.add_get("/media/{name}", self._media_file)
                 app.router.add_get("/packs/{pid}/{name}", self._pack_file)
+                app.router.add_get("/gameart/{name}", self._game_art)
                 self._runner = web.AppRunner(app, access_log=None)
                 await self._runner.setup()
                 await web.TCPSite(self._runner, "0.0.0.0" if lan else "127.0.0.1", port).start()
@@ -128,6 +131,7 @@ class ObsServer:
                 self._viewers = data
             elif event == "chatgame":
                 self._chatgame = data if data.get("kind") else {}
+                self._chatgame_at = time.time()
             elif event == "msg":
                 data["_t"] = time.time()             # so replays know how old the message is
                 self._recent.append(data)
@@ -147,6 +151,11 @@ class ObsServer:
                 for m in self._recent:                  # replays get the picture too
                     if m.get("user_key") == data.get("user_key") and not m.get("avatar"):
                         m["avatar"] = data.get("avatar")
+            elif event == "cards":                      # what donation cards say was changed
+                new = {c["id"]: c["event"] for c in data}
+                for m in self._recent:
+                    if m.get("id") in new:
+                        m["event"] = new[m["id"]]
             elif event == "clear":
                 self._recent.clear()
             elif event == "delete":                     # moderator deleted these messages
@@ -179,7 +188,7 @@ class ObsServer:
             if self._viewers:
                 await resp.write(ev("viewers", self._viewers))
             if self._chatgame:
-                await resp.write(ev("chatgame", self._chatgame))
+                await resp.write(ev("chatgame", {**self._chatgame, "age": time.time() - self._chatgame_at}))
             for m in list(self._recent):
                 await resp.write(ev("msg", {**m, "old": True, "age": time.time() - m.get("_t", time.time())}))
             while True:
@@ -243,6 +252,12 @@ class ObsServer:
         return web.Response(body=p.read_bytes(), content_type=self.PACK_TYPES.get(p.suffix.lower(), "application/octet-stream"),
                             headers={"Cache-Control": "max-age=600", "X-Content-Type-Options": "nosniff",
                                      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"})
+
+    async def _game_art(self, request):
+        data = self.game_art.get(request.match_info["name"])
+        if data is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=data, content_type="image/png", headers={"Cache-Control": "max-age=600"})
 
     async def _logo(self, request):
         name = Path(request.match_info["name"]).name
@@ -776,7 +791,7 @@ function applyCfg(c){cfg=c||{};const r=document.documentElement.style;
   document.documentElement.lang=c.lang||'en';
   moSet(c.motion||null);
   packApply(c.pack||null);
-  shSet(c.shape||null,c.pack&&c.pack.id,c.border_width);maRefresh();maImgs()}
+  shSet(c.shape||null,c.pack&&c.pack.id,c.border_width);maRefresh();maImgs();msAll();dnTone(c)}
 function fadeSecs(){return fade>0?fade:(+cfg.fade_after||0)}
 function inAnim(m){const a=cfg.anim_in||'side';
   if(m.old||a==='none')return 'noanim'; if(a==='fade')return 'fadein';
@@ -790,6 +805,15 @@ function avatarEl(m){
     const ch=[...(m.username||'?')].find(c=>/[\p{L}\p{N}]/u.test(c))||'?';a.textContent=ch.toUpperCase();
     if(m.color)a.style.background=`color-mix(in srgb,${m.color} 45%,#111)`}
   return a}
+function fixCards(list){                                    // a donation card that is already there says more or less now
+  for(const {id,event:e} of list){const c=[...chat.children].find(r=>r.dataset.mid===id)?.querySelector('.evt');if(!c)continue;
+    const r=c.querySelector('.er');if(!r)continue;
+    let u=c.querySelector('.eu');if(!u&&e.user){u=document.createElement('bdi');u.className='eu';r.before(u)}
+    if(u)u.textContent=e.user||'';
+    r.textContent=e.rest||'';
+    let n=c.querySelector('.en');if(!e.note){if(n)n.remove()}
+    else{if(!n){n=document.createElement('bdi');n.className='en';c.append(n)}n.textContent='“'+e.note+'”'}
+    if(!e.img)c.querySelector('.eimg')?.remove()}}
 function tdir(m){return (m.trtl??m.rtl)?'rtl':'ltr'}       // the text's direction (m.rtl: the side it starts on)
 function addMsg(m){
   if(m.id){if(seen.has(m.id))return; seen.add(m.id); if(seen.size>3000)seen.clear()}
@@ -806,9 +830,9 @@ function addMsg(m){
     const ic=document.createElement('span');ic.className='ei';ic.textContent=e.icon||'🔔';c.append(ic);
     if(e.img)c.append(img(via(e.img,m.proxy),'eimg',''));
     if(e.user){const u=document.createElement('bdi');u.className='eu';u.textContent=e.user;c.append(u)}
-    const r=document.createElement('bdi');r.dir=tdir(m);r.textContent=e.rest||'';c.append(r);
+    const r=document.createElement('bdi');r.className='er';r.dir=tdir(m);r.textContent=e.rest||'';c.append(r);
     if(e.note){const n=document.createElement('bdi');n.className='en';n.textContent='“'+e.note+'”';c.append(n)}
-    row.append(c);placeRow(row,m);glWatch(c);return}
+    row.append(c);placeRow(row,m);glWatch(c);msWatch(row);return}
   const bubbles=document.body.classList.contains('bubbles');
   const row=document.createElement('div');row.className='row';row.dir=m.rtl?'rtl':'ltr';
   if(m.user_key)row.dataset.uk=m.user_key; if(m.id)row.dataset.mid=m.id;
@@ -851,12 +875,12 @@ function addMsg(m){
     const s=document.createElement('span');s.className='sep';s.textContent=': ';
     d.append(head,s,t);
   }
-  if(PK){packDecor(d,d.querySelector('.box'),d.querySelector('.head'),bubbles,m.rtl);
+  if(PK){packDecor(d,d.querySelector('.box'),d.querySelector('.head'),bubbles,m.rtl,!!m.special);
     const bx=d.querySelector('.box');if(bx&&PK.theme.textures.scatter)bx.style.setProperty('--pktexp',`${-Math.floor(Math.random()*400)}px ${-Math.floor(Math.random()*400)}px`)}
   if(m.special)addSpecial(m,d,d.querySelector('.box'),bubbles);
   row.append(avatarEl(m),d);
   placeRow(row,m);
-  shWatch(d);glWatch(d);
+  shWatch(d);glWatch(d);msWatch(d);
 }
 function placeRow(row,m){
   // remember where the others are, add the row, then let the motion formulas glide them (obs_motion.js)
@@ -907,7 +931,8 @@ function rain(r){
     const size=(22+Math.random()*24)*big;el.style.left=(Math.random()*96)+'vw';el.style.top=-(size+14)+'px';
     el.style.setProperty('--dx',(Math.random()*80-40)+'px');el.style.setProperty('--rot',(Math.random()*500-250)+'deg');
     el.style.animationDuration=(2.2+Math.random()*1.8)+'s';el.style.animationDelay=(Math.random()*1.4)+'s';
-    if(r.draw){if(!GDRAWN[r.draw])return;el.style.height=size+'px';el.append(img(GDRAWN[r.draw],'',''))}
+    const drawn=r.pack?pkSrc(r.pack,r.image):GDRAWN[r.draw];       // a pack theme's own rain picture, or a built-in one
+    if(r.draw){if(!drawn)return;el.style.height=size+'px';el.append(img(drawn,'',''))}
     else if(r.url){el.style.height=size+'px';el.append(img(via(r.url,''),'',r.name||''))}
     else{el.style.fontSize=size+'px';el.textContent=r.emoji||''}
     el.addEventListener('animationend',()=>el.remove());document.body.append(el)}}
@@ -1208,6 +1233,10 @@ function addSpecial(m,d,box,bubbles){
     c.innerHTML=SP_CHAIR;
   }else if(k==='lolita'){
     spLolita(c,tn);
+  }else if(k==='otokex'){
+    spOtokex(c,x,tn,d,m);
+  }else if(k==='dawn'){
+    spDawn(c,tn);
   }else if(k==='sausage'){
     c.innerHTML=SP_SAUSAGE;c.classList.add('ss');c.style.setProperty('--ssd',-(Math.random()*18.9).toFixed(2)+'s');
     // the run goes along the top edge of the box (bubbles) / the line (compact), toward the text and back
@@ -1227,6 +1256,7 @@ function connect(){const es=new EventSource('/events');
   es.addEventListener('viewers',e=>renderViewers(JSON.parse(e.data)));
   es.addEventListener('rain',e=>rain(JSON.parse(e.data)));
   es.addEventListener('avatar',e=>setAvatar(JSON.parse(e.data)));
+  es.addEventListener('cards',e=>fixCards(JSON.parse(e.data)));
   es.addEventListener('config',e=>applyCfg(JSON.parse(e.data)));
   if(!RAINONLY)es.addEventListener('msg',e=>addMsg(JSON.parse(e.data)));
   es.addEventListener('progress',e=>renderBars(JSON.parse(e.data)));
@@ -1252,19 +1282,20 @@ from obs_packs import PACK_CSS, PACK_JS                 # downloaded packs (them
 PAGE = PAGE.replace("/*PACKCSS*/", PACK_CSS).replace("/*PACKJS*/", PACK_JS)
 from obs_glass import GLASS_CSS, GLASS_JS              # iOS-style glass themes (glass.py)  # noqa: E402
 from obs_bars import BARFX_CSS, BARFX_JS              # trigger bar animations (bar_fx.py)  # noqa: E402
-from obs_games import CHATGAME_CSS, CHATGAME_JS        # chat games: poll / raffle box (games.py)  # noqa: E402
+from obs_games import CHATGAME_CSS, CHATGAME_JS        # chat games: the game box (games.py)  # noqa: E402
 PAGE = PAGE.replace("/*CHATGAMECSS*/", CHATGAME_CSS + BARFX_CSS + GLASS_CSS).replace("/*CHATGAMEJS*/", CHATGAME_JS)
 PAGE = PAGE.replace("/*GLASSJS*/", GLASS_JS)
 PAGE = PAGE.replace("/*BARFXJS*/", BARFX_JS)
-from obs_streamer import (CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, LOLITA_CSS, LOLITA_JS, SAUSAGE_CSS,  # noqa: E402
+from obs_streamer import (CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, LOLITA_CSS, LOLITA_JS,  # noqa: E402
+                          OTOKEX_CSS, OTOKEX_JS, DAWN_CSS, DAWN_JS, SAUSAGE_CSS,
                           STREAMER_CSS, STREAMER_JS)   # streamer themes + specials  # noqa: E402
-PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS + LOLITA_JS)
-        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS + LOLITA_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG))
+PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS + LOLITA_JS + OTOKEX_JS + DAWN_JS)
+        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS + LOLITA_CSS + OTOKEX_CSS + DAWN_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG))
         .replace("__CHAIR__", repr(CHAIR_SVG)))
 
 # "Message opacity" for the colours and pictures written straight into the themes' message rules (obs_fade.py)
-from obs_fade import MA_IMG_JS, fade as _fade  # noqa: E402
+from obs_fade import MA_IMG_JS, OUTLINE_CSS, OUTLINE_JS, fade as _fade  # noqa: E402
 _a, _b = PAGE.index("<style>") + 7, PAGE.index("</style>")
 _css, _imgs = _fade(PAGE[_a:_b])
-PAGE = PAGE[:_a] + _css + PAGE[_b:]
-PAGE = PAGE.replace("let cfg={};\n", "let cfg={};\nconst MA_IMGVARS=" + json.dumps(_imgs) + ";\n" + MA_IMG_JS, 1)
+PAGE = PAGE[:_a] + _css + OUTLINE_CSS + PAGE[_b:]
+PAGE = PAGE.replace("let cfg={};\n", "let cfg={};\nconst MA_IMGVARS=" + json.dumps(_imgs) + ";\n" + MA_IMG_JS + OUTLINE_JS, 1)

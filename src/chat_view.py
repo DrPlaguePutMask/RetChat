@@ -129,6 +129,9 @@ class ChatStyle:
     viewers_accent_text: str = "#ffffff"
     show_events: bool = True           # redeems, follows, subs, gifts, donations, raids, announcements
     event_kinds: list = field(default_factory=lambda: ["redeem", "follow", "sub", "gift", "donate", "raid", "notice"])
+    don_name: bool = True              # what a donation's card says: the donor's name …
+    don_amount: bool = True            # … how much …
+    don_text: bool = False             # … and the donor's message (off: viewers can't put words on the stream by paying)
     events_from_bots: bool = True      # a bot's "Thanks for the follow @x" shows as an event card
 
     theme_fx: str = "none"             # effect theme: none / neon / matrix / thunder / fire / aurora
@@ -141,6 +144,8 @@ class ChatStyle:
     timer_pos: str = "top"             # countdown.PLACES
     timer_scale: int = 100             # %
     timer_label: bool = True           # what is blocked, next to the number
+    timer_anim: bool = True            # … with a little character that is locked up (block_art.py)
+    timer_who: bool = True             # … and who set it off
     timer_monitor: int = 0             # which monitor (index in the screen list)
     theme_key: str = ""                # the colour theme picked (its name) – its own motion / shape / event card
 
@@ -159,6 +164,7 @@ class ChatStyle:
                     setattr(s, k, type(getattr(s, k))(v))
                 except (TypeError, ValueError):
                     pass
+        packs.upgrade_style(s)             # a built-in theme that is a pack now (R3sTivE)
         return s
 
 
@@ -552,7 +558,7 @@ class _Canvas(QWidget):
                         pr.paint_texture_live(p, st.theme_fx, body_path, _body, tex_, it.seed)
                     if st.theme_fx.startswith("pack:") and pr.decor_live(st.theme_fx):     # its moving decorations
                         pr.paint_decor(p, st.theme_fx, tab_path, body_path, _tab, _body, it.rtl, tex_,
-                                       moving=True, seed=it.seed)
+                                       moving=True, seed=it.seed, special=bool(it.sp))
                 else:
                     p.fillPath(body_path, bub)
                     p.fillPath(tab_path, tabc)
@@ -817,6 +823,8 @@ class CharLayer(QWidget):
         p.setClipRect(QRectF(0, 0, vp.width(), vp.height()))
         pr.paint_front(p, fx, now, self.view.style_, dt, vp.width(), vp.height(), self.state, self.view.message_boxes())
         p.end()
+        for msg_id in self.state.pop("hits", ()):
+            self.view.hit(msg_id)
 
 
 class BurstLayer(QWidget):
@@ -1319,7 +1327,7 @@ class ChatView(QWidget):
         """A sentence RetChat made (\"… redeemed …\") follows the app language; a site's own text its letters."""
         if self.style_.direction in ("rtl", "ltr") and not by_language:
             return self.style_.direction == "rtl"
-        lk = event_look(msg)
+        lk = event_look(msg, self.style_)
         if lk.get("made"):
             return i18n.LANG == "fa"
         return self._direction(lk["rest"] or lk["note"] or lk["user"], msg.get("platform", ""), by_language)
@@ -1907,7 +1915,7 @@ class ChatView(QWidget):
         """Draw the card at the painter's origin; *width* is the text column (card sits at its start side)."""
         r = it.rep
         st = self.style_
-        acc = self._reply_accent()
+        acc = QColor(spu.name_color(it.sp, self._sp_low())) if spu.text_color(it.sp) else self._reply_accent()
         w = min(it.rw, width)
         x0 = (width - w) if it.rtl else 0.0
         card = QRectF(x0, 0, w, it.rh)
@@ -1972,7 +1980,7 @@ class ChatView(QWidget):
                        int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), r["name"])
         if r["text"]:
             p.setFont(text_f)
-            tc = QColor(st.color_text)
+            tc = QColor(spu.text_color(it.sp, self._sp_low()) or st.color_text)
             tc.setAlphaF(0.68)
             p.setPen(tc)
             p.drawText(QRectF(tx, base, tw + 1, r["line"]),
@@ -1985,6 +1993,9 @@ class ChatView(QWidget):
             return 0.0
         return spu.strip_width(it.sp, self.style_.font_size, self.style_.layout == "bubbles")
 
+    def _sp_low(self) -> bool:
+        return spu.faded_light(self.style_.color_text, msg_alpha(self.style_))
+
     def _sp_strip(self, it: _Item) -> QRectF:
         """Where the character stands, relative to the item (end side: right, or left for RTL)."""
         spw = self._sp_w(it)
@@ -1994,7 +2005,7 @@ class ChatView(QWidget):
 
     def _paint_sp_under(self, p: QPainter, it: _Item, shape: QPainterPath, body_path: QPainterPath,
                         body: QRectF, now: float):
-        spu.paint_under(p, it.sp, shape, body_path, body, now, self._seed(it), self.style_.font_size)
+        spu.paint_under(p, it.sp, shape, body_path, body, now, self._seed(it), self.style_.font_size, it.rtl)
 
     def _paint_sp_over(self, p: QPainter, it: _Item, body: QRectF, now: float):
         spu.paint_over(p, it.sp, self._sp_strip(it), body, now, self._seed(it), it.rtl, self.style_.font_size,
@@ -2070,7 +2081,7 @@ class ChatView(QWidget):
             c, s_ = gt.glow(st.theme_fx, st)
             _Canvas._glow(q, shape, c, s_)
         sty = _Opaque(st) if msg_alpha(st) < 1.0 else st          # faded as a whole when it is drawn
-        gt.paint_bubble(q, self.style_.theme_fx, sty, shape, tab_path, body_path, tab, body, it.rtl, it.seed)
+        gt.paint_bubble(q, self.style_.theme_fx, sty, shape, tab_path, body_path, tab, body, it.rtl, it.seed, bool(it.sp))
         q.end()
         it.gdeco = pm
         return pm
@@ -2398,7 +2409,7 @@ class ChatView(QWidget):
         cur = QTextCursor(it.doc)
         cur.setBlockFormat(blk())
         if it.event:                               # ✨ [platform] Name redeemed “Hydrate”  /  “their message”
-            lk = event_look(m)
+            lk = event_look(m, st)
             fs = st.font_size
             ico = int(fs * 1.45)
             ev = self._ev
@@ -2446,7 +2457,7 @@ class ChatView(QWidget):
         mark = "‏" if it.rtl else "‎"
         ucol = _readable(m.get("color"), st.color_user) if st.use_user_colors else st.color_user
         if it.sp and spu.name_color(it.sp):                  # a pack user look can colour the name
-            ucol = spu.name_color(it.sp)
+            ucol = spu.name_color(it.sp, self._sp_low())
         if bubbles:
             ucol = gt.tab_name_color(st.theme_fx, ucol, st.name_bg)
 
@@ -2502,7 +2513,7 @@ class ChatView(QWidget):
             header(cur, it.doc)
             cur.insertText(":" + mark + " ", fmt(st.color_reply))
 
-        tf = fmt(st.color_text)
+        tf = fmt(spu.text_color(it.sp, self._sp_low()) or st.color_text)
         if bubbles:                                # the box holds only the text: its lines run and align the text's way
             cur.setBlockFormat(blk(rtl=it.trtl))
         cur.insertText(text_iso, tf)
@@ -2733,6 +2744,13 @@ class ChatView(QWidget):
                 self._reacts.append((ph, now, id(it), ph.target))
         if len(self._reacts) > 40:
             self._reacts = self._reacts[-40:]
+
+    def hit(self, item_id: int):
+        """A character stomped on / swiped at this message (a routine step's "hit"): play the "hit" reactions."""
+        it = next((i for i in self._items if id(i) == item_id), None)
+        if it is not None and any("hit" in ph.on for ph in self._mo.react):
+            self._react(it, {"hit"})
+            self._kick()
 
     def _env(self, it: _Item, now: float, idx: int, n: int) -> mm.Env:
         _x, _y, bw, bh = self._block_rect(it, 0.0)

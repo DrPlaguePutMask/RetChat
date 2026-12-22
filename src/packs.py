@@ -563,6 +563,9 @@ def _routine(c: _Check, v, where: str) -> Optional[dict]:
                 "duration": c.num(st.get("duration"), 0.1, 5, 0.6 if kind == "jump" else 0.55, f"{w}.duration"),
                 "at": c.num(st.get("at"), 0, 1, 0.7, f"{w}.at"), "x": None, "y": None,
                 "chance": c.num(st.get("chance"), 0, 1, 1, f"{w}.chance")}
+        if st.get("hit") is not None:                        # 5.4: when (s) this step shakes the message under it
+            hits = st["hit"] if isinstance(st["hit"], list) else [st["hit"]]
+            step["hit"] = sorted(c.num(x, 0, 60, 0, f"{w}.hit") for x in hits[:8])
         if kind == "free":
             for key in ("x", "y"):
                 if st.get(key) is not None:
@@ -578,13 +581,19 @@ def _routine(c: _Check, v, where: str) -> Optional[dict]:
     return {"when": when, "target": c.choice(v.get("target"), ch.TARGETS, "self", f"{where}.target"),
             "cooldown": c.num(v.get("cooldown"), 0, 600, 6, f"{where}.cooldown"),
             "chance": c.num(v.get("chance"), 0, 1, 1, f"{where}.chance"),
-            "reach": int(c.num(v.get("reach"), 1, 30, 30, f"{where}.reach")), "steps": steps}
+            "reach": int(c.num(v.get("reach"), 1, 30, 30, f"{where}.reach")), "steps": steps,
+            "leave": "last" if v.get("leave") == "last" else "floor"}   # when its message is gone: by its own last step / over the floor
+
+
+MAX_DECOR = 14                                      # a message shows one per "group", so many can take turns
 
 
 def _decor(c: _Check, v, where: str) -> List[dict]:
     """Pictures stuck to the message box or name tab (corner flames, a mustard zigzag…)."""
     out = []
-    for i, d in enumerate((v or [])[:6] if isinstance(v, list) else []):
+    if isinstance(v, list) and len(v) > MAX_DECOR:
+        c.warnings.append(f"{where}: only the first {MAX_DECOR} are used")
+    for i, d in enumerate((v or [])[:MAX_DECOR] if isinstance(v, list) else []):
         if not isinstance(d, dict):
             continue
         w = f"{where}[{i}]"
@@ -605,7 +614,9 @@ def _decor(c: _Check, v, where: str) -> List[dict]:
                     "group": str(d.get("group") or "")[:24],          # one of the decors with this group per message
                     "chance": c.num(d.get("chance"), 0, 1, 1, f"{w}.chance"),     # share of messages that show it
                     "slide": c.num(d.get("slide"), 0, 1, 0, f"{w}.slide"),        # random spot along its edge
-                    "phase": c.choice(d.get("phase"), ("same", "random"), "same", f"{w}.phase")})
+                    "fill": bool(d.get("fill", False)),        # stretch-…: the OBS page stretches the whole picture too
+                    "phase": c.choice(d.get("phase"), ("same", "random"), "same", f"{w}.phase"),
+                    "special": d.get("special") is not False})        # 5.4: false = not on messages with their own character
     return out
 
 
@@ -722,6 +733,7 @@ def _theme(c: _Check, t: dict) -> dict:
                                    f"theme.background.layers[{i}].anchor"),
                 "opacity": c.num(L.get("opacity"), 0, 1, 0.6, f"theme.background.layers[{i}].opacity"),
                 "height": c.num(L.get("height"), 0.05, 1, 0.35, f"theme.background.layers[{i}].height"),
+                "repeat": bool(L.get("repeat", False)),   # keeps its proportions and repeats sideways (never stretched)
                 "motion": _motion(c, L.get("motion"), f"theme.background.layers[{i}].motion")})
     for i, fx in enumerate((t.get("big_effects") or [])[:4] if isinstance(t.get("big_effects"), list) else []):
         if not isinstance(fx, dict):
@@ -1018,6 +1030,33 @@ def app_theme(pack: dict) -> dict:
             "name_bg": solid(c["tab"]), "border_color": solid(c["border"]), "bg": solid(c["background"]),
             "bubble_alpha": round(c["box_opacity"] * _alpha(c["box"]), 3),
             "theme_fx": fx_of(pack["id"]), "theme_font": "", "bg_alpha": 0.8}
+
+
+# built-in themes that are drawn by a pack now: old theme_fx → the colours it used to set.  Saved settings and exports
+# still say the old name; without the pack the old drawing (streamer_themes.py) is used.
+REPLACED = {
+    "r3stive": {"color_text": "#fff4e8", "color_user": "#ffd23f", "bubble_bg": "#150b09", "name_bg": "#c4161c",
+                "border_color": "#ff7a1a", "bg": "#0a0505", "bubble_alpha": 0.93},
+}
+
+
+def replacement(fx: str) -> Optional[dict]:
+    """The new theme (app_theme keys) for a built-in theme that moved into a pack, or None."""
+    pack = _PACKS.get(fx) if fx in REPLACED else None
+    return app_theme(pack) if pack and pack.get("theme") else None
+
+
+def upgrade_style(style) -> None:
+    """A saved style that still uses the old built-in theme gets its pack; colours the user changed stay."""
+    old = getattr(style, "theme_fx", "")
+    new = replacement(old)
+    if not new:
+        return
+    for k, v in REPLACED[old].items():
+        now = getattr(style, k, None)
+        if (now.lower() == v if isinstance(v, str) and isinstance(now, str) else now == v):
+            setattr(style, k, new[k])
+    style.theme_fx = new["theme_fx"]
 
 
 def theme_list(lang: str = "en", category: Optional[str] = None) -> List[Tuple[str, dict]]:

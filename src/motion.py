@@ -31,7 +31,7 @@ SLICE_OUTS = ("x", "y", "opacity", "scale", "rotate")
 PHASES = ("enter", "idle", "stack", "exit")
 KINDS = ("event", "trigger", "special", "sub", "mod", "vip", "first", "bot", "me")       # "for" variants, first wins
 REACT_ON = ("new_message", "trigger", "event", "redeem", "follow", "sub", "gift", "donate", "raid", "notice",
-            "special", "mod", "vip", "first", "me", "burst")
+            "special", "mod", "vip", "first", "me", "burst", "hit")
 TARGETS = ("self", "all", "others")
 LIMITS = {"enter": (0.0, 5.0), "exit": (0.0, 5.0), "stack": (0.0, 3.0), "react": (0.05, 10.0)}
 

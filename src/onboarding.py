@@ -651,12 +651,13 @@ class Welcome(QDialog):
             f"<tr><td><b>{T('Bars only')}</b></td><td>{T('just the trigger progress bars')}</td></tr>"
             f"<tr><td><b>{T('Rain + media')}</b></td><td>{T('emoji rain and trigger pictures / videos – use your full canvas size')}</td></tr>"
             f"<tr><td><b>{T('Viewers')}</b></td><td>{T('the live viewer count')}</td></tr>"
+            f"<tr><td><b>{T('Game')}</b></td><td>{T('just the chat game')}</td></tr>"
             "</table>")
         links.setWordWrap(True)
         links.setProperty("noTranslate", True)
         links.setStyleSheet("padding:0 6px;color:#c5c9d8;")
         v.addWidget(links)
-        ex = QLabel("http://127.0.0.1:8787/  ·  /?bars=0  ·  /?chat=0  ·  /?rain=only  ·  /?viewers=only")
+        ex = QLabel("http://127.0.0.1:8787/  ·  /?bars=0  ·  /?chat=0  ·  /?rain=only  ·  /?viewers=only  ·  /?game=only")
         ex.setObjectName("muted")
         ex.setWordWrap(True)
         ex.setProperty("noTranslate", True)
@@ -667,6 +668,10 @@ class Welcome(QDialog):
         item("🔑", "Triggers",
              "The Triggers tab: words from chat press keys, block keys, show pictures or videos… Use ▶ to test one. "
              "How bars and the on-screen countdown look: Appearance ▸ Triggers.")
+        item("🎮", "Chat games",
+             "Games tab: pick a game and press Start – a poll, a raffle, a punishment wheel, a boss fight and more. "
+             "Viewers play by typing in chat. The wheel and the boss can really block your mouse or keyboard: press "
+             "Esc 5 times to stop that.")
         item("💰", "Donation triggers",
              "Donations tab: paste your key from Donofa, Reymit or Sibmo and press Connect. Then add a trigger and choose "
              "\"A donation\" as what starts it. Until a site is connected, its donations can't start anything.")

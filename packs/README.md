@@ -163,6 +163,7 @@ bubble, a ticket …). Leave them out for the usual rounded box.
 | `avatar.ring` | 0–6 px | the line around the picture |
 | `gap` | 0–40 px | space between messages |
 | `compact_radius` | 0–20 px | corner roundness in the *Compact* layout |
+| `compact_fill` | 0–1 | **(5.4)** *Compact* layout: how solid the message strips are, × `box_opacity` (without it: 0.55 in the app, only an outline on the OBS page; with it both are filled the same). Use 0.85 or more when the background is bright or busy. |
 | `variants` | up to 8 × `{"box": {"corners": …}, "tab": {"corners": …}}` | **(5.2)** each message gets one of these corner sets, so the messages are not all the same shape; only the corners it names change, `{}` = the theme's own. Example: `[{}, {"box": {"corners": {"bottom-end": 26}}}, {"tab": {"corners": {"top-start": 20}}}]` |
 
 The streamer can still override all of this with *Appearance ▸ Messages ▸ Shape ▸ My shape*.
@@ -187,7 +188,7 @@ Message animation written as **maths** – no fixed list of effects: every value
 | `idle` | all the time while it is shown (use `age`, `t` = `age`) | movement outputs |
 | `stack` | older messages make room for a new one | only `duration` 0–3 s (default 0.26) and `ease`: a formula of `p` (0 → 1, also `t`, `d`) that says how far the glide is – `ease_out(p)` glides (default), `back(p)` overshoots, `bounce(p)` bounces, `1` jumps. No movement outputs here. |
 | `exit` | the message leaves: *Fade out after* time ran out, the chat is over its message limit, or a moderator deleted it (played faster) | movement outputs, `clip`, `slices` |
-| `react` | up to 8 reactions: `on` = list of `new_message` `trigger` `event` `donate` `sub` `gift` `redeem` `follow` `raid` `notice` `special` `mod` `vip` `first` `burst`; `target` = `self` (the message that set it off), `all` or `others`; `duration` 0.05–10 s | movement outputs |
+| `react` | up to 8 reactions: `on` = list of `new_message` `trigger` `event` `donate` `sub` `gift` `redeem` `follow` `raid` `notice` `special` `mod` `vip` `first` `burst` `hit` (5.4: a character stomped on or swiped at the message, see *Characters*); `target` = `self` (the message that set it off), `all` or `others`; `duration` 0.05–10 s | movement outputs |
 | `for` | a different motion for some messages: keys `event` `trigger` `special` `sub` `mod` `vip` `first` `bot` (the first that matches, in that order, wins) | any of the parts above. **Each part replaces only that part**: a `for.special` with just `enter` keeps the main `idle`, `stack`, `exit` and `react`. |
 
 **Kinds of messages** (used by `for`, `react.on`, routine `when` / `target` and the 1/0 formula flags):
@@ -348,6 +349,7 @@ little sideways); each message is a little out of step.
 Draw a big tile (e.g. 160 × 160) with the dots / marks placed at random and it never looks like a pattern.
 
 ### decor – pictures stuck to every message
+Up to 14 (only the first 6 before 5.4) – with `group` they take turns, so one message still shows only a few.
 ```json
 "decor": [
   {"image": "flames.svg",  "on": "box", "anchor": "top-right",      "size": 42, "opacity": 0.8},
@@ -365,8 +367,10 @@ Draw a big tile (e.g. 160 × 160) with the dots / marks placed at random and it 
 | `opacity`, `motion` | | see *Motion* |
 | `group` | a name | **variety (5.2)**: of all decors with the same group, each message shows only one (picked at random) – ears on one message, a flower on the next |
 | `chance` | 0–1 | the share of messages that show it (default 1 = all) |
+| `fill` | true/false | **(5.4)** with `stretch-…`: the whole picture is stretched over the width on the OBS page too, like in the app (without it OBS may show only a part of a wide picture) |
 | `slide` | 0–1 | it sits at a random spot along its edge, up to this part of the free room (from its corner toward the other side) |
 | `phase` | `same` · `random` | `random`: each message starts its animation and motion at another moment, so they don't all move together |
+| `special` | true/false | **(5.4)** `false`: not on messages whose writer has a special look – so it never covers their character |
 
 ```json
 {"sheet": "ears.webp", "frames": 24, "columns": 6, "fps": 12, "on": "tab", "anchor": "top-left", "size": 30,
@@ -385,6 +389,7 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   | `image` | picture | |
   | `anchor` | `bottom` `top` `center` `fill` `tile` | `bottom`/`top`: full width strip; `fill`: covers everything; `tile`: repeated pattern |
   | `height` | 0.05–1 | strip height as part of the chat area |
+  | `repeat` | true/false | **(5.4)** `bottom` / `top` / `center` strips: the picture keeps its own proportions and repeats sideways instead of being stretched to the chat's width – draw it seamless (its right edge continues at its left edge). Older versions stretch it. |
   | `opacity` | 0–1 | |
   | `motion` | `{"type": "drift", "speed": 12}` | `drift` / `parallax` (half speed) scroll sideways forever, `speed` px/s; other motions move the whole layer |
 
@@ -458,6 +463,7 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   | `cooldown` | 0–600 s | rest after a routine |
   | `chance` | 0–1 | how often it reacts (0.3 = about every third time) |
 | `reach` | 1–30 | (5.2) the highest message, counted from the newest, that `up` / `down` / `random` jumps may go to – never more than the messages on screen (default 30). With a reach below 30 the character also only jumps up from the floor onto the **bottom** message, so it climbs one message at a time |
+| `leave` | `floor` `last` | (5.4) how it goes when its message scrolls away or is deleted: `floor` (default) = down to the floor and off, over the newest message; `last` = straight to the last of its `steps`, so give it a `free` path off the screen there that uses only `x` `y` `size` `W` `H` `p` |
   | `steps` | up to 16 | each step is an object with ONE of the keys below, plus optional `state` (which animation), `speed`, `height`, `duration`, `at` (where on the message, 0 = start … 1 = end, default 0.7) |
 
   For a routine mover `bounds`, `count` (always 1), `speed`, `every` and `points` are not used – it moves over the
@@ -478,6 +484,11 @@ The picture on the theme button (shown round). Without it RetChat uses the first
   Any step may also give `"chance"` (0–1, 5.2): it is left out the other times, so the routine is not the same every
   time. With `"when": ["always"]`, `"target": "newest"`, a `reach` and a few `{"jump": "random"}` steps the character
   wanders up and down the chat in a random order, one message at a time.
+
+  **Shaking the message (5.4):** a step may give `"hit"`: seconds after its start, or up to 8 of them. At those moments
+  the message the character is on (or going to) gets the reaction `hit` – say what it does in `motion.react`. Match the
+  times to the frames where the foot or paw lands: `{"stay": 1.25, "state": "stomp", "hit": [0.38, 0.88]}` with
+  `{"on": ["hit"], "target": "self", "duration": 0.35, "y": "sin(p*pi*3)*4*(1-p)"}`.
 
   `land` and `react` (and your own names) only play when a step asks for them with `"state"`. A `"loop": false`
   animation starts when its state starts: for a jump, make it last about the jump's `duration`
@@ -685,4 +696,6 @@ To publish for everybody: put the folder in `packs/` of the RetChat repository, 
 - `lolitadiary/` – a streamer theme (5.2): a fawn that jumps from message to message in a random order and lies down on
   them, messages that differ from each other (`group` / `chance` / `slide` / `phase` decor and shape `variants`),
   falling strawberries.
+- `otokex/` – a streamer theme (5.4): a grumpy kitty that marches in, jumps from message to message, stomps and swipes at
+  them so they shake (`hit`), sulks and puffs up her cheeks; a black cat peeks out behind donations.
 - `demo_robot/` – a look for the name `retchat_demo`: a blinking robot pacing in its corner, speech bubbles, sparks.

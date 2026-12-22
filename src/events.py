@@ -78,8 +78,41 @@ def announce_kind(text: str) -> Optional[str]:
     return None
 
 
-def event_look(msg: dict) -> dict:
-    """{kind, icon, color, user, rest, note}: the user (shown bold) is followed by *rest*."""
+def event_look(msg: dict, st=None) -> dict:
+    """{kind, icon, color, user, rest, note}: the user (shown bold) is followed by *rest*.
+    With the chat's style *st* a donation says only what the streamer lets it (Appearance ▸ Donation card)."""
+    lk = _look(msg)
+    if st is None or lk["kind"] != "donate":
+        return lk
+    return _donation_card(lk, msg, getattr(st, "don_name", True), getattr(st, "don_amount", True),
+                          getattr(st, "don_text", False))
+
+
+# where the donor's own words begin in a sentence a bot wrote: "Ali tipped $5: hello", "… – hello", "… “hello”"
+_THEIR_WORDS = re.compile(r"\s*(?:[:：–—](?=\s)|[\"“”«])")
+
+
+def _donation_card(lk: dict, msg: dict, name: bool, amount: bool, text: bool) -> dict:
+    lk, ev = dict(lk), msg.get("ev") or {}
+    who, user, rest = msg.get("username") or "", lk["user"], lk["rest"]
+    if not text:
+        lk["note"] = ""
+    if ev.get("text"):                              # a ready sentence, written by the site or a bot
+        if not text:
+            m = _THEIR_WORDS.search(rest, 1)
+            rest = rest[:m.start()] if m else rest
+        if not amount or (not name and (not user or (who and who.lower() in rest.lower()))):
+            rest, user, lk["made"] = T(" donated"), user or who, True     # it can't be taken out of the sentence
+    elif not amount:
+        rest = T(" sent {gift}").format(gift=f"⁨{ev['gift']}⁩") if ev.get("gift") else T(" donated")
+        lk["img"] = ""                              # a ruby's picture tells what it is worth
+    if not name or not user and lk.get("made"):
+        user = T("Someone")
+    lk.update(user=user, rest=rest)
+    return lk
+
+
+def _look(msg: dict) -> dict:
     kind = msg.get("event") or "notice"
     ev = msg.get("ev") or {}
     icon, _label, color = KINDS.get(kind, KINDS["notice"])
