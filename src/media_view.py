@@ -3,7 +3,7 @@
 A transparent, click-through, always-on-top window covers one monitor while
 something is showing and hides again afterwards.  Videos are decoded with
 Qt Multimedia and painted frame by frame, so the window can stay transparent
-around them.  Shows over games in borderless / windowed mode (exclusive
+around them (a see-through WebM: alpha_video.py).  Shows over games in borderless / windowed mode (exclusive
 full-screen games draw over every window).
 """
 
@@ -18,6 +18,7 @@ from PyQt6.QtCore import QRectF, Qt, QTimer, QUrl
 from PyQt6.QtGui import QGuiApplication, QImage, QMovie, QPainter, QPixmap
 from PyQt6.QtWidgets import QWidget
 
+import alpha_video
 from media_names import NamePainter
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
@@ -108,6 +109,7 @@ class MediaWindow(QWidget):
         self._player = None
         self._audio = None
         self._sink = None
+        self._clear: Optional[alpha_video.SeeThrough] = None       # the other half of a see-through video
         self._names: Optional[NamePainter] = None
         self._frame_at = (0.0, 0.0)          # the video's time of the newest frame, and when it came
         self._timer = QTimer(self)
@@ -224,24 +226,40 @@ class MediaWindow(QWidget):
         self._player.setVideoSink(self._sink)
         self._player.mediaStatusChanged.connect(self._on_status)
         self._player.errorOccurred.connect(lambda _e, s: (self._error(f"Video error: {s}"), self._begin_close()))
-        if req["secs"]:
+        if alpha_video.see_through(req["path"]):
+            try:
+                self._clear = alpha_video.SeeThrough(req["path"], self._player, self._show, self)
+            except (ValueError, OSError) as exc:             # never as a solid box over the game
+                self._error(f"Could not play the see-through video: {exc}")
+                self._drop_player()
+                return False
+        elif req["secs"]:
             self._player.setLoops(QMediaPlayer.Loops.Infinite)   # shorter clips repeat until the time is up
         self._player.setSource(QUrl.fromLocalFile(os.path.abspath(req["path"])))
         self._player.play()
+        if self._clear is not None:
+            self._clear.play()
         return True
 
     def _on_frame(self, frame):
+        if self._clear is not None:
+            return self._clear.on_colour(frame)
         img = frame.toImage()
         if not img.isNull():
-            self._img = img
-            us = frame.startTime()
-            self._frame_at = (us / 1e6 if us >= 0 else self._player.position() / 1000 if self._player else 0.0, time.time())
-            self.update()
+            self._show(img, frame.startTime())
+
+    def _show(self, img: QImage, us: int):
+        self._img = img
+        self._frame_at = (us / 1e6 if us >= 0 else self._player.position() / 1000 if self._player else 0.0, time.time())
+        self.update()
 
     def _on_status(self, status):
         from PyQt6.QtMultimedia import QMediaPlayer
-        if status == QMediaPlayer.MediaStatus.EndOfMedia and self._cur and not self._cur["secs"]:
-            self._begin_close()
+        if status == QMediaPlayer.MediaStatus.EndOfMedia and self._cur:
+            if not self._cur["secs"]:
+                self._begin_close()
+            elif self._clear is not None:
+                QTimer.singleShot(0, lambda c=self._clear: c is self._clear and c.again())
         elif status == QMediaPlayer.MediaStatus.InvalidMedia:
             self._error(f"Could not play the video: {self._cur['path'] if self._cur else ''}")
             self._begin_close()
@@ -282,15 +300,20 @@ class MediaWindow(QWidget):
         if self._movie is not None:
             self._movie.stop()
             self._movie.deleteLater()
+        self._drop_player()
+        self._movie = self._pix = self._img = None
+        self._cur = self._names = None
+
+    def _drop_player(self):
+        if self._clear is not None:
+            self._clear.stop()
         if self._player is not None:
             self._player.stop()
             self._player.deleteLater()
         for o in (self._audio, self._sink):
             if o is not None:
                 o.deleteLater()
-        self._movie = self._player = self._audio = self._sink = None
-        self._pix = self._img = None
-        self._cur = self._names = None
+        self._player = self._audio = self._sink = self._clear = None
 
     def _next(self):
         if self._queue:

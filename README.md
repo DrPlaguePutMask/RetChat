@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.1.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.5** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.5.1** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -155,9 +155,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.5.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.5.1.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.5.1.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -278,7 +278,8 @@ One amount gets its own special video. When somebody donates that amount, it pla
 
 - **🎨 Design the words…** opens the **donate maker** for any video, GIF or picture: drag the name, the amount, the donor's text and words of your own to where you want them. For each of them you set the colours (letters, edge, glow), the size, how it comes in (fades in, grows, flies in big), when it starts and ends, and whether it moves with the beat. The bars below the picture show when they are there; drag a bar or its ends. **Ready-made colours** change everything with one click.
 - **💾 Save as a file…** in the maker puts the video and your design into one file: a special donate you can use on another PC or give to another streamer. ([How such a file is built](docs/donation-video-names.md), for those who want to write one by hand.)
-- A **see-through** video (WebM with transparency) shows only on stream: OBS shows what is behind it, a window on your PC can't.
+- A **see-through** video (WebM with transparency) works on stream and on your screen: your stream or your game shows behind it. On your screen it needs the game in **borderless** or **windowed** mode, and a little more of your PC's power than a normal video.
+- The list shows a **small picture** of each one with the video's length. With **Order** you choose how it is sorted: newest or oldest first, highest or lowest amount first, or by file name. The order changes only how the list looks, not which video plays.
 - **Test** plays it with a made-up donor. You can switch each one on or off, edit it and delete it (the file you chose stays on your PC).
 - Your triggers still start as always; nothing is ever written on a trigger's video. If you pause the triggers, gift donations pause too.
 
@@ -368,7 +369,7 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media**, **Viewers** or **Game** (the game box). **Chat only** and **Bars only** show only that – no emoji rain, game box or theme scenery.
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
-**Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer).
+**Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer). If you open the link in an ordinary browser to try it, click the page once: browsers keep it silent until then, OBS doesn't.
 
 **Viewers** shows only the viewer count (total and per site) on a transparent background. Add `&layout=column` for a column, `&align=right` to put it on the right, or `&size=1.5` to make it bigger. Add `&sites=none` for the total only, or `&total=0&sites=kick,twitch` for just those sites; without these, the *Viewer count* options apply. You can add the Viewers link several times with different options. Colours and effect follow the theme.
 

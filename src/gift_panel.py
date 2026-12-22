@@ -5,18 +5,20 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional
 
-from PyQt6.QtCore import QRectF, Qt, QTimer, QUrl
-from PyQt6.QtGui import QColor, QImage, QMovie, QPainter, QPainterPath
+from PyQt6.QtCore import QRectF, Qt, QTimer
+from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                              QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
+import alpha_video
 import gift_file
 import i18n
 import media_names
 from binding_dialog import _ScrollDialog
 from bindings import DONATE_FROM, MAX_AMOUNT
-from gifts import MAX_GIFTS, Gift, new_gift
+from gifts import MAX_GIFTS, ORDERS, Gift, new_gift, ordered
 from i18n import T, translate_tree
+from media_thumb import Grab, Thumb, Thumbs, checks
 from media_view import MEDIA_FILTER, POSITIONS, media_kind, place
 
 EXAMPLE_TEXT = "Keep going, you are the best!"
@@ -60,9 +62,30 @@ def _muted(text: str = "") -> QLabel:
     return lb
 
 
+class _Line(QLabel):
+    """One line that never widens the tab: what doesn't fit becomes "…" in the middle (names often differ at the end)."""
+
+    def __init__(self, text: str, css: str):
+        super().__init__()
+        self._text = text
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setProperty("noTranslate", True)
+        self.setStyleSheet(css)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._fit()
+
+    def _fit(self):
+        s = self.fontMetrics().elidedText(self._text, Qt.TextElideMode.ElideMiddle, max(40, self.width() - 2))
+        self.setText("\u200f\u2068" + s + "\u2069" if i18n.LANG == "fa" else s)      # a file name stands on the right side too
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+
 # ── the list ──────────────────────────────────────────────────────────────────
 class GiftRow(QFrame):
-    def __init__(self, g: Gift, on: Dict[str, Callable], action_button):
+    def __init__(self, g: Gift, on: Dict[str, Callable], action_button, thumbs: Thumbs):
         super().__init__()
         self.g, self._on = g, on
         self.setObjectName("row")
@@ -76,19 +99,18 @@ class GiftRow(QFrame):
         self.en.setToolTip("Switch this gift donation on or off")
         self.en.toggled.connect(lambda s: on["toggle"](g, s))
         top.addWidget(self.en)
+        self.thumb = Thumb(g.media_path, thumbs, g.enabled)
+        self.en.toggled.connect(self.thumb.set_on)
+        top.addWidget(self.thumb)
+        top.addSpacing(8)
         text = QVBoxLayout()
         text.setSpacing(2)
         found = os.path.isfile(g.media_path)
         for s, css in ((g.title(), "font-weight:700;font-size:14px;color:#ffd23c"),
-                       (("🖼  " if media_kind(g.media_path) in ("image", "gif") else "🎬  ") + "⁨" + os.path.basename(g.media_path) + "⁩"
-                        if found else T("⚠  File not found"), "color:%s" % ("#e6e8ef" if found else "#ff8a8a")),
+                       (os.path.basename(g.media_path) if found else T("⚠  File not found"), "color:%s" % ("#e6e8ef" if found else "#ff8a8a")),
                        ("✏  " + g.says(), "color:#8a90a6;font-size:12px")):
-            lb = QLabel(("\u200f" if i18n.LANG == "fa" else "") + s)           # a file name stands on the right side too
-            lb.setTextFormat(Qt.TextFormat.PlainText)
-            lb.setProperty("noTranslate", True)
-            lb.setStyleSheet(css)
-            lb.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)     # a long name never widens the tab
-            lb.setToolTip(g.media_path if s.startswith(("🖼", "🎬")) else s)
+            lb = _Line(s, css)
+            lb.setToolTip(g.media_path if s == os.path.basename(g.media_path) else s)
             text.addWidget(lb)
         top.addLayout(text, 1)
         top.setSpacing(2)
@@ -103,10 +125,11 @@ class GiftRow(QFrame):
 
 
 class GiftList(QWidget):
-    """*gifts()* → the app's list; *on*: add / edit / delete / test (gift) and toggle (gift, on)."""
+    """*gifts()* → the app's list; *on*: add / edit / delete / test (gift), toggle (gift, on) and order (key of ORDERS)."""
 
     def __init__(self, gifts: Callable[[], List[Gift]], on: Dict[str, Callable], action_button):
         super().__init__()
+        self._thumbs = Thumbs(self)
         self._gifts, self._on, self._button = gifts, on, action_button
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -120,6 +143,20 @@ class GiftList(QWidget):
         self.add.setCursor(Qt.CursorShape.PointingHandCursor)
         self.add.clicked.connect(lambda: on["add"]())
         v.addWidget(self.add)
+        self.bar = QWidget()
+        r = QHBoxLayout(self.bar)
+        r.setContentsMargins(0, 0, 0, 0)
+        self.count = _muted()
+        self.count.setProperty("noTranslate", True)
+        r.addWidget(self.count, 1)
+        r.addWidget(QLabel("Order"))
+        self.order = QComboBox()
+        for k, t in ORDERS.items():
+            self.order.addItem(t, k)
+        self.order.setToolTip("Only how the list looks. Which video plays is decided by the amount.")
+        self.order.currentIndexChanged.connect(self._reorder)
+        r.addWidget(self.order)
+        v.addWidget(self.bar)
         self.empty = QLabel("🎁\n" + T("No gift donations yet"))
         self.empty.setProperty("noTranslate", True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -131,6 +168,17 @@ class GiftList(QWidget):
         v.addWidget(_muted("Your triggers still start as always. If you pause the triggers, gift donations pause too."))
         self.rebuild()
 
+    def set_order(self, key: str):
+        """The saved choice."""
+        self.order.blockSignals(True)
+        self.order.setCurrentIndex(max(0, self.order.findData(key)))
+        self.order.blockSignals(False)
+        self.rebuild()
+
+    def _reorder(self):
+        self.rebuild()
+        self._on["order"](self.order.currentData())
+
     def rebuild(self):
         while self.box.count():
             w = self.box.takeAt(0).widget()
@@ -138,8 +186,10 @@ class GiftList(QWidget):
                 w.hide()
                 w.deleteLater()
         items = self._gifts()
-        for g in sorted(items, key=lambda g: (g.donate_from, -g.min_amount)):
-            self.box.addWidget(GiftRow(g, self._on, self._button))
+        for g in ordered(items, self.order.currentData()):
+            self.box.addWidget(GiftRow(g, self._on, self._button, self._thumbs))
+        self.count.setText(T("{n} gift donations").format(n=len(items)))
+        self.bar.setVisible(len(items) > 1)
         self.empty.setVisible(not items)
         self.add.setEnabled(len(items) < MAX_GIFTS)
 
@@ -156,8 +206,7 @@ class Preview(QWidget):
         self._data: Optional[dict] = None
         self._path, self._at, self._size, self._pos = "", 1.0, 60, "center"
         self._words: Optional[dict] = None
-        self._clear = False                           # a see-through video: only OBS can show it as it is
-        self._player = self._sink = None
+        self._grabber: Optional[Grab] = None
 
     def show_gift(self, g: Gift):
         if g.media_path != self._path or g.words is not self._words:
@@ -183,47 +232,21 @@ class Preview(QWidget):
     def _grab(self):
         self.stop()
         self._img = None
-        kind = media_kind(self._path) if os.path.isfile(self._path) else ""
-        self._clear = kind == "video" and gift_file.see_through(self._path)
-        if self._clear:
-            self._img = QImage(1920, 1080, QImage.Format.Format_RGB32)
-            self._img.fill(QColor("#1b2030"))
-            return
-        if kind == "image":
-            self._img = QImage(self._path)
-        elif kind == "gif":
-            mv = QMovie(self._path)
-            mv.jumpToFrame(max(0, mv.frameCount() // 3))
-            self._img = mv.currentImage()
-        elif kind == "video":
-            try:
-                from PyQt6.QtMultimedia import QMediaPlayer, QVideoSink
-            except ImportError:
-                return
-            self._player, self._sink = QMediaPlayer(self), QVideoSink(self)       # no sound output: it is silent
-            self._player.setVideoSink(self._sink)
-            self._sink.videoFrameChanged.connect(self._frame)
-            self._player.setSource(QUrl.fromLocalFile(os.path.abspath(self._path)))
-            self._player.play()
+        if os.path.isfile(self._path):
+            self._grabber = Grab(self._path, self._at, lambda img, _ms: self._show(img), self, first=self._show)
 
-    def _frame(self, f):
-        if self._player is None or not f.isValid():
-            return
-        first, there = self._img is None, f.startTime() / 1e6 >= self._at - 0.05
-        if first or there:
-            self._img = f.toImage()
+    def _show(self, img: Optional[QImage]):
+        if img is not None:
+            self._img = img
             self.update()
-        if there or 0 < self._player.duration() < self._at * 1000:       # a short video: its first picture will do
-            QTimer.singleShot(0, self.stop)
-        elif first:                                                      # it is open now: go to the moment
-            QTimer.singleShot(0, lambda p=self._player: p is self._player and p.setPosition(int(self._at * 1000)))
 
     def stop(self):
-        p, s, self._player, self._sink = self._player, self._sink, None, None
-        if p is not None:
-            p.stop()
-            p.deleteLater()
-            s.deleteLater()
+        grab, self._grabber = self._grabber, None
+        if grab is not None:
+            try:
+                grab.stop()
+            except RuntimeError:                                         # it is done and gone
+                pass
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -241,13 +264,9 @@ class Preview(QWidget):
         p.scale(r.width() / 1920, r.width() / 1920)
         if self._img is not None and not self._img.isNull():
             to = place(full, self._img.width(), self._img.height(), self._size, self._pos)
+            if self._img.hasAlphaChannel():
+                checks(p, to.intersected(full), 60)
             p.drawImage(to, self._img)
-            if self._clear:
-                f = p.font()
-                f.setPixelSize(54)
-                p.setFont(f)
-                p.setPen(QColor("#59617a"))
-                p.drawText(to, Qt.AlignmentFlag.AlignCenter, T("See-through: your stream shows here"))
             if self._names is not None:
                 self._names.paint(p, to, full, 5.0 if self._data["auto"] else self._at)
         p.restore()
@@ -269,6 +288,7 @@ class GiftDialog(_ScrollDialog):
         """*others*: the other gifts (for the "already used" note); *play(gift)*: the Play button; *start*: how a new
         one differs from the usual."""
         super().__init__(parent)
+        self._halves: Dict[str, bool] = {}            # see-through videos: can they show on the screen?
         self._others, self._play, self._enabled = list(others or []), play, g.enabled if g else True
         self.setWindowTitle("Gift donation")
         self._build()
@@ -452,7 +472,7 @@ class GiftDialog(_ScrollDialog):
         self.amount.setSuffix(" " + T(unit) if unit else "")
         self.amount.setSingleStep(50_000 if g.donate_from == "toman" else 10)
         twin = next((x for x in self._others if x.same_start(g)), None)
-        self.same.setText("⚠  " + T("Another gift donation has this amount. Only the first one in the list plays.") if twin else "")
+        self.same.setText("⚠  " + T("Another gift donation has this amount. Only the one you added first plays.") if twin else "")
         self.same.setVisible(bool(twin))
         self.size_.setEnabled(g.media_pos != "fill")
         self.size_lbl.setEnabled(g.media_pos != "fill")
@@ -460,9 +480,10 @@ class GiftDialog(_ScrollDialog):
         self.vol.setEnabled(video)
         self.vol_lbl.setEnabled(video)
         note, colour, special = "", "#8a90a6", False
-        clear = gift_file.see_through(g.media_path)
-        self.on_screen.setEnabled(not clear)
-        if clear:
+        clear = alpha_video.see_through(g.media_path)
+        only_obs = clear and not self._half(g.media_path)
+        self.on_screen.setEnabled(not only_obs)
+        if only_obs:
             self.on_screen.setChecked(False)
         if g.media_path and self._problem(g):
             note, colour = self._problem(g), "#ff8a8a"
@@ -478,7 +499,8 @@ class GiftDialog(_ScrollDialog):
                 note, colour = T("✗ {file} can't be used: {why}").format(
                     file=os.path.basename(media_names.file_for(g.media_path)), why=exc), "#ff8a8a"
         if clear and colour != "#ff8a8a":
-            note += "\n" + T("It is see-through, so it shows only on stream (OBS), not on your screen.")
+            note += "\n" + (T("It is see-through, and RetChat can show this kind only on stream (OBS), not on your screen.") if only_obs
+                            else T("It is see-through: your game or stream shows behind it."))
         self.kinds.setExclusive(False)
         self.kind["simple"].setChecked(bool(g.media_path) and not special)
         self.kind["special"].setChecked(special)
@@ -553,6 +575,19 @@ class GiftDialog(_ScrollDialog):
         self.path.setText(path)
         self._words = None                            # a design belongs to its video
         self._refresh()
+
+    def _half(self, path: str) -> bool:
+        """Can this see-through video play on the screen?  Gets its other half ready, so the first donation needn't wait."""
+        if self._halves.get(path) is None:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                alpha_video.alpha_file(path)
+                self._halves[path] = True
+            except (ValueError, OSError):
+                self._halves[path] = False
+            finally:
+                QApplication.restoreOverrideCursor()
+        return self._halves[path]
 
     def _design(self):
         """The donate maker: starts with the gift's own design, the file's, or the words that are ticked."""

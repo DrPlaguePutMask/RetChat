@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -662,13 +663,118 @@ class Gifts(unittest.TestCase):
         self.assertTrue(v.is_file())
         gf.forget(str(v), [again])
         self.assertFalse(v.parent.exists())
+        import alpha_video
         own = box / "own" / "clip.webm"
         own.parent.mkdir()
         own.write_bytes(b"\x1a\x45\xdf\xa3 \x53\xc0\x81\x01")
         gf.forget(str(own), [])                                        # the streamer's own files are never touched
         self.assertTrue(own.is_file())
-        self.assertTrue(gf.see_through(str(own)))
-        self.assertFalse(gf.see_through(again))
+        self.assertTrue(alpha_video.see_through(str(own)))
+        self.assertFalse(alpha_video.see_through(again))
+
+    def test_see_through_half(self):
+        import alpha_video as av
+        el = av._el
+        solid, later, key = b"\x86rest", b"\x86more", b"\x82first"          # VP9: 0x82 = a key frame, 0x86 = not
+
+        def pic(ms, extra, track=1):
+            add = el(0x75A1, el(0xA6, el(0xEE, b"\1") + el(0xA5, extra))) if extra else b""
+            return el(0xA0, el(0xA1, bytes([0x80 | track]) + ms.to_bytes(2, "big") + b"\0colour") + add)
+
+        def film(codec=b"V_VP9", live=False):
+            video = el(0xAE, el(0xD7, b"\1") + el(0x83, b"\1") + el(0x86, codec) + el(0xE0, el(0xB0, b"\x05\0") + el(0xBA, b"\x02\xd0")
+                                                                                       + b"\x53\xc0\x81\x01"))
+            sound = el(0xAE, el(0xD7, b"\2") + el(0x83, b"\2") + el(0x86, b"A_OPUS"))
+            clusters = [el(0xE7, b"\0") + pic(0, key) + pic(5, b"noise", track=2) + pic(16, solid) + pic(33, b""),
+                        el(0xE7, b"\x03\xe8") + pic(0, later)]
+            unknown = b"\x01" + b"\xff" * 7
+            body = el(av.INFO, el(0x2AD7B1, b"\x0f\x42\x40")) + el(av.TRACKS, sound + video) + b"".join(
+                av.CLUSTER.to_bytes(4, "big") + unknown + c if live else el(av.CLUSTER, c) for c in clusters)
+            return el(0x1A45DFA3, el(0x4282, b"webm")) + (av.SEGMENT.to_bytes(4, "big") + unknown + body if live else el(av.SEGMENT, body))
+
+        box = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(box, ignore_errors=True))
+        src, dst = box / "a.webm", box / "b.webm"
+        for live in (False, True):
+            src.write_bytes(film(live=live))
+            self.assertTrue(av.see_through(str(src)))
+            self.assertEqual(av.copy_alpha(str(src), str(dst)), 3)
+            out = dst.read_bytes()
+            parts = list(av._walk(out, 0, len(out), (av.SEGMENT, av.CLUSTER)))
+            self.assertEqual([out[p:e] for i, p, e in parts if i == 0xA3],
+                             [b"\x81\0\0\x80" + key, b"\x81\0\x10\0" + solid, b"\x81\0\0\0" + later])
+            self.assertEqual([int.from_bytes(out[p:e], "big") for i, p, e in parts if i == 0xE7], [0, 1000])
+            self.assertFalse(av.see_through(str(dst)))
+        good = film()
+        for bad in (b"", b"\0" * 50, good[:60], good[:-9][:120], film(codec=b"V_AV1"), film().replace(b"\x75\xa1", b"\x75\xa2"), b"nonsense" * 40):
+            src.write_bytes(bad)
+            with self.assertRaises(ValueError):
+                av.copy_alpha(str(src), str(dst))
+        with unittest.mock.patch.dict(os.environ, {"LOCALAPPDATA": str(box)}):
+            src.write_bytes(good)
+            a = av.alpha_file(str(src))
+            self.assertEqual(a, av.alpha_file(str(src)))                   # made once
+            src.write_bytes(film(live=True))
+            self.assertNotEqual(a, av.alpha_file(str(src)))                # another video under the same name
+            for i in range(20):
+                (av.folder() / f"old{i}.webm").write_bytes(b"x")
+            src.write_bytes(good + b"\xec\x81\0")
+            now = av.alpha_file(str(src))
+            self.assertTrue(os.path.isfile(now))
+            self.assertLessEqual(len(list(av.folder().iterdir())), av.KEEP)
+            src.write_bytes(b"broken")
+            with self.assertRaises(ValueError):
+                av.alpha_file(str(src))
+            self.assertFalse(list(av.folder().glob("*.tmp")))
+
+    def test_order_and_pictures(self):
+        import gifts
+        from PyQt6.QtGui import QColor, QImage
+        from PyQt6.QtWidgets import QApplication
+        import media_thumb as mt
+        g = [gifts.new_gift(donate_from=k, min_amount=n, media_path=p) for k, n, p in
+             (("toman", 50, "C:/b.gif"), ("bits", 900, "C:/a.gif"), ("toman", 500, "C:/D.gif"), ("toman", 5, "C:/c.gif"))]
+        seen = {k: [x.min_amount for x in gifts.ordered(g, k)] for k in gifts.ORDERS}
+        self.assertEqual(seen["old"], [50, 900, 500, 5])
+        self.assertEqual(seen["new"], [5, 500, 900, 50])
+        self.assertEqual(seen["file"], [900, 50, 5, 500])
+        kinds = [[x.donate_from for x in gifts.ordered(g, k)] for k in ("high", "low")]
+        self.assertEqual(kinds[0], kinds[1])                           # toman and bits never mixed
+        self.assertEqual([n for n in seen["high"] if n != 900], [500, 50, 5])
+        self.assertEqual([n for n in seen["low"] if n != 900], [5, 50, 500])
+        self.assertEqual([x.min_amount for x in g], [50, 900, 500, 5])  # the list itself stays as it was
+
+        app = QApplication.instance() or QApplication([])
+        box = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(box, ignore_errors=True))
+        pic, bad = str(box / "p.png"), str(box / "bad.png")
+        img = QImage(640, 360, QImage.Format.Format_ARGB32)
+        img.fill(QColor(255, 0, 0, 128))
+        img.save(pic)
+        Path(bad).write_bytes(b"no picture")
+
+        def wait(t, *paths):
+            got = []
+            t.ready.connect(got.append)
+            for p in paths:
+                self.assertIsNone(t.get(p))
+            end = time.time() + 5
+            while len(got) < len(paths) and time.time() < end:
+                app.processEvents()
+            return got
+        with unittest.mock.patch.dict(os.environ, {"LOCALAPPDATA": str(box)}):
+            t = mt.Thumbs()
+            self.assertEqual(wait(t, pic, bad), [pic, bad])
+            self.assertEqual((t.get(pic).width(), t.get(pic).height()), (288, 162))
+            self.assertTrue(t.get(pic).hasAlphaChannel())
+            self.assertIsNone(t.get(bad))
+            self.assertIsNone(t.get(str(box / "missing.mp4")))
+            self.assertFalse(t._queue)                                 # neither of them is tried again and again
+            self.assertIsNotNone(mt.Thumbs().get(pic))                 # kept on the disk
+            img.fill(QColor("blue"))
+            img.save(pic)
+            os.utime(pic, (1, 1))
+            self.assertEqual(wait(t, pic), [pic])                      # a changed file gets a new one
 
     def test_own_design(self):
         import donate_maker as dm

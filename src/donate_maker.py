@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, Q
                              QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout,
                              QWidget)
 
+import alpha_video
 import gift_file
 import i18n
 import media_names
@@ -344,8 +345,8 @@ class DonateMaker(QDialog):
         tip.setObjectName("muted")
         tip.setWordWrap(True)
         outer.addWidget(tip)
-        if gift_file.see_through(self.media):
-            note = QLabel("This video is see-through. Here its background looks solid, but on your stream (OBS) the stream shows there.")
+        if alpha_video.see_through(self.media):
+            note = QLabel("This video is see-through. Here its background looks solid, but when it plays, your game or stream shows there.")
             note.setStyleSheet("color:#ffc857")
             note.setWordWrap(True)
             outer.addWidget(note)

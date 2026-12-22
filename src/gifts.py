@@ -6,14 +6,18 @@ What is written on the video is chosen for every gift; normal triggers never wri
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import List, Optional
 
 import media_names
 from bindings import DONATE_FROM, Binding, donation_of
+import i18n
 from i18n import T
 
 MAX_GIFTS = 100
+ORDERS = {"new": "Newest first", "old": "Oldest first", "high": "Highest amount first", "low": "Lowest amount first",
+          "file": "File name"}
 FIELDS = ("donate_from", "min_amount", "exact_amount", "name", "enabled", "media_path", "media_size", "media_pos",
           "media_volume", "media_screen", "media_obs", "duration", "show_name", "show_amount", "show_text")
 
@@ -37,7 +41,8 @@ class Gift(Binding):
 
     def says(self) -> str:
         """What it writes on the video, for the list."""
-        parts = [T(t) for on, t in ((self.show_name, "Name"), (self.show_amount, "Donation amount"), (self.show_text, "Text")) if on]
+        amount = "Donation amount" if i18n.LANG == "fa" else "Amount"         # (in Persian "Amount" is "how many")
+        parts = [T(t) for on, t in ((self.show_name, "Name"), (self.show_amount, amount), (self.show_text, "Text")) if on]
         return " · ".join(parts) or T("Nothing written on it")
 
     def to_dict(self) -> dict:
@@ -75,10 +80,21 @@ def load(items) -> List[Gift]:
     return out
 
 
+def ordered(gifts: List[Gift], order: str) -> List[Gift]:
+    """How the list shows them; the list itself stays in the order they were added.  Toman, bits … can't be compared, so
+    by amount every kind of donation stays together."""
+    if order in ("high", "low"):
+        kinds, sign = list(DONATE_FROM), -1 if order == "high" else 1
+        return sorted(gifts, key=lambda g: (kinds.index(g.donate_from), sign * g.min_amount))
+    if order == "file":
+        return sorted(gifts, key=lambda g: os.path.basename(g.media_path).lower())
+    return list(gifts) if order == "old" else gifts[::-1]
+
+
 def gift_for(gifts: List[Gift], msg: dict) -> Optional[Gift]:
     """The one gift a donation plays: an exact amount before "or more", then the biggest amount."""
     don = None if msg.get("history") else donation_of(msg)
     if don is None:
         return None
     fits = [g for g in gifts if g.enabled and g.media_path and not g.why_not_donation(don)]
-    return max(fits, key=Gift.rank, default=None)                 # equal ones: the first in the list
+    return max(fits, key=Gift.rank, default=None)                 # equal ones: the one added first

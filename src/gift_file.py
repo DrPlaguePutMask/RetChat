@@ -98,17 +98,6 @@ def pack(video: str, out: str, words: Optional[dict] = None):
             z.write(media_names.file_for(video), "gift" + media_names.SUFFIX)
 
 
-def see_through(path: str) -> bool:
-    """A WebM with an alpha channel (its AlphaMode is 1).  OBS shows it right; Qt's player paints it solid."""
-    if not path.lower().endswith(".webm"):
-        return False
-    try:
-        with open(path, "rb") as f:
-            return b"\x53\xc0\x81\x01" in f.read(65536)
-    except OSError:
-        return False
-
-
 if __name__ == "__main__":                                           # python gift_file.py my-video.webm my-donate.retgift
     import sys
     pack(sys.argv[1], sys.argv[2])

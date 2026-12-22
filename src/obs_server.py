@@ -617,6 +617,8 @@ body.viewersonly #viewers{display:flex}
 .vchip.in{animation:vin .45s ease both} @keyframes vin{from{opacity:0;transform:translateY(-8px) scale(.9)}}
 /* trigger media (pictures / GIFs / videos) on the "Rain + media" page */
 #media{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+#sndhint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:30;padding:10px 20px;border-radius:999px;cursor:pointer;
+  background:#14182af0;color:#fff;border:1px solid #8b6cff;font:600 17px 'Segoe UI',Tahoma,sans-serif}
 .mitem{position:absolute;opacity:0;transform:scale(.92);transition:opacity .3s ease,transform .3s ease;object-fit:contain}
 .mitem.on{opacity:1;transform:none} .mitem.off{opacity:0;transform:none;transition:opacity .45s ease}
 @keyframes fall{0%{transform:translate(0,0) rotate(0)}85%{opacity:1}
@@ -994,6 +996,14 @@ function placeMedia(el,w,h,m){const W=innerWidth,H=innerHeight,mg=H*.04,pos=m.po
   if(pos!=='fill'){if(pos.includes('left'))x=mg;if(pos.includes('right'))x=W-mg-dw;
     if(pos.startsWith('top'))y=mg;if(pos.startsWith('bottom'))y=H-mg-dh}
   Object.assign(el.style,{left:x+'px',top:y+'px',width:dw+'px',height:dh+'px'})}
+// ordinary browsers block sound until the page is clicked (OBS doesn't): play it silently and say so, a click turns it on
+function soundHint(el){if(window.obsstudio||!el.volume)return;const b=document.createElement('div');b.id='sndhint';b.dir='auto';
+  b.textContent=cfg.lang==='fa'?'🔇 برای شنیدن صدا اینجا کلیک کنید':'🔇 Click here to hear the sound';
+  document.getElementById('sndhint')?.remove();document.body.append(b);
+  const end=()=>{b.remove();clearInterval(t);removeEventListener('click',on);removeEventListener('keydown',on)};
+  const on=()=>{if(el.isConnected)el.muted=false;end()};
+  const t=setInterval(()=>{if(!el.isConnected||el.classList.contains('off'))end()},300);
+  addEventListener('click',on);addEventListener('keydown',on)}
 function playMedia(m){mediaBusy=true;const box=document.getElementById('media');const secs=+m.secs||0;let el,done=false,unname=()=>{};
   const close=()=>{if(done)return;done=true;unname();el.classList.remove('on');el.classList.add('off');
     if(el.tagName==='VIDEO'){const v0=el.volume;let k=0;const f=setInterval(()=>{k++;el.volume=Math.max(0,v0*(1-k/9));if(k>=9)clearInterval(f)},50)}
@@ -1004,7 +1014,7 @@ function playMedia(m){mediaBusy=true;const box=document.getElementById('media');
     el.addEventListener('loadedmetadata',()=>show(el.videoWidth,el.videoHeight));
     el.addEventListener('ended',()=>{if(!secs)close()});el.addEventListener('error',close);
     el.src=m.url;box.append(el);
-    el.play().catch(()=>{el.muted=true;el.play().catch(close)});      // browsers may block sound until clicked
+    el.play().catch(e=>{el.muted=true;if(!done&&e&&e.name==='NotAllowedError')soundHint(el);el.play().catch(close)});
     setTimeout(close,secs>0?Math.max(500,secs*1000-450):600000)}
   else{el=new Image();el.className='mitem';el.alt='';
     el.onload=()=>{show(el.naturalWidth,el.naturalHeight);

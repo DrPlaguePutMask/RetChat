@@ -74,7 +74,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.5"
+VERSION = "5.5.1"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -449,7 +449,7 @@ def label(text="", obj=None, muted=False) -> QLabel:
 SETTING_PARTS = (
     ("style", "Appearance (theme, colours, layout, effects, viewer counters)",
      ("style", "animate", "viewer_windows", "overlay_geo", "look_section")),
-    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line", "gifts")),
+    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line", "gifts", "gift_order")),
     ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
     ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
     ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs", "games")),
@@ -1111,6 +1111,7 @@ class MainWindow(QMainWindow):
         self.bridge.donation_status.connect(self.on_donation_status)
         self.line = DonationLine(self._start_turn, self._turn_busy)      # donations take turns
         self.gifts: List[gifts.Gift] = []                     # one amount → its own video (gifts.py)
+        self.gift_order = "new"                               # how their list is sorted (gifts.ORDERS)
         self._line_timer = QTimer(self)
         self._line_timer.setInterval(100)
         self._line_timer.timeout.connect(self._line_tick)
@@ -1597,13 +1598,17 @@ class MainWindow(QMainWindow):
         from gift_panel import GiftList
         self.gift_list = GiftList(lambda: self.gifts, {
             "add": self.edit_gift, "edit": self.edit_gift, "delete": self.delete_gift, "toggle": self.enable_gift,
-            "test": self.test_gift}, action_button)
+            "test": self.test_gift, "order": self._gift_order_chosen}, action_button)
         self.donation_panel.add_gifts(self.gift_list)
         return self.donation_panel
 
     # ── gift donations (gifts.py, gift_panel.py) ──
     def _gifts_changed(self):
         self.gift_list.rebuild()
+        self.save_settings()
+
+    def _gift_order_chosen(self, key: str):
+        self.gift_order = key
         self.save_settings()
 
     def edit_gift(self, old: Optional[gifts.Gift] = None):
@@ -4684,6 +4689,7 @@ class MainWindow(QMainWindow):
             "add_route": self.add_route.currentData(),
             "bindings": [b.to_dict() for b in self.bm.bindings],
             "gifts": [g.to_dict() for g in self.gifts],
+            "gift_order": self.gift_order,
             "groups": [{"name": k, **v} for k, v in self.bm.groups.items()],
             "exclusive_groups": self.exclusive_groups,
             "check_updates": self.check_updates,
@@ -4784,7 +4790,8 @@ class MainWindow(QMainWindow):
                 b_.color_theme = False               # older settings: "bars follow the theme" off meant each trigger's own colour
             self.bm.bindings.append(b_)
         self.gifts = gifts.load(data.get("gifts"))
-        self.gift_list.rebuild()
+        self.gift_order = data.get("gift_order") if data.get("gift_order") in gifts.ORDERS else "new"
+        self.gift_list.set_order(self.gift_order)
         self.bm.groups = {}
         for g in data.get("groups") or []:
             if g.get("name"):
