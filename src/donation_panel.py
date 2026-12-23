@@ -133,6 +133,9 @@ class DonationPanel(QWidget):
         self._pages["gifts"].insertWidget(0, w)
         self._tame(w)
 
+    def add_follower(self, w: QWidget):
+        self._pages["gifts"].insertWidget(0, w)
+
     def add_list(self, w: QWidget):
         self._pages["test"].insertWidget(0, w)
         self._tame(w)

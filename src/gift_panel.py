@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional
 
-from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath
+from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu,
                              QMessageBox, QPushButton,
                              QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
@@ -15,12 +15,13 @@ import alpha_video
 import gift_file
 import i18n
 import media_names
+import placing
 from binding_dialog import _ScrollDialog
 from bindings import DONATE_FROM, MAX_AMOUNT
 from gifts import MAX_GIFTS, ORDERS, Gift, Groups, clean_name, new_gift, ordered
 from i18n import T, translate_tree
 from media_thumb import Grab, Thumb, Thumbs, checks
-from media_view import MEDIA_FILTER, POSITIONS, media_kind, place
+from media_view import CUSTOM, MEDIA_FILTER, POSITIONS, media_kind, place
 
 EXAMPLE_TEXT = "Keep going, you are the best!"
 
@@ -496,17 +497,26 @@ class GiftList(QWidget):
 
 # ── what viewers will see ─────────────────────────────────────────────────────
 class Preview(QWidget):
-    """One moment of the picture or video on a small 16:9 stream, with the words over it."""
+    """One moment of the picture or video on a small 16:9 stream, with the words over it.  The mouse moves it (drag it) and
+    sizes it (drag a corner, or the wheel): *placed* tells the new size, position and middle."""
+    placed = pyqtSignal(int, str, float, float)
+    FULL = QRectF(0, 0, 1920, 1080)
+    CORNERS = {"tl": (0, 0), "tr": (1, 0), "bl": (0, 1), "br": (1, 1)}
 
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(236)
+        self.setFixedHeight(286)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self._img: Optional[QImage] = None
         self._names = None
         self._data: Optional[dict] = None
-        self._path, self._at, self._size, self._pos = "", 1.0, 60, "center"
+        self._path, self._at, self._size, self._pos, self._xy = "", 1.0, 60, "center", (0.5, 0.5)
         self._words: Optional[dict] = None
         self._grabber: Optional[Grab] = None
+        self._hold: Optional[tuple] = None                               # (corner or "move", where the mouse began, the place then)
+        self._lines: List[tuple] = []                                    # what it sticks to right now
+        self._before = (60, CUSTOM, 0.5, 0.5)                            # the place a double-click goes back to
 
     def show_gift(self, g: Gift):
         if g.media_path != self._path or g.words is not self._words:
@@ -515,8 +525,114 @@ class Preview(QWidget):
             self._grab()
         self._data = names_for(g, *example(g))[0]
         self._names = media_names.NamePainter(self._data) if self._data else None
-        self._size, self._pos = g.media_size, g.media_pos
+        if self._hold is None:
+            self._size, self._pos, self._xy = g.media_size, g.media_pos, (g.media_x, g.media_y)
         self.update()
+
+    # ── the mouse ──
+    def _stage(self) -> QRectF:
+        h = self.height() - 2.0
+        w = min(self.width() - 2.0, h * 16 / 9)
+        return QRectF((self.width() - w) / 2, 1, w, w * 9 / 16)
+
+    def _wh(self) -> tuple:
+        return (self._img.width(), self._img.height()) if self._img is not None and not self._img.isNull() else (0, 0)
+
+    def where(self) -> QRectF:
+        """Where it is on a 1920 × 1080 stream."""
+        return place(self.FULL, *self._wh(), self._size, self._pos, *self._xy)
+
+    def _dot(self, r: QRectF, c: str) -> QPointF:
+        """The middle of a corner's handle: always on the stream, so it can be caught."""
+        x, y = self.CORNERS[c]
+        in_ = 28.0
+        return QPointF(max(in_, min(1920 - in_, r.right() if x else r.left())), max(in_, min(1080 - in_, r.bottom() if y else r.top())))
+
+    def _at_mouse(self, e) -> QPointF:
+        st = self._stage()
+        return (e.position() - st.topLeft()) * (1920 / st.width())
+
+    def _what(self, at: QPointF) -> str:
+        """"tl" … "br", "move" or "" at this point."""
+        if not self._wh()[0]:
+            return ""
+        r = self.where()
+        near = min(((at - self._dot(r, c)).manhattanLength(), c) for c in self.CORNERS)
+        return near[1] if near[0] < 80 else "move" if r.contains(at) else ""
+
+    def _put(self, size: int, pos: str, x: float, y: float):
+        if pos == CUSTOM and size == 100 and abs(x - 0.5) < 1e-6 and abs(y - 0.5) < 1e-6:
+            pos = "fill"
+        self._size, self._pos, self._xy = size, pos, (x, y)
+        self.update()
+        self.placed.emit(size, pos, x, y)
+
+    def own(self) -> tuple:
+        """The place now, as an own one: (size, x, y)."""
+        return (100 if self._pos == "fill" else self._size, *placing.middle(self.FULL, self.where()))
+
+    def mousePressEvent(self, e):
+        what = self._what(self._at_mouse(e)) if e.button() == Qt.MouseButton.LeftButton else ""
+        if what:
+            self._hold = (what, self._at_mouse(e), self.where())
+            self._look(what)
+
+    def mouseMoveEvent(self, e):
+        at = self._at_mouse(e)
+        if self._hold is None:
+            self._look(self._what(at))
+            return
+        what, start, r = self._hold
+        free = bool(e.modifiers() & Qt.KeyboardModifier.AltModifier)     # Alt: it sticks to nothing
+        if what == "move":
+            if self._pos != CUSTOM and (at - start).manhattanLength() < 12:
+                return                                                   # only a click
+            xy, self._lines = placing.moved(self.FULL, r, at - start, not free)
+            self._put(self.own()[0], CUSTOM, *xy)
+        else:
+            x, y = self.CORNERS[what]
+            corner = QPointF(r.right() if x else r.left(), r.bottom() if y else r.top())
+            size, xy = placing.resized(self.FULL, r, what, corner + at - start, *self._wh(), not free)
+            self._put(size, CUSTOM, *xy)
+
+    def mouseReleaseEvent(self, e):
+        self._hold, self._lines = None, []
+        self._look(self._what(self._at_mouse(e)))
+        self.update()
+
+    def mouseDoubleClickEvent(self, e):
+        if not self._what(self._at_mouse(e)):
+            return
+        if self._pos == "fill":
+            self._put(*self._before)
+        else:
+            self._before = (self._size, self._pos, *self._xy)
+            self._put(100, "fill", 0.5, 0.5)
+
+    def wheelEvent(self, e):
+        e.accept()
+        if self._wh()[0] and self._hold is None and e.angleDelta().y():
+            self._grow(3 if e.angleDelta().y() > 0 else -3)
+
+    def _grow(self, by: int):
+        size, x, y = self.own()
+        self._put(max(placing.LEAST, min(placing.MOST, size + by)), CUSTOM, x, y)
+
+    def keyPressEvent(self, e):
+        step = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}.get(e.key())
+        grow = {Qt.Key.Key_Plus: 1, Qt.Key.Key_Equal: 1, Qt.Key.Key_Minus: -1}.get(e.key())
+        if not self._wh()[0] or not (step or grow):
+            super().keyPressEvent(e)
+        elif grow:
+            self._grow(grow)
+        else:
+            size, x, y = self.own()
+            self._put(size, CUSTOM, max(0.0, min(1.0, x + step[0] / 192)), max(0.0, min(1.0, y + step[1] / 108)))
+
+    def _look(self, what: str):
+        shapes = {"": Qt.CursorShape.ArrowCursor, "move": Qt.CursorShape.SizeAllCursor, "tl": Qt.CursorShape.SizeFDiagCursor,
+                  "br": Qt.CursorShape.SizeFDiagCursor, "tr": Qt.CursorShape.SizeBDiagCursor, "bl": Qt.CursorShape.SizeBDiagCursor}
+        self.setCursor(shapes[what])
 
     @staticmethod
     def _moment(g: Gift) -> float:
@@ -551,24 +667,23 @@ class Preview(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        h = self.height() - 2.0
-        w = min(self.width() - 2.0, h * 16 / 9)
-        r = QRectF((self.width() - w) / 2, 1, w, w * 9 / 16)
+        r = self._stage()
         clip = QPainterPath()
         clip.addRoundedRect(r, 9, 9)
         p.fillPath(clip, QColor("#0a0d15"))
         p.setClipPath(clip)
-        full = QRectF(0, 0, 1920, 1080)
+        full = self.FULL
         p.save()
         p.translate(r.topLeft())
         p.scale(r.width() / 1920, r.width() / 1920)
         if self._img is not None and not self._img.isNull():
-            to = place(full, self._img.width(), self._img.height(), self._size, self._pos)
+            to = self.where()
             if self._img.hasAlphaChannel():
                 checks(p, to.intersected(full), 60)
             p.drawImage(to, self._img)
             if self._names is not None:
                 self._names.paint(p, to, full, 5.0 if self._data["auto"] else self._at)
+            self._frame(p, to)
         p.restore()
         p.setClipping(False)
         if self._img is None or self._img.isNull():
@@ -579,19 +694,55 @@ class Preview(QWidget):
         p.end()
 
 
+    def _frame(self, p: QPainter, to: QRectF):
+        """The edge of the video with its four handles, the lines it sticks to, and its size while it changes."""
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for axis, at in self._lines:
+            p.setPen(QPen(QColor("#34d399"), 5, Qt.PenStyle.DashLine))
+            at = max(3.0, min((1920 if axis == "x" else 1080) - 3.0, at))
+            p.drawLine(*((QPointF(at, 0), QPointF(at, 1080)) if axis == "x" else (QPointF(0, at), QPointF(1920, at))))
+        edge = to.intersected(self.FULL.adjusted(4, 4, -4, -4))
+        p.setPen(QPen(QColor(0, 0, 0, 120), 9))
+        p.drawRect(edge)
+        p.setPen(QPen(QColor("#a78bfa"), 5))
+        p.drawRect(edge)
+        p.setPen(QPen(QColor("#7c5cff"), 6))
+        p.setBrush(QColor("white"))
+        for c in self.CORNERS:
+            p.drawEllipse(self._dot(to, c), 19, 19)
+        if self._hold is None:
+            return
+        f = p.font()
+        f.setPixelSize(46)
+        f.setBold(True)
+        p.setFont(f)
+        p.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        text = f"{self.own()[0]} %"
+        box = QRectF(0, 0, p.fontMetrics().horizontalAdvance(text) + 48, 70)
+        box.moveCenter(QPointF(max(box.width() / 2 + 40, min(1880 - box.width() / 2, to.center().x())), max(80.0, min(1000.0, to.center().y()))))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(12, 14, 22, 215))
+        p.drawRoundedRect(box, 35, 35)
+        p.setPen(QColor("white"))
+        p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+
+
 # ── making and changing one ───────────────────────────────────────────────────
 class GiftDialog(_ScrollDialog):
     _last = ""                                        # the folder of the file chosen last
+    TITLE = "Gift donation"
 
     def __init__(self, g: Optional[Gift], parent=None, others: Optional[List[Gift]] = None, play: Optional[Callable] = None,
-                 start: Optional[dict] = None, groups: Optional[List[str]] = None):
+                 start: Optional[dict] = None, groups: Optional[List[str]] = None, live: Optional[Callable] = None):
         """*others*: the other gifts that play (for the "already used" note); *play(gift)*: the Play button; *start*: how
-        a new one differs from the usual; *groups*: the streamer's own groups."""
+        a new one differs from the usual; *groups*: the streamer's own groups; *live(gift)*: the gift of the Play button was moved or sized."""
         super().__init__(parent)
         self._halves: Dict[str, bool] = {}            # see-through videos: can they show on the screen?
         self._others, self._play, self._enabled = list(others or []), play, g.enabled if g else True
-        self.setWindowTitle("Gift donation")
+        self.setWindowTitle(self.TITLE)
         self._own = list(groups or [])
+        self._live, self._played = live, None
+        self._xy = (0.5, 0.5)                         # the own place of the video, see placing.py
         self._build()
         self._load(g or new_gift(**(start or {})))
         translate_tree(self)
@@ -600,6 +751,7 @@ class GiftDialog(_ScrollDialog):
         self._soon = QTimer(self)                     # after the last change: preview and notes
         self._soon.setSingleShot(True)
         self._soon.timeout.connect(self._refresh)
+        self.size_.valueChanged.connect(lambda _: self._follow())
         for w in self.findChildren(QWidget):
             for sig in ("textChanged", "valueChanged", "currentIndexChanged", "toggled"):
                 if isinstance(w, (QLineEdit, QSpinBox, QComboBox, QCheckBox)) and hasattr(w, sig):
@@ -610,7 +762,9 @@ class GiftDialog(_ScrollDialog):
         root = self._make_body(540)
         root.setSpacing(10)
         self.preview = Preview()
+        self.preview.placed.connect(self._placed)
         self.layout().insertWidget(0, self.preview)
+        self.layout().insertWidget(1, self._place_row())
         self.layout().setContentsMargins(0, 14, 0, 14)
 
         fr, v = _card("For which donation", "💰")
@@ -647,6 +801,7 @@ class GiftDialog(_ScrollDialog):
         self.same.setStyleSheet("color:#fbbf24")
         v.addWidget(self.same)
         root.addWidget(fr)
+        self.when = fr
 
         fr, v = _card("What plays", "🎬")
         self._body.setStyleSheet("QPushButton#kindBtn{padding:9px 6px;border-radius:9px;background:#1b1f2c;"
@@ -680,20 +835,6 @@ class GiftDialog(_ScrollDialog):
         self.note = _muted()
         self.note.setProperty("noTranslate", True)
         v.addWidget(self.note)
-        r = QHBoxLayout()
-        r.addWidget(QLabel("Position"))
-        self.pos = QComboBox()
-        for k, t in POSITIONS.items():
-            self.pos.addItem(t, k)
-        r.addWidget(self.pos, 1)
-        r.addSpacing(6)
-        self.size_lbl = QLabel("Size")
-        r.addWidget(self.size_lbl)
-        self.size_ = QSpinBox()
-        self.size_.setRange(5, 100)
-        self.size_.setSuffix(" %")
-        r.addWidget(self.size_)
-        v.addLayout(r)
         r = QHBoxLayout()
         r.addWidget(QLabel("Show for"))
         self.secs = QSpinBox()
@@ -752,6 +893,76 @@ class GiftDialog(_ScrollDialog):
             b.setAutoDefault(False)
             self.buttons.addWidget(b)
 
+    def _place_row(self) -> QWidget:
+        """Under the picture: how the mouse works, and the same in numbers."""
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(18, 0, 18, 2)
+        v.setSpacing(6)
+        tip = _muted("🖱  Drag the video to move it, drag a corner to change its size. Double-click it for the whole screen.")
+        tip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(tip)
+        r = QHBoxLayout()
+        r.addWidget(QLabel("Position"))
+        self.pos = QComboBox()
+        for k, t in {**POSITIONS, CUSTOM: "✋  My own place"}.items():
+            self.pos.addItem(t, k)
+        self.pos.setToolTip("Arrow keys move the video in small steps, the mouse wheel changes its size (click the video first)")
+        self.pos.activated.connect(self._pos_chosen)
+        r.addWidget(self.pos, 1)
+        r.addSpacing(6)
+        self.size_lbl = QLabel("Size")
+        r.addWidget(self.size_lbl)
+        self.size_ = QSpinBox()
+        self.size_.setRange(placing.LEAST, 100)
+        self.size_.setSuffix(" %")
+        r.addWidget(self.size_)
+        v.addLayout(r)
+        self._last_pos = "fill"
+        return w
+
+    def _placed(self, size: int, pos: str, x: float, y: float):
+        """The mouse moved or sized it."""
+        self._show_place(size, pos, x, y)
+        self._soon.start(60)
+        self._follow()
+
+    def _show_place(self, size: int, pos: str, x: float, y: float):
+        self._xy, self._last_pos = (x, y), pos
+        size = 100 if pos == "fill" else size
+        self.size_.setMaximum(placing.MOST if pos == CUSTOM else 100)
+        for w, set_ in ((self.pos, lambda: self.pos.setCurrentIndex(max(0, self.pos.findData(pos)))), (self.size_, lambda: self.size_.setValue(size))):
+            w.blockSignals(True)
+            set_()
+            w.blockSignals(False)
+
+    def _pos_chosen(self, _i: int):
+        pos, size = self.pos.currentData(), self.size_.value()
+        if pos == CUSTOM and self._last_pos != CUSTOM:                   # starts where it is now
+            size, *self._xy = self.preview.own() if self.preview.where().width() else (size, 0.5, 0.5)
+        elif self._last_pos == "fill" and pos != "fill" and size == 100:
+            size = 60                                                    # a whole-screen video in a corner is still whole-screen
+        self._show_place(min(size, 100) if pos != CUSTOM else size, pos, *self._xy)
+        self._soon.start(60)
+        self._follow()
+
+    def _follow(self):
+        """What the Play button started moves along at once."""
+        if self._played is None or self._live is None:
+            return
+        if not getattr(self, "_step", None):
+            self._step = QTimer(self)                                    # not more often than this
+            self._step.setSingleShot(True)
+            self._step.setInterval(35)
+            self._step.timeout.connect(self._tell)
+        if not self._step.isActive():
+            self._step.start()
+
+    def _tell(self):
+        g, now = self._played, self.gift()
+        g.media_size, g.media_pos, g.media_x, g.media_y = now.media_size, now.media_pos, now.media_x, now.media_y
+        self._live(g)
+
     def _load(self, g: Gift):
         self._name, self._words = g.name, g.words
         self.don_from.setCurrentIndex(self.don_from.findData(g.donate_from))
@@ -759,8 +970,7 @@ class GiftDialog(_ScrollDialog):
         self.exact.setCurrentIndex(0 if g.exact_amount else 1)
         self.group.setCurrentIndex(max(0, self.group.findData(g.group)))
         self.path.setText(g.media_path)
-        self.pos.setCurrentIndex(max(0, self.pos.findData(g.media_pos)))
-        self.size_.setValue(g.media_size)
+        self._show_place(g.media_size, g.media_pos, g.media_x, g.media_y)
         self.secs.setValue(round(g.duration))
         self.vol.setValue(g.media_volume)
         for cb, on in ((self.on_screen, g.media_screen), (self.on_obs, g.media_obs), (self.show_name, g.show_name),
@@ -773,6 +983,7 @@ class GiftDialog(_ScrollDialog):
         return Gift(word="", key="", source="donate", action="media", name=self._name, enabled=self._enabled, donate_from=kind,
                     min_amount=self.amount.value() if priced else 0, exact_amount=priced and self.exact.currentData(),
                     media_path=self.path.text().strip().strip('"'), media_pos=self.pos.currentData(), media_size=self.size_.value(),
+                    media_x=self._xy[0], media_y=self._xy[1],
                     media_volume=self.vol.value(), duration=float(self.secs.value()), media_screen=self.on_screen.isChecked(),
                     media_obs=self.on_obs.isChecked(), show_name=self.show_name.isChecked(),
                     show_amount=self.show_amount.isChecked(), show_text=self.show_text.isChecked(),
@@ -914,9 +1125,13 @@ class GiftDialog(_ScrollDialog):
             words = None
         d = DonateMaker(g.media_path, words, example(g), {"name": g.show_name, "amount": g.show_amount, "message": g.show_text},
                         self, g.duration, g.media_volume)
+        self._maker_opened(d)
         if d.exec():
             self.use_design(d)
         d.deleteLater()
+
+    def _maker_opened(self, maker):
+        """For windows that offer less (follow_panel.py)."""
 
     def use_design(self, maker):
         self._words = maker.words()
@@ -928,6 +1143,7 @@ class GiftDialog(_ScrollDialog):
         g = self.gift()
         self.err.setText(self._problem(g))
         if not self._problem(g) and self._play:
+            self._played = g
             self._play(g)
 
     def _save(self):

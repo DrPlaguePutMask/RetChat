@@ -7,7 +7,8 @@ is in use (any platform, both layouts, both directions):
   figure (logo/drplague.gif) in front of a pale moon, two crows circling the message, smoke, falling feathers.
 * ``tvgirl``  (ttvgirl)  – creepy TV-headed girl: static, scanlines, a rolling bar, flicker and glitches,
   and every few seconds a wide smile on the TV screen.
-* ``sausage`` (r3stive)  – a cartoon sausage that dances and laughs, with "haha" bubbles and a candy border.
+* ``sausage`` (r3stive)  – his cowboy sausage at sunset: he tips his hat, looks over his glasses and now and then walks along
+  the top of the message; a leather edge with golden stitches and dust in the wind.
 * ``lolita`` (lolitadiary, Kick only) – strawberry-milk pink with fawn spots, a soft light passing over, and
   her own animated anime picture with fawn ears (blinks, twitches an ear, eats a strawberry, smiles).
 * ``otokex`` (otokex, Kick only) – raspberry gingham with a stitched edge and a cute chibi: mostly she smiles, waves and laughs;
@@ -65,7 +66,8 @@ SITE_USERS = {
 KINDS = ("plague", "tvgirl", "sausage", "detective", "scorpion", "chair", "lolita", "otokex", "dawn")
 
 # a bigger character strip for these looks (a detailed picture needs the room)
-BIGGER = {"lolita": 1.3, "otokex": 1.3, "dawn": 1.3}
+BIGGER = {"lolita": 1.3, "otokex": 1.3, "dawn": 1.3, "sausage": 1.35}
+SLIM = {"sausage": 0.8}                       # … and its width, for a slim figure
 
 # the detective's lines – always English (also when RetChat is in Persian)
 DETECTIVE_LINES = ("Interesting...", "I already knew.", "Obviously.", "Case closed.", "Hmm... clever.")
@@ -134,7 +136,7 @@ def strip_width(kind: Optional[str], fs: float, bubbles: bool) -> float:
         return 0.0
     if packs.is_pack_fx(kind):
         return pr.strip_width(kind, fs, bubbles)
-    return float(round(fs * (3.9 if bubbles else 2.8) * BIGGER.get(kind, 1.0)))
+    return float(round(fs * (3.9 if bubbles else 2.8) * BIGGER.get(kind, 1.0) * SLIM.get(kind, 1.0)))
 
 
 def min_height(kind: Optional[str], fs: float, bubbles: bool) -> float:
@@ -219,7 +221,7 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
     elif kind == "tvgirl":
         _under_tv(p, shape, body_path, body, now, seed)
     elif kind == "sausage":
-        _under_sausage(p, shape, body_path, body, now, seed)
+        _under_sausage(p, shape, body_path, body, now, seed, fs, rtl)
     elif kind == "detective":
         _under_detective(p, shape, body_path, body, now, seed)
     elif kind == "scorpion":
@@ -311,35 +313,41 @@ def _under_tv(p, shape, body_path, body, now, seed):
     p.drawPath(shape)
 
 
-_SPRINKLES = ("#ff6b6b", "#ffd93d", "#6bcBff", "#9bff8a", "#ff9ff3")
-
-
-def _under_sausage(p, shape, body_path, body, now, seed):
-    g = QLinearGradient(body.topLeft(), body.bottomRight())
-    g.setColorAt(0, _c("#ffcf3f", 0.16))
-    g.setColorAt(1, _c("#ff5a3c", 0.18))
+def _under_sausage(p, shape, body_path, body, now, seed, fs, rtl):
+    """A warm sunset with drifting dust, in a leather edge with golden stitches (as in obs_streamer.COWBOY_CSS)."""
+    g = QLinearGradient(body.topLeft(), body.bottomLeft())
+    g.setColorAt(0, _c("#ffb347", 0.12))
+    g.setColorAt(1, _c("#d9480f", 0.30))
     p.fillPath(shape, QBrush(g))
     p.save()
     p.setClipPath(body_path)
-    rnd = random.Random(int(seed * 10000))
     p.setPen(Qt.PenStyle.NoPen)
-    for i in range(10):                             # a few sprinkles that hop to the beat
-        x = body.left() + rnd.random() * body.width()
-        y = body.top() + rnd.random() * body.height()
-        hop = 1.5 * math.sin(now * 5.6 + i)
-        p.save()
-        p.translate(x, y + hop)
-        p.rotate(rnd.random() * 180)
-        p.setBrush(_c(_SPRINKLES[i % len(_SPRINKLES)], 0.33))
-        p.drawRoundedRect(QRectF(-3, -1, 6, 2), 1, 1)
-        p.restore()
+    sx = body.left() + fs * 2.4 if rtl else body.right() - fs * 2.4       # the low sun behind him
+    glow = QRadialGradient(QPointF(sx, body.bottom()), fs * 7)
+    glow.setColorAt(0, _c("#ff8a1f", 0.55))
+    glow.setColorAt(1, _c("#ff8a1f", 0.0))
+    p.fillRect(body, QBrush(glow))
+    r = fs * (2.3 if body.height() > fs * 4.6 else 1.7)
+    sun = QLinearGradient(QPointF(0, body.bottom() - r * 1.5), QPointF(0, body.bottom()))
+    sun.setColorAt(0, _c("#ffe08a", 0.85))
+    sun.setColorAt(1, _c("#ff7a1a", 0.65))
+    p.setBrush(QBrush(sun))
+    p.drawEllipse(QPointF(sx, body.bottom() - r * 0.5), r, r)
+    rnd = random.Random(int(seed * 10000))
+    for i in range(9):                              # dust in the wind, low over the ground
+        per, off, h = 7 + 6 * rnd.random(), rnd.random(), rnd.random()
+        ph = _wave(now, per, off)
+        x = body.left() + body.width() * (ph if rtl else 1 - ph)
+        y = body.bottom() - 2 - body.height() * 0.42 * h * h + 2 * math.sin(now * 1.3 + i)
+        p.setBrush(_c("#ffe2b0", 0.5 * math.sin(math.pi * ph)))
+        d = 0.9 + 1.1 * rnd.random()
+        p.drawEllipse(QPointF(x, y), d * 1.5, d)
     p.restore()
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.setPen(QPen(_c("#ffd23f", 0.95), 2.0))
+    p.setPen(QPen(_c("#7a3b12", 1.0), 4.0))
     p.drawPath(shape)
-    pen = QPen(_c("#e8412c", 0.95), 2.0)
-    pen.setDashPattern([3.0, 3.0])
-    pen.setDashOffset(-now * 6)
+    pen = QPen(_c("#ffd27a", 0.95), 1.3)
+    pen.setDashPattern([4.0, 3.0])
     p.setPen(pen)
     p.drawPath(shape)
 
@@ -349,14 +357,15 @@ def _under_sausage(p, shape, body_path, body, now, seed):
 # ══════════════════════════════════════════════════════════════════════════════
 
 def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, seed: float, rtl: bool,
-               fs: float, laugh: str = "haha"):
-    """*strip*: where the character stands; *body*: the message box (both in the painter's coordinates)."""
+               fs: float, tab: float = 0.0):
+    """*strip*: where the character stands; *body*: the message box (both in the painter's coordinates); *tab*: how wide
+    the name above the box is."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     sc = min(strip.width() / 100.0, strip.height() / 130.0) if strip.width() > 0 else 1.0
     cx, base = strip.center().x(), strip.bottom() - 1
     if packs.is_pack_fx(kind):
-        pr.paint_over(p, kind, strip, body, now, seed, rtl, fs, laugh)
+        pr.paint_over(p, kind, strip, body, now, seed, rtl, fs)
     elif kind == "plague":
         _feathers(p, body, now, seed, fs)
         _plague_figure(p, strip, now, seed, rtl)
@@ -365,11 +374,18 @@ def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, 
     elif kind == "tvgirl":
         _in_box(p, cx, base, sc, rtl, lambda: _tv_girl(p, now, seed, rtl))
     elif kind == "sausage":
-        bubbles = body.top() > 4
-        dx, dy, k = _sausage_place(strip, body, now, seed, rtl, bubbles)
-        po = art.hotdog_pose(now, seed, 1 if rtl else -1)
-        _in_box(p, cx + dx, base + dy, sc * k, False, lambda: art.draw_hotdog(p, po, now))
-        _haha(p, strip.translated(dx, dy), body, now, seed, fs, laugh, sc * k)
+        bubbles = body.top() > 4                        # he walks on the box; in a compact line that would hide the words
+        far = min(body.width() * 0.7, body.width() - tab - strip.width() * 0.8 - 8)         # never over the name
+        frame, out, up, face = art.cowboy_step(now, seed, bubbles and far > strip.width() * 0.9)
+        sc = min(strip.width() / 78.0, strip.height() / 130.0)
+        dx = (1 if rtl else -1) * out * far
+        p.save()
+        p.translate(cx + dx, base + (body.top() + 2 - strip.bottom()) * up)
+        k = sc * (1 - 0.52 * up)
+        p.scale(k if (face > 0) == rtl else -k, k)        # the picture faces right
+        p.translate(-39, -130)
+        art.draw_cowboy(p, frame)
+        p.restore()
     elif kind == "detective":
         _in_box(p, cx, base, sc, not rtl, lambda: _detective(p, now, seed))
         _say(p, strip, body, now, seed, fs, rtl, sc)
@@ -737,60 +753,6 @@ def _tv_girl(p: QPainter, now: float, seed: float, rtl: bool):
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRoundedRect(sr.adjusted(1, 1, -1, -1), 6, 6)
     p.restore()
-
-
-# ── R3sTivE's hot dog: drawn in streamer_art.py (shared with the R3sTivE theme) ────
-def _sausage_run(now: float, seed: float):
-    return art.hotdog_run(now, seed)
-
-
-def _sausage_place(strip: QRectF, body: QRectF, now: float, seed: float, rtl: bool, bubbles: bool):
-    """(dx, dy, scale factor) of the whole sausage: it leaves its spot during the run."""
-    r = _sausage_run(now, seed)
-    if r is None:
-        return 0.0, 0.0, 1.0
-    out, up, _ = r
-    toward = 1 if rtl else -1
-    dist = max(0.0, min(body.width() - strip.width() * 1.4, body.width() * 0.7))
-    dx = toward * dist * out
-    if bubbles:                                      # hop up onto the top edge of the box and run along it
-        dy = (body.top() + 2 - strip.bottom()) * up
-        return dx, dy, 1 - 0.4 * up
-    return dx, 0.0, 1 - 0.25 * up                    # compact: runs along the bottom of the line
-
-
-def _haha(p, strip: QRectF, body: QRectF, now, seed, fs, text, sc):
-    f = QFont("Segoe UI")
-    f.setBold(True)
-    f.setPixelSize(max(8, int(fs * 0.72)))
-    fm = QFontMetricsF(f)
-    p.setFont(f)
-    top_lim = min(strip.top(), body.top()) + 2
-    head_y = strip.bottom() - 100 * sc
-    words = (text, text.upper()[:2] if text.isascii() else text, text)
-    for i in range(3):
-        ph = _wave(now, 2.4, seed + i / 3.0)
-        word = words[i]
-        w = fm.horizontalAdvance(word) + 8
-        h = fm.height() + 2
-        x = strip.center().x() + (i - 1) * strip.width() * 0.42 + 3 * math.sin(now * 3 + i) - w / 2
-        x = max(strip.left() - w * 0.3, min(strip.right() - w * 0.7, x))
-        y = head_y - ph * max(10.0, head_y - top_lim)
-        a = math.sin(math.pi * min(1.0, ph * 1.2)) if ph < 0.83 else 0.0
-        if a <= 0.02:
-            continue
-        p.save()
-        p.translate(x + w / 2, y)
-        p.rotate(-10 + 20 * ((i * 37 + int(seed * 100)) % 10) / 10)
-        s_ = 0.7 + 0.3 * min(1.0, ph * 4)
-        p.scale(s_, s_)
-        r = QRectF(-w / 2, -h / 2, w, h)
-        p.setPen(QPen(_c("#7a2c1b", a), 1.0))
-        p.setBrush(_c("#ffd23f" if i % 2 else "#ff6b5a", a))
-        p.drawRoundedRect(r, h / 2, h / 2)
-        p.setPen(_c("#2a0d06", a))
-        p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), word)
-        p.restore()
 
 
 # ══════════════════════════════════════════════════════════════════════════════

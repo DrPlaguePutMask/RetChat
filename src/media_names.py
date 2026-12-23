@@ -34,6 +34,7 @@ from PyQt6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QL
                          QPainterPathStroker, QTransform)
 
 import i18n
+import sausage
 from i18n import T
 
 SUFFIX = ".names.json"
@@ -53,7 +54,8 @@ DEFAULT_STYLES = {
 # the letterings a style can ask for, by RetChat's own names (never a font name or file from outside).  up, down: how far the
 # letters may reach over and under their line, compared with the size – calligraphy climbs high, so tall words get smaller;
 # edge: how thick the edges are, compared with the bold letters
-LETTERINGS = {"calligraphy": {"file": "calligraphy.ttf", "up": 1.3, "down": 0.5, "edge": 0.5}}
+LETTERINGS = {"calligraphy": {"file": "calligraphy.ttf", "up": 1.3, "down": 0.5, "edge": 0.5},
+              "sausage": {"file": "sausage.ttf", "up": 1.15, "down": 0.55, "edge": 0.42}}     # drawn by sausage.py
 SIZES = {"name": 1.0, "amount": 0.8, "message": 0.5}      # without a file: compared with the name
 
 _RTL = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")
@@ -135,6 +137,8 @@ def _style(d, base: dict) -> dict:
            **{k: _color(d.get(k), base[k]) for k in ("outline", "outline2", "glow")}}
     if isinstance(d.get("lettering"), str) and d["lettering"] in LETTERINGS:         # anything else: the bold letters
         out["lettering"] = d["lettering"]
+        if d["lettering"] == "sausage" and d.get("move") == "jelly":                 # else they stand still
+            out["move"] = "jelly"
     return out
 
 
@@ -297,6 +301,11 @@ def build(media: str, name: str = "", amount: str = "", message: str = "",
         text = clean(re.sub(r"\{(name|amount)\}", lambda m: name if m.group(1) == "name" else amount, text), 160)
         if text:
             out.append({**L, "text": text, "rtl": is_rtl(text), "fit": _fit([text], lettering)})
+    for L in out:
+        if data["styles"][L["style"]].get("lettering") == "sausage":
+            L["sausage"] = sausage.words(("\u200f" + L["text"]) if L["rtl"] else L["text"], font("sausage"), font_file("sausage").parent, L["rtl"])
+            if L["sausage"] and data["styles"][L["style"]].get("move"):
+                L["sausage"]["move"] = True
     return ({**data, "auto": False, "lines": out} if out else None), wrong
 
 
@@ -394,13 +403,14 @@ class NamePainter:
         self._lines: Optional[List[dict]] = None
         self._key: Optional[tuple] = None
         self._pics: Dict[int, Tuple[QImage, float, float, float]] = {}
+        self._soft: Dict[int, tuple] = {}                         # sausages: (glow, its left and top, the letters to bend)
         self._made = 0.0
 
     def _place(self, r: QRectF, screen: QRectF):
         key = (r.x(), r.y(), r.width(), r.height(), screen.width(), screen.height())
         if key == self._key:
             return
-        self._key, self._pics = key, {}
+        self._key, self._pics, self._soft = key, {}, {}
         if self.data["auto"]:
             self._lines = auto_place(self.data["lines"], key[:4], key[4], key[5])
             return
@@ -427,13 +437,28 @@ class NamePainter:
             self._pics[i] = self._cache[key]
         return self._pics[i]
 
+    def _bent(self, i: int) -> tuple:
+        """Like :meth:`_pic`, for a line of sausages that moves."""
+        if i not in self._soft:
+            L = self._lines[i]
+            st = self.data["styles"][L["style"]]
+            key = ("soft", L["text"], round(L["size"], 1), round(L["max_width"]), L["rtl"], L.get("fit"), repr(st))
+            got = self._cache.get(key) if self._cache is not None else None
+            if got is None:
+                got = _draw_soft(L, st)
+                if self._cache is not None:
+                    self._cache[key] = got
+            self._soft[i] = got
+        return self._soft[i]
+
     def prepare(self, r: QRectF, screen: QRectF) -> bool:
         """Make the next missing picture before it is needed, with pauses so a video keeps running smoothly (each takes
         about 20 ms); False = all are ready."""
         self._place(r, screen)
-        todo = [i for i in range(len(self._lines)) if i not in self._pics]
+        todo = [i for i in range(len(self._lines)) if i not in self._pics and i not in self._soft]
         if todo and time.monotonic() - self._made >= 0.08:
-            self._pic(min(todo, key=lambda i: self._lines[i]["start"]))
+            i = min(todo, key=lambda i: self._lines[i]["start"])
+            self._bent(i) if sausage.moves(self._lines[i].get("sausage")) else self._pic(i)
             self._made = time.monotonic()
         return bool(todo)
 
@@ -457,7 +482,8 @@ class NamePainter:
             a = alpha_at(L, t) * alpha
             if a <= 0:
                 continue
-            img, dx, dy, half = self._pic(i)
+            soft = self._bent(i) if sausage.moves(L.get("sausage")) else None
+            img, dx, dy, half = soft[:4] if soft else self._pic(i)
             x = L["x"]
             if self.data["auto"]:                                 # a picture in a corner: the words stay on the screen
                 pad = half + L["size"] * 0.2
@@ -469,14 +495,31 @@ class NamePainter:
             p.translate(x, L["y"] - L["size"] * 0.33)
             p.scale(k, k)
             p.drawImage(QPointF(dx, dy), img)
+            if soft:
+                p.translate(0, soft[4].size * 0.33)
+                soft[4].paint(p, t - L["start"] - (L["secs"] if L["enter"] in ("slam", "grow") else 0))
             p.restore()
 
 
-def _draw_line(L: dict, st: dict) -> Tuple[QImage, float, float, float]:
+def _draw_soft(L: dict, st: dict) -> tuple:
+    """A line of sausages that moves: only its glow stands still."""
+    img, dx, dy, half = _draw_line(L, st, only_glow=True)
+    box, e = L["sausage"]["box"], LETTERINGS["sausage"]["edge"]
+    size = half * 2000 / max(-2 * box[0], 2 * box[2], 1000 / L["size"])                    # after it was made to fit
+    return img, dx, dy, half, sausage.Soft(L["sausage"], size, [(e * 0.115, e * 0.03, qcolor(st["outline2"])),
+                                                                (e * 0.06, e * 0.045, qcolor(st["outline"]))])
+
+
+def _draw_line(L: dict, st: dict, only_glow: bool = False) -> Tuple[QImage, float, float, float]:
     z, lettering = L["size"], st.get("lettering", "")
     edge = z * LETTERINGS[lettering]["edge"] if lettering in LETTERINGS else z
-    path = text_path(L["text"], z, L["rtl"], lettering)
-    br = path.boundingRect()
+    saus = L.get("sausage")
+    if saus:
+        a, b, c, d = (v * z / 1000 for v in saus["box"])
+        br = QRectF(a, b, c - a, d - b)
+    else:
+        path = text_path(L["text"], z, L["rtl"], lettering)
+        br = path.boundingRect()
     wide = 2 * max(-br.left(), br.right(), 1.0)
     f = min(1.0, L["max_width"] / wide, L.get("fit", 1.0))
     pad = z * 0.62                                                # outline + glow
@@ -486,6 +529,8 @@ def _draw_line(L: dict, st: dict) -> Tuple[QImage, float, float, float]:
     img.fill(Qt.GlobalColor.transparent)
 
     def stroke(width: float) -> QPainterPath:
+        if saus:
+            return QTransform().scale(z / 1000, z / 1000).map(sausage.outside(saus, width / 2 * 1000 / z))
         s = QPainterPathStroker()
         s.setWidth(width)
         s.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -496,6 +541,9 @@ def _draw_line(L: dict, st: dict) -> Tuple[QImage, float, float, float]:
     p.setPen(Qt.PenStyle.NoPen)
     dark, line = stroke(edge * 0.23), stroke(edge * 0.12)
     _glow(p, dark.translated(-left, -top + edge * 0.03), w, h, f, z * 0.19, qcolor(st["glow"]))
+    if only_glow:
+        p.end()
+        return img, left * f, (top + z * 0.33) * f, wide * f / 2
     p.scale(f, f)
     p.translate(-left, -top)
     p.fillPath(dark.translated(0, edge * 0.03), qcolor(st["outline2"]))
@@ -503,7 +551,11 @@ def _draw_line(L: dict, st: dict) -> Tuple[QImage, float, float, float]:
     g = QLinearGradient(0, -z * 0.78, 0, z * 0.16)
     for at, c in st["fill"]:
         g.setColorAt(at, qcolor(c))
-    p.fillPath(path, g)
+    if saus:
+        p.scale(z / 1000, z / 1000)
+        sausage.draw(p, saus, sausage.R * z * f / 1000)
+    else:
+        p.fillPath(path, g)
     p.end()
     # the words grow and shrink around a point a third of their size above the baseline
     return img, left * f, (top + z * 0.33) * f, wide * f / 2

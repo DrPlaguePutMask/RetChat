@@ -676,6 +676,87 @@ class NamesOnMedia(unittest.TestCase):
         for i in (0, 1):
             self.assertLessEqual(lines[i]["y"] + box[i].bottom(), lines[i + 1]["y"] + box[i + 1].top() + 0.5)
 
+    def sausages(self, name, style=None, **line):
+        self.write(styles={"name": {"lettering": "sausage", **(style or {})}},
+                   lines=[{"text": "{name}", "x": 900, "y": 500, "size": 100, "max_width": 800, **line}])
+        data = self.n.build(self.video, name)[0]
+        return data["lines"][0], data["styles"]["name"]
+
+    def test_sausages(self):
+        import sausage
+        from PyQt6.QtGui import QRawFont
+        raw, table = QRawFont(str(self.n.font_file("sausage")), 20), sausage._strokes(self.n.font_file("sausage").parent)
+        for ch in "ABCXYZabcxyz0123456789$_-.,!?آبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیئأ۰۱۲۳۴۵۶۷۸۹٬،؟":        # the two files belong together
+            self.assertIn(str(raw.glyphIndexesForString(ch)[0]), table, ch)
+        self.assertLessEqual({len(s[0]) for g in table.values() for s in g}, {1, 2})
+        pieces = lambda text: self.sausages(text)[0]["sausage"]["p"]
+        count = lambda text: [sum(len(x["b"]) for q in pieces(text) for x in q["layers"]), sum(len(q["d"]) for q in pieces(text))]
+        self.assertEqual([len(pieces(t)) for t in ("Ali", "علی", "سهراب", "e\u0301e", "بَب")], [3, 1, 3, 2, 1])      # joined letters and accents: one piece
+        self.assertGreater(pieces("سهراب")[0]["box"][0], pieces("سهراب")[-1]["box"][0])       # in reading order
+        self.assertLess(pieces("Ali")[0]["box"][0], pieces("Ali")[-1]["box"][0])
+        self.assertEqual(count("l"), [1, 0])
+        self.assertEqual(count("i"), [1, 1])
+        self.assertEqual(count("پ")[1], 3)
+        self.assertLess(count("ببب")[0], count("ب ب ب")[0] + 3)       # joined letters share their sausages
+        for name in ("Ali", "علی", "محمدرضا پهلوان", "xX_DragonSlayer_Xx", "50,000 Toman", "۵۰٬۰۰۰ تومان", "W" * 32, "گ" * 32, "i", ".", "王 😀", "\u200c"):
+            L, st = self.sausages(name)
+            w = L["sausage"]
+            self.assertEqual(json.loads(json.dumps(w)), w)             # as it goes to the OBS page
+            img, dx, dy, half = self.n._draw_line(L, st)
+            self.assertFalse(img.isNull(), name)
+            self.assertLessEqual(half * 2, 801, name)
+        a, b = (self.n._draw_line(L, {**st, "outline2": c})[0] for L, st in [self.sausages("Ali")] for c in ("#ffffff", "#000000"))
+        self.assertNotEqual(a, b)                                      # the edges keep the style's colours
+
+    def test_sausages_are_soft(self):
+        import sausage
+        from PyQt6.QtCore import QRectF, Qt
+        from PyQt6.QtGui import QImage, QPainter
+        self.assertEqual(sausage.move(3, 0), (0, 0, 0, 0, 0))          # still while it flies in
+        for i in range(sausage.MOST):
+            for u in range(1, 600):
+                bend, flat, hop, turn, _wave = sausage.move(i, u / 50)
+                self.assertTrue(abs(bend) < 0.9 and abs(flat) < 0.36 and 0 <= hop < 0.03 and abs(turn) < 5.2, (i, u))
+        full = QRectF(0, 0, 1920, 1080)
+
+        def shot(name, t, **style):
+            self.sausages(name, style, start=1, enter={"type": "slam", "from": 2, "secs": 0.1})
+            painter = self.n.NamePainter(self.n.build(self.video, name)[0])
+            while painter.prepare(full, full):
+                painter._made = 0
+            img = QImage(1920, 1080, QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            p = QPainter(img)
+            painter.paint(p, full, full, t)
+            p.end()
+            return img
+        for name in ("Ali", "سهراب", "é"):
+            self.assertNotEqual(shot(name, 1.2, move="jelly"), shot(name, 1.3, move="jelly"), name)
+            self.assertNotEqual(shot(name, 5.0, move="jelly"), shot(name, 5.3, move="jelly"), name)
+            self.assertEqual(shot(name, 5.0, move="jelly"), shot(name, 5.0, move="jelly"), name)      # only the video's time counts
+            self.assertEqual(shot(name, 5.0), shot(name, 5.3), name)   # nobody asked for it: it stands still
+        self.assertEqual(shot("W" * 32, 5.0, move="jelly"), shot("W" * 32, 5.3, move="jelly"))        # too many to bend
+
+    def test_moving_is_a_choice(self):
+        for style, want in (({"lettering": "sausage", "move": "jelly"}, "jelly"), ({"lettering": "sausage"}, None), ({"lettering": "sausage", "move": True}, None),
+                            ({"lettering": "sausage", "move": "../x"}, None), ({"lettering": "calligraphy", "move": "jelly"}, None), ({"move": "jelly"}, None)):
+            self.write(styles={"name": style})
+            data = self.n.load(self.video)
+            self.assertEqual(data["styles"]["name"].get("move"), want, style)
+            self.assertEqual(self.n.check(self.n.raw_of(data)), data)
+
+    def test_sausages_come_from_retchat_only(self):
+        L, st = self.sausages("Ali", sausage={"box": [0, 0, 9e9, 9e9], "p": []})
+        self.assertLess(L["sausage"]["box"][2], 1500)
+        self.assertNotIn("sausage", self.n.load(self.video)["lines"][0])
+        self.write()
+        self.assertNotIn("sausage", self.n.build(self.video, "Ali")[0]["lines"][0])
+        import sausage
+        with unittest.mock.patch.object(sausage, "_table", {}):       # its strokes are gone: the font's own round letters
+            L, st = self.sausages("Ali")
+            self.assertIsNone(L["sausage"])
+            self.assertFalse(self.n._draw_line(L, st)[0].isNull())
+
     def test_letterings_on_the_obs_page(self):
         from types import SimpleNamespace
 
@@ -683,6 +764,7 @@ class NamesOnMedia(unittest.TestCase):
         import obs_server
         self.assertEqual(set(obs_names.FACES), {"", *self.n.LETTERINGS})
         self.assertNotIn("__FACES__", obs_names.NAMES_JS)
+        self.assertNotIn("__SAUSAGE__", obs_names.NAMES_JS)
         get = lambda **m: asyncio.run(obs_server.ObsServer._names_font(None, SimpleNamespace(match_info=m)))
         self.assertEqual(get().body, self.n.font_file().read_bytes())
         for k, (_name, url, _edge) in obs_names.FACES.items():
@@ -924,6 +1006,9 @@ class Gifts(unittest.TestCase):
         d["styles"]["name"]["lettering"] = "calligraphy"
         dm.use_look(d, "Ice")                                         # other colours: the lettering stays
         self.assertEqual([d["styles"][k].get("lettering") for k in ("name", "amount")], ["calligraphy", None])
+        d["styles"]["name"].update(lettering="sausage", move="jelly")
+        dm.use_look(d, "Ice")
+        self.assertEqual([d["styles"]["name"].get(k) for k in ("lettering", "move")], ["sausage", "jelly"])
         self.assertEqual(dm.tidy(d)["styles"]["name"], d["styles"]["name"])
         g = self.g.new_gift(media_path="x.webm", words=self.g.design(d))
         again = self.g.load(json.loads(json.dumps([g.to_dict()])))[0]

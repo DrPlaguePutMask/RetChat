@@ -624,7 +624,7 @@ class _Canvas(QWidget):
                     v._paint_sp_under(p, it, shape, body_path, _body, now)
                     text()
                     p.drawPixmap(QPointF(spu.text_offset(it.sp, now, v._seed(it)), 0), v._text_pixmap(it, ctx))
-                    v._paint_sp_over(p, it, _body, now)    # the special character itself: always fully visible
+                    v._paint_sp_over(p, it, _body, now, _tab.width())    # the special character itself: always fully visible
                 else:
                     text()
                     p.drawPixmap(QPointF(0, 0), v._text_pixmap(it, ctx))
@@ -2076,9 +2076,8 @@ class ChatView(QWidget):
                         body: QRectF, now: float):
         spu.paint_under(p, it.sp, shape, body_path, body, now, self._seed(it), self.style_.font_size, it.rtl)
 
-    def _paint_sp_over(self, p: QPainter, it: _Item, body: QRectF, now: float):
-        spu.paint_over(p, it.sp, self._sp_strip(it), body, now, self._seed(it), it.rtl, self.style_.font_size,
-                       T("haha"))
+    def _paint_sp_over(self, p: QPainter, it: _Item, body: QRectF, now: float, tab: float = 0.0):
+        spu.paint_over(p, it.sp, self._sp_strip(it), body, now, self._seed(it), it.rtl, self.style_.font_size, tab)
 
     def _text_pixmap(self, it: _Item, ctx) -> QPixmap:
         """Message text (name tab + body) rendered once into an image."""

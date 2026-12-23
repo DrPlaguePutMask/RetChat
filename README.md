@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.8.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.9.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.8** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.9** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -79,7 +79,8 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Badges, emotes and profile pictures** from every platform, including animated GIF emotes.
 - **Triggers**: when chat types a word enough times (e.g. `shot`), RetChat presses a key or mouse button in your game. Points per role, thresholds, cooldowns and groups (e.g. *CS GO*, *Valorant*).
 - **Donations start triggers too**: from **Donofa**, **Reymit** and **Sibmo** (with your own key), Aparat rubies, Kicks, bits and Super Chats – any donation, or only from an amount you choose. Donations from these sites also show as cards in the chat, the overlay and OBS.
-- **Gift donations**: give one special amount its own video (or GIF, or picture) with the donor's name, the amount and their text written on it. The **donate maker** lets you set where, when, how and in which colours. Groups switch the gift donations of one platform or event on and off together.
+- **Gift donations**: give one special amount its own video (or GIF, or picture) with the donor's name, the amount and their text written on it. The **donate maker** lets you set where, when, how and in which colours, and with the mouse you put the video anywhere on your stream, in any size. Groups switch the gift donations of one platform or event on and off together.
+- **A video for new followers**: when somebody follows you, your video plays with their name on it. It always waits behind the donations.
 - **No donation gets lost**: every donation is saved in a list with the name, amount and message. If one wasn't shown or nobody noticed it, **Replay** plays its video again.
 - **Chat can also block keys, the keyboard or the mouse** for a few seconds, or **shut down the PC** (with a window to cancel it). A **countdown on your screen** shows how long it still lasts and who set it off, in your theme's look, with a little animation: a keyboard in chains, a mouse in a cage.
 - **Chat can pop up media**: a trigger can show a picture, GIF or video (with sound) on top of your screen and on your stream.
@@ -96,7 +97,7 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 - **Chat games**: eight games viewers play by typing in chat – **poll**, **raffle**, **punishment wheel** (donations or chat spin it and what it lands on really happens), **boss fight**, **site against site**, **viewer race**, **guess the word** and **predictions** with points. Fair even with stream delay, one vote per person across all sites, and moderators can run them from chat (`!poll`, `!boss`, `!end` …), with a guide in the app that explains every command and can be copied for them. The game box takes your chat theme's look (or the classic one).
 - **Trigger bars your way**: show each bar in the app, the overlay and/or OBS separately; set a whole group's bars at once (pencil on the group); use the theme's colour or your own; and make the stack as compact as you like with **Bar spacing**.
 - **Themes that go all the way**: every theme now has its own message texture, animations, event cards (donations, subs, gifts …), trigger bar look and icon – plus new game themes **Disco Elysium style** and **Harbor of Inner Weather**, and the **Ninja Dojo** pack. The simple colour themes are still there too.
-- **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139, hamid_scorpion and, on Kick, lolitadiary, otokex and Miss_Dawn – look out for the crows, the TV girl, the dancing hot dog, the detective, hamid_scorpion's own character, LolitaDiary with fawn ears eating a strawberry, otokex who is *not* angry, and Miss Dawn with a butterfly on her finger.
+- **Special animated messages** for DrPlague, ttvgirl, R3sTivE, mamad1139, hamid_scorpion and, on Kick, lolitadiary, otokex and Miss_Dawn – look out for the crows, the TV girl, the cowboy sausage who tips his hat, the detective, hamid_scorpion's own character, LolitaDiary with fawn ears eating a strawberry, otokex who is *not* angry, and Miss Dawn with a butterfly on her finger.
 - **Events in the chat**: channel point redeems, follows, subs, gifted subs, donations and tips, raids and announcements show as coloured cards – from Kick, Twitch, YouTube, Aparat (including **rubies**) and OneFa. Kick follows come from KickBot / BotRix's "Thanks for the follow" messages.
 - **Pin a message**: right-click a message to keep it above the chat for a while – in the app, the overlay and OBS. Moderators can do it from the chat: they answer a message with `!pin 5m`. Three looks: in the theme's own box, a banner or a paper note.
 - **Bots stay out of the way**: bot messages are hidden by default. Right-click any message ▸ **Mark as a bot** (or **… is not a bot**) – the exact name is saved with its site (e.g. `kick:@Restream`), so it is a bot only there – and manage the list in *Appearance ▸ Bots*.
@@ -156,9 +157,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.8.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.9.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.8.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.9.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -277,7 +278,8 @@ One amount gets its own special video. When somebody donates that amount, it pla
 | **What plays** | One of two kinds: **🎬 Simple video** – your own video, GIF or picture; the words stand at its lower edge. **✨ Special donate** – one file (`.retgift`) that was made for this, with its own places, moments and colours for the name, the amount and the text. Then its position, size, time and sound, and where it shows. |
 | **What is written on it** | **The donor's name**, **the amount** and **the donor's text**, each on its own. The text is off until you turn it on, because everybody on your stream can read it. |
 
-- **🎨 Design the words…** opens the **donate maker** for any video, GIF or picture: drag the name, the amount, the donor's text and words of your own to where you want them. For each of them you set the colours (letters, edge, glow), the lettering (**Bold** or **Calligraphy**), the size, how it comes in (fades in, grows, flies in big), when it starts and ends, and whether it moves with the beat. The bars below the picture show when they are there; drag a bar or its ends. **Ready-made colours** change everything with one click.
+- **Any place, any size – with the mouse.** In the picture at the top of the editor, **drag the video** to where you want it and **drag a corner** to make it bigger or smaller: whole screen, small in the top left, or anything else. **Double-click** it for the whole screen, and again to go back. The mouse wheel changes the size, the arrow keys move it in small steps, and it sticks to the edges and the middle (hold **Alt** to stop that). Press **Play it now** and move it while it plays: your screen and your stream follow at once. The words on it grow and shrink with it.
+- **🎨 Design the words…** opens the **donate maker** for any video, GIF or picture: drag the name, the amount, the donor's text and words of your own to where you want them. For each of them you set the colours (letters, edge, glow), the lettering (**Bold**, **Calligraphy** or **Sausages**: every letter made of grilled sausages), the size, how it comes in (fades in, grows, flies in big), when it starts and ends, and whether it moves with the beat. The bars below the picture show when they are there; drag a bar or its ends. **Ready-made colours** change everything with one click.
 - **💾 Save as a file…** in the maker puts the video and your design into one file: a special donate you can use on another PC or give to another streamer. ([How such a file is built](docs/donation-video-names.md), for those who want to write one by hand.)
 - A **see-through** video (WebM with transparency) works on stream and on your screen: your stream or your game shows behind it. On your screen it needs the game in **borderless** or **windowed** mode, and a little more of your PC's power than a normal video.
 - **Groups** work like the triggers' groups. Every kind of donation has its own: *Toman donations*, *Aparat rubies*, *Kicks on Kick*, *Bits on Twitch* … Untick a group and none of its videos plays; tick it and they are back as they were. **+ New group** makes your own, for example for one stream or event; you choose a gift's group when you edit it.
@@ -285,6 +287,20 @@ One amount gets its own special video. When somebody donates that amount, it pla
 - The list shows a **small picture** of each one with the video's length. With **Order** you choose how it is sorted: newest or oldest first, highest or lowest amount first, or by file name. The order changes only how the list looks, not which video plays.
 - **Test** plays it with a made-up donor. You can switch each one on or off, edit it and delete it (the file you chose stays on your PC).
 - Your triggers still start as always; nothing is ever written on a trigger's video. If you pause the triggers, gift donations pause too.
+
+#### ⭐ New follower
+
+Somebody follows you, and your video plays with their name on it. The card is above the gift donations: click **+ Add a video for new followers**, choose a file (a `.retgift`, a video, a GIF or a picture) and press **Play it now** to see it with a made-up name. It is off until you add one. On stream it shows in the same OBS link as your other videos (**Rain + media**).
+
+| Site | Does RetChat hear about new followers? |
+|---|---|
+| **Aparat** | Yes, by itself. |
+| **Kick**, **Twitch** | When a bot in your chat writes *"Thanks for the follow @name"* (KickBot, BotRix, StreamElements …). The bot has to write the follower's name with an @. |
+| **YouTube**, **OneFa** | No, they don't tell. |
+
+- **Donations always go first.** A follower's video waits until no donation is waiting. It never cuts one off.
+- Everybody gets it **once in 30 days**, also when they unfollow and follow again.
+- Many followers at once (or fake ones) can't fill your stream: at most 5 wait, and at most 10 videos play in 5 minutes. The others still show in the chat.
 
 #### 🧪 Test and order
 

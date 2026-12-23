@@ -105,7 +105,6 @@ FA = {
     "Hehe!": "هه‌هه!",
     "Hmph!": "ایش!",
     "I'm NOT angry!": "عصبی نیستم که!",
-    "haha": "هههه",                    # laugh bubbles of the dancing sausage (special user style)
     "Special effects": "جلوه‌های ویژه",
     "Subscribers, VIPs and OG users can get an effect on their messages. Pick one per site.":
         "پیام مشترک‌ها، VIPها و کاربران OG می‌تواند جلوه‌ی ویژه داشته باشد. برای هر سایت یکی انتخاب کنید.",
@@ -980,6 +979,27 @@ FA = {
     'Bars follow the chat theme': 'نوارها از تم چت پیروی کنند',
     "On: the trigger bars get the theme's colours, texture and shape.\nOff: each bar uses the colour set in its trigger.": 'روشن: نوارهای تریگر رنگ، بافت و شکل تم را می\u200cگیرند.\nخاموش: هر نوار رنگی را دارد که در تریگرش تنظیم شده.',
     # ── donation triggers and donation sites ──
+    'Same tab ▸ ⭐ New follower: a video that plays when somebody follows you, with their name on it.': 'همان تب ◂ ⭐ دنبال‌کننده‌ی جدید: ویدیویی که وقتی کسی شما را فالو می‌کند با نام او پخش می‌شود.',
+    # the video's own place, with the mouse (gift_panel.py)
+    '🖱  Drag the video to move it, drag a corner to change its size. Double-click it for the whole screen.': '🖱  ویدیو را با ماوس بکشید تا جابه‌جا شود؛ گوشه‌اش را بکشید تا بزرگ یا کوچک شود. برای کل صفحه روی آن دوبار کلیک کنید.',
+    '✋  My own place': '✋  جای دلخواه من',
+    'Arrow keys move the video in small steps, the mouse wheel changes its size (click the video first)': 'کلیدهای جهت‌دار ویدیو را کم‌کم جابه‌جا می‌کنند و چرخ ماوس اندازه‌اش را تغییر می‌دهد (اول روی ویدیو کلیک کنید)',
+    # a new follower's video
+    'New follower': 'دنبال\u200cکننده\u200cی جدید',
+    'Somebody follows you: your video plays with their name on it.': 'وقتی کسی شما را فالو می\u200cکند، ویدیوی شما با نام او پخش می\u200cشود.',
+    'Kick and Twitch: works when a bot in your chat writes "Thanks for the follow @name" (KickBot, BotRix, StreamElements …). Aparat: works by itself. YouTube and OneFa don\'t tell RetChat who follows.': 'کیک و توییچ: وقتی کار می\u200cکند که یک ربات در چت شما بنویسد «Thanks for the follow @name» (KickBot، BotRix، StreamElements و …). آپارات: خودش کار می\u200cکند. یوتیوب و وان\u200cفا به RetChat نمی\u200cگویند چه کسی فالو کرده است.',
+    "Everybody gets it once in 30 days. Donations always go first. At most {wait} followers wait, and at most {most} videos play in {min} minutes, so fake follows can't fill your stream.": 'برای هر نفر هر ۳۰ روز یک بار پخش می\u200cشود. دونیت\u200cها همیشه جلوترند. حداکثر {wait} نفر در صف می\u200cمانند و در {min} دقیقه حداکثر {most} ویدیو پخش می\u200cشود تا فالوهای الکی استریم شما را پر نکنند.',
+    '+  Add a video for new followers': '+  افزودن ویدیو برای دنبال\u200cکننده\u200cهای جدید',
+    "Switch the new follower's video on or off": 'روشن یا خاموش کردن ویدیوی دنبال\u200cکننده\u200cی جدید',
+    'Plays it in 3 s with a made-up name': 'تا ۳ ثانیه\u200cی دیگر با یک نام ساختگی پخش می\u200cشود',
+    'Change the video for new followers (or double-click it)': 'تغییر ویدیوی دنبال\u200cکننده\u200cهای جدید (یا روی آن دوبار کلیک کنید)',
+    'Take the video for new followers away': 'برداشتن ویدیوی دنبال\u200cکننده\u200cهای جدید',
+    'Take the video for new followers away? The file you chose stays on your PC.': 'ویدیوی دنبال\u200cکننده\u200cهای جدید برداشته شود؟ فایلی که انتخاب کرده\u200cاید روی کامپیوترتان می\u200cماند.',
+    "The follower's name": 'نام دنبال\u200cکننده',
+    'Plays it on your screen and / or OBS with a made-up name': 'روی صفحه\u200cی شما و / یا OBS با یک نام ساختگی پخش می\u200cشود',
+    'One file that was made for this. It has its own places, moments and colours for the name.': 'یک فایل که برای همین کار ساخته شده و جا، زمان و رنگ\u200cهای خودش را برای نام دارد.',
+    '⭐ {who} follows – no video: too many followers at once': '⭐ {who} فالو کرد – بدون ویدیو: تعداد فالوها در یک زمان زیاد بود',
+    '⭐ New follower {who} → {file}': '⭐ دنبال\u200cکننده\u200cی جدید {who} → {file}',
     # gift donations
     'Keys': 'کلیدها',
     'Gift donations': 'دونیت ویژه',
@@ -1118,6 +1138,9 @@ FA = {
     'Lettering': 'نوع خط',
     'Bold': 'ضخیم',
     'Calligraphy': 'خوش‌نویسی',
+    'Sausages': 'سوسیسی',
+    'Soft: they wobble and dance': 'نرم: می‌لرزند و می‌رقصند',
+    'For sausages. It counts everywhere these words show.': 'برای حروف سوسیسی. در همه‌ی جاهایی که این نوشته دیده می‌شود.',
     'It counts everywhere these words show.': 'برای همه‌ی جاهایی که این نوشته دیده می‌شود.',
     'Is just there': 'بدون حرکت',
     'Fades in': 'آرام ظاهر شود',

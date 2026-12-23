@@ -33,6 +33,8 @@ POSITIONS = {
     "fill": "Whole screen",
 }
 
+CUSTOM = "custom"            # … or the streamer's own place: its middle at (x, y), as parts of the screen (placing.py)
+
 FADE_IN, FADE_OUT = 0.30, 0.45
 DEFAULT_STILL = 5.0          # seconds an image / GIF stays when "until it ends" is chosen
 MAX_QUEUE = 5
@@ -65,20 +67,22 @@ def gif_length_ms(path: str) -> int:
         return 0
 
 
-def place(rect: QRectF, w: float, h: float, size_pct: int, pos: str) -> QRectF:
-    """Where a w×h picture goes on *rect*: scaled to size_pct % of the screen, kept in proportion."""
+def place(rect: QRectF, w: float, h: float, size_pct: int, pos: str, cx: float = 0.5, cy: float = 0.5) -> QRectF:
+    """Where a w×h picture goes on *rect*: scaled to size_pct % of the screen, kept in proportion.  *cx*, *cy*: only for CUSTOM."""
     if w <= 0 or h <= 0:
         return QRectF()
     margin = rect.height() * 0.04
     if pos == "fill":
         s = min(rect.width() / w, rect.height() / h)
     else:
-        box = max(0.05, min(1.0, size_pct / 100.0))
+        box = max(0.05, min(2.0 if pos == CUSTOM else 1.0, size_pct / 100.0))
         s = min(rect.width() * box / w, rect.height() * box / h)
     dw, dh = w * s, h * s
     x = rect.x() + (rect.width() - dw) / 2
     y = rect.y() + (rect.height() - dh) / 2
-    if pos != "fill":
+    if pos == CUSTOM:
+        x, y = rect.x() + rect.width() * cx - dw / 2, rect.y() + rect.height() * cy - dh / 2
+    elif pos != "fill":
         if "left" in pos:
             x = rect.x() + margin
         if "right" in pos:
@@ -118,7 +122,7 @@ class MediaWindow(QWidget):
     # ── public ────────────────────────────────────────────────────────────────
     def show_media(self, path: str, seconds: float = 5.0, size_pct: int = 60, pos: str = "center",
                    volume: int = 80, screen: int = 0, tag: str = "", first: bool = False,
-                   names: Optional[dict] = None) -> bool:
+                   names: Optional[dict] = None, x: float = 0.5, y: float = 0.5) -> bool:
         """*first*: next after what is showing now, even when the queue is full (a donation's turn).
         *names*: the donor's name and amount to write over it (media_names.build)."""
         kind = media_kind(path)
@@ -126,7 +130,7 @@ class MediaWindow(QWidget):
             self._error(f"Media file not found or not supported: {path}")
             return False
         req = {"path": path, "kind": kind, "secs": float(seconds or 0), "size": int(size_pct),
-               "pos": pos if pos in POSITIONS else "center", "vol": max(0, min(100, int(volume))),
+               "pos": pos if pos in POSITIONS or pos == CUSTOM else "center", "x": x, "y": y, "vol": max(0, min(100, int(volume))),
                "screen": int(screen), "tag": tag, "names": names}
         if self._cur is None:
             self._start(req)
@@ -135,6 +139,13 @@ class MediaWindow(QWidget):
         elif len(self._queue) < MAX_QUEUE:
             self._queue.append(req)
         return True
+
+    def move(self, tag: str, size_pct: int, pos: str, x: float, y: float):
+        """What plays now was moved or sized in its window: show it there at once."""
+        for req in ([self._cur] if self._cur else []) + list(self._queue):
+            if req["tag"] == tag:
+                req.update(size=int(size_pct), pos=pos, x=x, y=y)
+        self.update()
 
     def drop(self, tags=None) -> int:
         """Forget media still waiting in the queue (all, or only those of the triggers in *tags*)."""
@@ -331,7 +342,8 @@ class MediaWindow(QWidget):
         return self._img
 
     def _rect(self, img) -> QRectF:
-        return place(QRectF(self.rect()), img.width(), img.height(), self._cur["size"], self._cur["pos"])
+        return place(QRectF(self.rect()), img.width(), img.height(), self._cur["size"], self._cur["pos"],
+                     self._cur["x"], self._cur["y"])
 
     def _time(self) -> float:
         """The moment of the video that shows now (a picture: since it came), for the words over it."""

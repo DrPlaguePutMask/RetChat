@@ -1142,7 +1142,7 @@ def paint_under(p: QPainter, kind: str, shape: QPainterPath, body_path: QPainter
 
 
 def paint_over(p: QPainter, kind: str, strip: QRectF, body: QRectF, now: float, seed: float, rtl: bool,
-               fs: float, laugh: str = ""):
+               fs: float):
     pack, look = _look(kind)
     if not look:
         return

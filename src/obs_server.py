@@ -702,21 +702,7 @@ body:not(.bubbles) .msg.sp>:not(.sptint):not(.spx):not(.sporb):not(.spfeather):n
   background:var(--spnoise);background-size:60px 40px;opacity:.55;animation:spnoise .3s steps(4) infinite}
 .tvh>.tvf{animation:spface2 4.6s steps(1) infinite}
 @keyframes spface2{0%{opacity:1}11%{opacity:0}12%{opacity:1}24%{opacity:0}25%{opacity:1}39%{opacity:0}}
-/* sausage: candy border, sprinkles, a dancing laughing sausage, "haha" bubbles */
-.sp-sausage .sptint{background:linear-gradient(135deg,rgba(255,207,63,.16),rgba(255,90,60,.18));
-  border:2px dashed #e8412c;outline:2px solid #ffd23f;outline-offset:-2px}
-.sp-sausage .sptint::before{content:"";position:absolute;inset:0;opacity:.33;
-  background:radial-gradient(circle,#ff6b6b 1.4px,transparent 2px) 10% 30%/37px 23px,radial-gradient(circle,#ffd93d 1.4px,transparent 2px) 60% 70%/29px 19px,
-  radial-gradient(circle,#6bcbff 1.4px,transparent 2px) 30% 80%/41px 27px;animation:sphop .53s ease-in-out infinite alternate}
-@keyframes sphop{to{transform:translateY(-1.5px)}}
 /*SAUSAGECSS*/
-.spha{position:absolute;bottom:62%;left:50%;font:700 .72em 'Segoe UI',sans-serif;line-height:1.25;padding:0 .4em;border-radius:1em;
-  color:#2a0d06;background:#ff6b5a;border:1px solid #7a2c1b;white-space:nowrap;opacity:0;text-shadow:none;
-  animation:sphaha 2.4s ease-out infinite}
-.spha:nth-child(2){background:#ffd23f;animation-delay:-.8s;margin-left:-.9em}.spha:nth-child(3){animation-delay:-1.6s;margin-left:.6em}
-@keyframes sphaha{0%{transform:translate(-50%,0) scale(.7) rotate(-8deg);opacity:0}12%{opacity:1}
-  70%{opacity:.9}83%,100%{transform:translate(-50%,-2.6em) scale(1) rotate(8deg);opacity:0}}
-
 /* detective (mamad1139): coffee-noir box, magnifying glass, a smug detective sipping coffee, English one-liners */
 .sp-detective .sptint{overflow:hidden;border:1.4px solid #d8b54a;box-shadow:0 0 6px rgba(201,162,39,.25);
   background:radial-gradient(circle at 1.6em calc(100% - .6em),transparent .75em,rgba(138,90,43,.22) .8em,rgba(138,90,43,.22) .9em,transparent .95em),
@@ -995,11 +981,17 @@ function showMedia(m){if(!RAINONLY)return; if(mediaBusy){if(mediaQ.length<5)medi
 function nextMedia(){mediaBusy=false;const n=mediaQ.shift();if(n)playMedia(n)}
 function dropMedia(d){const t=d&&d.tags;for(let i=mediaQ.length-1;i>=0;i--)if(!t||t.includes(mediaQ[i].tag))mediaQ.splice(i,1)}
 function placeMedia(el,w,h,m){const W=innerWidth,H=innerHeight,mg=H*.04,pos=m.pos||'center';let s;
-  if(pos==='fill')s=Math.min(W/w,H/h);else{const b=Math.max(.05,Math.min(1,(m.size||60)/100));s=Math.min(W*b/w,H*b/h)}
+  if(pos==='fill')s=Math.min(W/w,H/h);else{const b=Math.max(.05,Math.min(pos==='custom'?2:1,(m.size||60)/100));s=Math.min(W*b/w,H*b/h)}
   const dw=w*s,dh=h*s;let x=(W-dw)/2,y=(H-dh)/2;
-  if(pos!=='fill'){if(pos.includes('left'))x=mg;if(pos.includes('right'))x=W-mg-dw;
+  if(pos==='custom'){x=W*(m.x??.5)-dw/2;y=H*(m.y??.5)-dh/2}
+  else if(pos!=='fill'){if(pos.includes('left'))x=mg;if(pos.includes('right'))x=W-mg-dw;
     if(pos.startsWith('top'))y=mg;if(pos.startsWith('bottom'))y=H-mg-dh}
   Object.assign(el.style,{left:x+'px',top:y+'px',width:dw+'px',height:dh+'px'})}
+// moved or sized in RetChat while it plays: it follows at once, and the words on it go along
+let mediaNow=null;
+function moveMedia(d){for(const q of mediaQ)if(q.tag===d.tag)Object.assign(q,d);const N=mediaNow;if(!N||N.m.tag!==d.tag||!N.el.isConnected)return;
+  Object.assign(N.m,d);placeMedia(N.el,N.w,N.h,N.m);const at=()=>['left','top','width'].map(k=>parseFloat(N.el.style[k])||0),[x,y,w]=at(),[x0,y0,w0]=N.r,k=w/w0;
+  for(const c of document.querySelectorAll('#media .mnames'))Object.assign(c.style,{transition:'opacity .4s',transformOrigin:'0 0',transform:`translate(${x-x0*k}px,${y-y0*k}px) scale(${k})`})}
 // ordinary browsers block sound until the page is clicked (OBS doesn't): play it silently and say so, a click turns it on
 function soundHint(el){if(window.obsstudio||!el.volume)return;const b=document.createElement('div');b.id='sndhint';b.dir='auto';
   b.textContent=cfg.lang==='fa'?'🔇 برای شنیدن صدا اینجا کلیک کنید':'🔇 Click here to hear the sound';
@@ -1012,7 +1004,7 @@ function playMedia(m){mediaBusy=true;const box=document.getElementById('media');
   const close=()=>{if(done)return;done=true;unname();el.classList.remove('on');el.classList.add('off');
     if(el.tagName==='VIDEO'){const v0=el.volume;let k=0;const f=setInterval(()=>{k++;el.volume=Math.max(0,v0*(1-k/9));if(k>=9)clearInterval(f)},50)}
     setTimeout(()=>{el.remove();nextMedia()},480)};
-  const show=(w,h)=>{if(done)return;placeMedia(el,w,h,m);unname=nmShow(el,m);requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')))};
+  const show=(w,h)=>{if(done)return;placeMedia(el,w,h,m);mediaNow={el,m,w,h,r:['left','top','width'].map(k=>parseFloat(el.style[k])||0)};unname=nmShow(el,m);requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')))};
   if(m.kind==='video'){el=document.createElement('video');el.className='mitem';el.playsInline=true;
     el.volume=Math.max(0,Math.min(1,(m.vol??80)/100));el.loop=secs>0;
     el.addEventListener('loadedmetadata',()=>show(el.videoWidth,el.videoHeight));
@@ -1193,8 +1185,7 @@ const SP_TV_FACE='<svg viewBox="0 0 100 130"><g stroke="#e9fbff" stroke-width="2
   '<path fill="#e9fbff" fill-opacity=".9" stroke="#e9fbff" stroke-width="1.2" d="M30 68Q45 82 60 68Q45 76 30 68Z"/>'+
   '<path stroke="#0b0e14" stroke-width=".9" d="M33.8 69V71.5M37.5 69V73.5M41.3 69V75M45 69V75.5M48.8 69V75M52.5 69V73.5M56.3 69V71.5"/>'+
   '<rect x="26" y="46" width="38" height="38" rx="7" fill="none" stroke="#fff" stroke-opacity=".25"/></svg>';
-const SP_SAUSAGE=__HOTDOG__;
-const SP_CHAIR=__CHAIR__;   // the Sandali gaming chair (obs_streamer.py)   // R3sTivE's hot dog (obs_streamer.py)
+const SP_CHAIR=__CHAIR__;   // the Sandali gaming chair (obs_streamer.py)
 const SP_NOISE=(()=>{const c=document.createElement('canvas');c.width=96;c.height=64;const x=c.getContext('2d'),d=x.createImageData(96,64);
   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
   x.putImageData(d,0,0);return 'url('+c.toDataURL()+')'})();
@@ -1269,20 +1260,14 @@ function addSpecial(m,d,box,bubbles){
   }else if(k==='dawn'){
     spDawn(c,tn);
   }else if(k==='sausage'){
-    c.innerHTML=SP_SAUSAGE;c.classList.add('ss');c.style.setProperty('--ssd',-(Math.random()*18.9).toFixed(2)+'s');
-    // the run goes along the top edge of the box (bubbles) / the line (compact), toward the text and back
-    requestAnimationFrame(()=>{const host=bubbles?box:d;if(!host)return;const bw=host.offsetWidth,sw=x.offsetWidth;
-      const dist=Math.max(0,Math.min(bw-sw*1.4,bw*.7));c.style.setProperty('--runx',(m.rtl?dist:-dist)+'px');
-      if(bubbles)c.style.setProperty('--runy',(box.offsetTop+2-d.offsetHeight)+'px')});
-    const word=m.sp_text||'haha';
-    for(const w of [word,/^[\x00-\x7f]*$/.test(word)?word.slice(0,2).toUpperCase():word,word]){
-      const b=document.createElement('span');b.className='spha';b.textContent=w;x.append(b)}
+    spCowboy(c,tn,box,d,bubbles,m.rtl);
   }
   x.prepend(c);d.append(x);
 }
 function connect(){const es=new EventSource('/events');
   es.addEventListener('burst',e=>burst(JSON.parse(e.data)));
   es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));
+  es.addEventListener('media_place',e=>moveMedia(JSON.parse(e.data)));
   es.addEventListener('media_drop',e=>dropMedia(JSON.parse(e.data)));
   es.addEventListener('viewers',e=>renderViewers(JSON.parse(e.data)));
   es.addEventListener('rain',e=>rain(JSON.parse(e.data)));
@@ -1319,11 +1304,11 @@ from obs_games import CHATGAME_CSS, CHATGAME_JS        # chat games: the game bo
 PAGE = PAGE.replace("/*CHATGAMECSS*/", CHATGAME_CSS + BARFX_CSS + GLASS_CSS).replace("/*CHATGAMEJS*/", CHATGAME_JS)
 PAGE = PAGE.replace("/*GLASSJS*/", GLASS_JS)
 PAGE = PAGE.replace("/*BARFXJS*/", BARFX_JS)
-from obs_streamer import (CHAIR_CSS, CHAIR_JS, CHAIR_SVG, HOTDOG_SVG, LOLITA_CSS, LOLITA_JS,  # noqa: E402
+from obs_streamer import (CHAIR_CSS, CHAIR_JS, CHAIR_SVG, COWBOY_JS, LOLITA_CSS, LOLITA_JS,  # noqa: E402
                           OTOKEX_CSS, OTOKEX_JS, DAWN_CSS, DAWN_JS, SAUSAGE_CSS,
                           STREAMER_CSS, STREAMER_JS)   # streamer themes + specials  # noqa: E402
-PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + CHAIR_JS + LOLITA_JS + OTOKEX_JS + DAWN_JS)
-        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS + LOLITA_CSS + OTOKEX_CSS + DAWN_CSS).replace("__HOTDOG__", repr(HOTDOG_SVG))
+PAGE = (PAGE.replace("/*STREAMERCSS*/", STREAMER_CSS).replace("/*STREAMERJS*/", STREAMER_JS + COWBOY_JS + CHAIR_JS + LOLITA_JS + OTOKEX_JS + DAWN_JS)
+        .replace("/*SAUSAGECSS*/", SAUSAGE_CSS + CHAIR_CSS + LOLITA_CSS + OTOKEX_CSS + DAWN_CSS)
         .replace("__CHAIR__", repr(CHAIR_SVG)))
 
 # "Message opacity" for the colours and pictures written straight into the themes' message rules (obs_fade.py)

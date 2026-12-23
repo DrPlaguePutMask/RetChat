@@ -89,6 +89,15 @@ def normalize(s: str) -> str:
     return s
 
 
+def _part(v) -> float:
+    """A saved place on the screen: 0 … 1, the middle when it is missing or broken."""
+    try:
+        v = float(v)
+        return max(0.0, min(1.0, v)) if v == v else 0.5
+    except (TypeError, ValueError):
+        return 0.5
+
+
 @dataclass(eq=False)                             # two triggers with the same settings are still two triggers
 class Binding:
     word: str
@@ -116,7 +125,9 @@ class Binding:
     duration: float = 5.0          # seconds a block lasts / delay before shutdown / media time (0 = until it ends)
     media_path: str = ""           # "Show media": picture, GIF or video file
     media_size: int = 60           # % of the screen
-    media_pos: str = "center"      # see media_view.POSITIONS
+    media_pos: str = "center"      # see media_view.POSITIONS and CUSTOM
+    media_x: float = 0.5           # … CUSTOM: where its middle is, as parts of the screen
+    media_y: float = 0.5
     media_volume: int = 80         # video sound, %
     media_screen: bool = True      # show on this PC's screen
     media_obs: bool = True         # show on the OBS "Rain + media" page
@@ -246,6 +257,7 @@ class Binding:
                 "show_key": self.show_key, "show_count": self.show_count, "group": self.group,
                 "color": self.color, "color_theme": self.color_theme, "bar_scale": self.bar_scale, "action": self.action, "duration": self.duration,
                 "media_path": self.media_path, "media_size": self.media_size, "media_pos": self.media_pos,
+                "media_x": self.media_x, "media_y": self.media_y,
                 "media_volume": self.media_volume, "media_screen": self.media_screen,
                 "media_obs": self.media_obs,
                 "source": self.source, "donate_from": self.donate_from, "min_amount": self.min_amount,
@@ -274,8 +286,9 @@ class Binding:
             action=d.get("action") if d.get("action") in ACTIONS else "press",
             duration=max(0.0, float(d.get("duration", 5.0))),
             media_path=d.get("media_path") or "",
-            media_size=max(5, min(100, int(d.get("media_size", 60)))),
+            media_size=max(5, min(200 if d.get("media_pos") == "custom" else 100, int(d.get("media_size", 60)))),
             media_pos=d.get("media_pos") or "center",
+            media_x=_part(d.get("media_x")), media_y=_part(d.get("media_y")),
             media_volume=max(0, min(100, int(d.get("media_volume", 80)))),
             media_screen=bool(d.get("media_screen", True)),
             media_obs=bool(d.get("media_obs", True)),

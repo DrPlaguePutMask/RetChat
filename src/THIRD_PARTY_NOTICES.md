@@ -11,6 +11,10 @@ The donor's name over a donation's video is written in **Vazirmatn** (`font/name
 "RetChat Names") – https://github.com/rastikerdar/vazirmatn – Copyright 2015 The Vazirmatn Project Authors, under the
 SIL Open Font License 1.1 (`font/Vazirmatn-OFL.txt`).
 
+The sausage lettering (`font/sausage.ttf`, "RetChat Sausage", and its strokes `font/sausage.json`) is made from the same font
+and is under the same license. Changes: the shapes of the letters are replaced by round strokes along their middle, Latin
+letters and digits stand a little further apart, renamed.
+
 The calligraphy lettering (`font/calligraphy.ttf`, "RetChat Calligraphy") is made from two fonts, both under the SIL Open
 Font License 1.1, and is itself under that license. Changes: one weight each, resized, joined into one font, renamed.
 

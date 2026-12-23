@@ -64,9 +64,17 @@ The words are written in RetChat's own bold font, which has Persian and Latin le
 |---|---|
 | (not there) | RetChat's bold letters. |
 | `calligraphy` | Persian in calligraphy (Nastaliq), Latin letters and digits in an elegant italic. The edges are half as thick. |
+| `sausage` | Every letter laid out of grilled sausages, dots are slices. The edges are less than half as thick. |
 
 - It is a name from this list, never a font name or a font file. Anything else gives the bold letters, and so does a RetChat
   older than this key.
 - Calligraphy climbs high, most of all with گ and ک. Words that would reach more than 1.3 × `size` over their line (or
   0.5 × `size` under it) get smaller, so leave about that much room. The rows of a `{message}` stand further apart.
-- It is best for the name and the amount. A long `{message}` is easier to read in the bold letters.
+- Sausages bring their own colour: `fill` is not used (but keep it, an older RetChat writes bold letters with it). `outline`,
+  `outline2` and `glow` count. A dark `outline` with a light `outline2` reads well on any picture:
+  `"name": {"lettering": "sausage", "fill": [[0, "#ffb27a"], [1, "#7d1c08"]], "outline": "#2b0a04", "outline2": "#fff1d6", "glow": "rgba(0,0,0,0.55)"}`.
+  They look best from a `size` of about 1/12 of the video's height. Letters RetChat's font doesn't have (Chinese, emojis …)
+  keep their own shape, in the colours of a sausage.
+- Sausages stand still. With `"move": "jelly"` in the same style they are soft: the words wobble like jelly when they have
+  landed (after `enter`) and then dance a little as long as they show. Lines of more than 24 separate letters still stand still.
+- Calligraphy and sausages are best for the name and the amount. A long `{message}` is easier to read in the bold letters.

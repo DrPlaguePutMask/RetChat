@@ -59,6 +59,7 @@ import bar_look
 import game_look
 from input_block import make_blocker
 from countdown import LOOKS as TIMER_LOOKS, PLACES as TIMER_PLACES, Countdown, for_trigger
+import follows
 import gift_file
 import gifts
 import media_names
@@ -75,7 +76,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.8"
+VERSION = "5.9"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -450,7 +451,8 @@ def label(text="", obj=None, muted=False) -> QLabel:
 SETTING_PARTS = (
     ("style", "Appearance (theme, colours, layout, effects, viewer counters)",
      ("style", "animate", "viewer_windows", "overlay_geo", "look_section")),
-    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line", "gifts", "gift_order", "gift_groups")),
+    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line", "gifts", "gift_order", "gift_groups",
+                                           "follow_video")),
     ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
     ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
     ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs", "games")),
@@ -1114,6 +1116,9 @@ class MainWindow(QMainWindow):
         self.gifts: List[gifts.Gift] = []                     # one amount → its own video (gifts.py)
         self.gift_groups = gifts.Groups()                     # their groups: by platform, and the streamer's own
         self.gift_order = "new"                               # how their list is sorted (gifts.ORDERS)
+        self.follow_video = follows.new_video()               # a new follower's own video (follows.py)
+        self.followers = follows.Followers(SETTINGS.with_name(".retchat2_followers.json"))
+        self.line.patience = follows.STALE
         self.book = donation_book.DonationBook(SETTINGS.with_name(".retchat2_donation_list.db"))     # every donation
         self._line_places: dict = {}                          # its places in the line, as the list shows them
         self._line_timer = QTimer(self)
@@ -1604,6 +1609,11 @@ class MainWindow(QMainWindow):
             "add": self.add_gift, "edit": self.edit_gift, "delete": self.delete_gifts, "test": self.test_gift,
             "order": self._gift_order_chosen, "changed": self._gifts_kept, "log": self.log_activity}, action_button)
         self.donation_panel.add_gifts(self.gift_list)
+        from follow_panel import FollowCard
+        self.follow_card = FollowCard(lambda: self.follow_video, {
+            "edit": self.edit_follow, "delete": self.delete_follow, "test": lambda: self.test_gift(self.follow_video),
+            "changed": self._follow_kept}, action_button)
+        self.donation_panel.add_follower(self.follow_card)
         from donation_list import DonationList
         self.donation_list = DonationList(self.book, lambda: self.gifts, self._gift_again, self.line.places, {
             "replay": self.replay_donation, "cancel": self._cancel_turn, "card": self._card_again})
@@ -1668,7 +1678,7 @@ class MainWindow(QMainWindow):
         from gift_panel import GiftDialog
         st = self.style_
         d = GiftDialog(old, self, others=[g for g in self.gifts if g is not old and self.gift_groups.works(g)],
-                       play=self.play_gift, start={"show_name": st.don_name, "show_amount": st.don_amount, **(start or {})},
+                       play=self.play_gift, live=self.move_media, start={"show_name": st.don_name, "show_amount": st.don_amount, **(start or {})},
                        groups=self.gift_groups.own())
         ok, new = bool(d.exec()), d.gift()
         d.deleteLater()
@@ -1680,7 +1690,7 @@ class MainWindow(QMainWindow):
         else:
             self.gifts[at] = new
             self.line.replace(old, new)                 # donations that wait for it get the new version
-            gift_file.forget(old.media_path, [g.media_path for g in self.gifts])
+            self._forget_file(old)
         self._gifts_changed()
 
     def delete_gifts(self, some: List[gifts.Gift]):
@@ -1691,8 +1701,54 @@ class MainWindow(QMainWindow):
             gone = {id(g) for g in some}
             self.gifts = [x for x in self.gifts if id(x) not in gone]
             for g in some:
-                gift_file.forget(g.media_path, [x.media_path for x in self.gifts])
+                self._forget_file(g)
             self._gifts_changed()
+
+    def _forget_file(self, g: gifts.Gift):
+        """*g* is gone: RetChat's own copy of its file goes too, unless something else plays it."""
+        gift_file.forget(g.media_path, [x.media_path for x in (*self.gifts, self.follow_video)])
+
+    # ── a new follower's video (follows.py, follow_panel.py) ──
+    def edit_follow(self):
+        from follow_panel import FollowDialog
+        old = self.follow_video
+        # a new one is on after Save: that is why it was made
+        d = FollowDialog(old if old.media_path else follows.new_video(enabled=True), self, play=self.play_gift, live=self.move_media)
+        ok, new = bool(d.exec()), d.gift()
+        d.deleteLater()
+        if ok:
+            self.follow_video = new
+            self.line.replace(old, new)
+            self._forget_file(old)
+            self.follow_card.rebuild()
+            self._follow_kept()
+
+    def delete_follow(self):
+        if QMessageBox.question(self, T("New follower"), T("Take the video for new followers away? The file you chose stays on your PC.")
+                                ) == QMessageBox.StandardButton.Yes:
+            old, self.follow_video = self.follow_video, follows.new_video()
+            self.drop_pending([old])
+            self._forget_file(old)
+            self.follow_card.rebuild()
+            self._follow_kept()
+
+    def _follow_kept(self):
+        if not self.follow_video.works():
+            self.drop_pending([self.follow_video])
+        self.save_settings()
+
+    def _on_follow(self, msg: dict):
+        """Somebody follows: their video waits behind the donations."""
+        who, why = self.followers.welcome(msg, len(self.line.later))
+        if not who:
+            return
+        QTimer.singleShot(3000, self.followers.save)
+        if why:
+            if why == "flood":
+                self.log_activity(T("⭐ {who} follows – no video: too many followers at once").format(who=who))
+            return
+        self.line.add_later(self.follow_video, who)
+        self._line_tick()
 
     def test_gift(self, g: gifts.Gift):
         self.log_activity(T("Test: {key} in 3 s – switch to your game now").format(key=g.action_text()))
@@ -2870,7 +2926,6 @@ class MainWindow(QMainWindow):
             **dict(zip(("fx", "fxc"), effect_for(m, st.effects))),
             "special": special_for(m) or "",            # built-in look of a few streamers (special_users.py)
             **self._obs_pack_look(special_for(m)),
-            "sp_text": T("haha"),
             "sp_lines": special_users.say_lines(special_for(m)),   # what the character says, by mood
             "proxy": m.get("proxy") or "",
             "avatar": m.get("avatar") or "",
@@ -3187,6 +3242,8 @@ class MainWindow(QMainWindow):
         if gift is not None:
             fired = [gift] + fired
             msg.setdefault("_why", []).append((gift.title(), "gift donation plays"))
+        if self.triggers_on and self.follow_video.works():
+            self._on_follow(msg)
         number = 0
         if msg.get("event") == "donate":
             self._log_donation(msg)
@@ -3232,10 +3289,11 @@ class MainWindow(QMainWindow):
             f"'{b.title()}' → {b.action_text()}" for b in t.triggers) + f" – {len(self.line.waiting)} still waiting")
         for b in t.triggers:
             if isinstance(b, gifts.Gift):
-                self._media_first = True
+                new_follower = isinstance(b, follows.FollowVideo)
+                self._media_first = not new_follower
                 self._show_media(b, (t.who, t.amount, t.text))
                 self._media_first = False
-                self.log_activity(T("🎁 {gift} → {file}  (from {who})").format(gift=b.title(), file=b.action_text(), who=t.who))
+                self.log_activity(T("⭐ New follower {who} → {file}" if new_follower else "🎁 {gift} → {file}  (from {who})").format(gift=b.title(), file=b.action_text(), who=t.who))
             else:
                 self._fire(b, t.who, t.test, first=True, name=t.who if self.style_.don_name else "")
             if b.action == "media" and not b.duration and not b.media_screen:
@@ -4089,12 +4147,20 @@ class MainWindow(QMainWindow):
                 self.media_win = MediaWindow(on_error=lambda t: self.log_activity("✗ " + t, error=True))
             self.media_win.show_media(b.media_path, b.duration, b.media_size, b.media_pos, b.media_volume,
                                       self.style_.rain_screen_monitor, tag=str(id(b)),
-                                      first=getattr(self, "_media_first", False), names=names)
+                                      first=getattr(self, "_media_first", False), names=names, x=b.media_x, y=b.media_y)
         if b.media_obs and self.obs_cb.isChecked():
             self.obs.publish("media", {"url": self.obs.media_url(b.media_path), "kind": kind,
-                                       "secs": b.duration, "size": b.media_size, "pos": b.media_pos,
+                                       "secs": b.duration, "size": b.media_size, "pos": b.media_pos, "x": b.media_x, "y": b.media_y,
                                        "vol": b.media_volume, "gif_ms": gif_length_ms(b.media_path),
                                        "tag": str(id(b)), "names": names})
+
+    def move_media(self, b: Binding):
+        """*b* plays and was moved or sized meanwhile (in its window): it follows at once, here and on the stream."""
+        tag = str(id(b))
+        if self.media_win is not None:
+            self.media_win.move(tag, b.media_size, b.media_pos, b.media_x, b.media_y)
+        if b.media_obs and self.obs_cb.isChecked():
+            self.obs.publish("media_place", {"tag": tag, "size": b.media_size, "pos": b.media_pos, "x": b.media_x, "y": b.media_y})
 
     def drop_pending(self, bindings=None):
         """Triggers were stopped (all of them, or *bindings*): actions that fired but still wait – key presses in
@@ -4754,6 +4820,7 @@ class MainWindow(QMainWindow):
             "gifts": [g.to_dict() for g in self.gifts],
             "gift_order": self.gift_order,
             "gift_groups": self.gift_groups.to_list(),
+            "follow_video": self.follow_video.to_dict(),
             "groups": [{"name": k, **v} for k, v in self.bm.groups.items()],
             "exclusive_groups": self.exclusive_groups,
             "check_updates": self.check_updates,
@@ -4857,6 +4924,8 @@ class MainWindow(QMainWindow):
         self.gift_groups = gifts.Groups(data.get("gift_groups"))
         self.gift_order = data.get("gift_order") if data.get("gift_order") in gifts.ORDERS else "new"
         self.gift_list.set_order(self.gift_order)
+        self.follow_video = follows.load(data.get("follow_video"))
+        self.follow_card.rebuild()
         self.bm.groups = {}
         for g in data.get("groups") or []:
             if g.get("name"):
@@ -4921,6 +4990,7 @@ class MainWindow(QMainWindow):
         self.donations.stop_all()
         self.hub.shutdown()
         self.book.close()
+        self.followers.save()
         super().closeEvent(e)
 
 

@@ -30,7 +30,7 @@ KINDS = {"name": ("👤", "Name", "#7cc4ff"), "amount": ("💰", "Donation amoun
 START = {"name": (0.80, 0.105), "amount": (0.92, 0.085), "message": (0.15, 0.065), "words": (0.5, 0.08)}   # y, size: of the height
 ENTER = (("none", "Is just there", 1.0, 0.15), ("fade", "Fades in", 1.0, 0.5), ("grow", "Grows", 0.3, 0.18),
          ("slam", "Flies in big", 3.2, 0.13))
-LETTERINGS = (("", "Bold"), ("calligraphy", "Calligraphy"))              # media_names.LETTERINGS
+LETTERINGS = (("", "Bold"), ("calligraphy", "Calligraphy"), ("sausage", "Sausages"))      # media_names.LETTERINGS
 # ready-made colours: (letters, edge, glow) of the name, the amount and the rest
 LOOKS = {
     "Clean": (("#f4f1fb", "#3a2a66", "rgba(0,0,0,0.6)"), ("#ffd23c", "#6a2c00", "rgba(0,0,0,0.6)")),
@@ -62,7 +62,7 @@ def colours(letters: str, edge: str, glow: str) -> dict:
 
 def _lettering(style: dict) -> dict:
     """What stays when a style gets other colours."""
-    return {"lettering": style["lettering"]} if style.get("lettering") else {}
+    return {k: style[k] for k in ("lettering", "move") if style.get(k)}
 
 
 def letters_of(style: dict) -> str:
@@ -471,6 +471,11 @@ class DonateMaker(QDialog):
         self.lettering.setToolTip("It counts everywhere these words show.")
         self.lettering.currentIndexChanged.connect(lambda _: self.set_lettering(self.lettering.currentData()))
         row("Lettering", self.lettering)
+        self.soft = QCheckBox("Soft: they wobble and dance")
+        self.soft.setToolTip("For sausages. It counts everywhere these words show.")
+        self.soft.toggled.connect(self.set_soft)
+        g.addWidget(self.soft, rows[0], 0, 1, 2)
+        rows[0] += 1
         self.enter = QComboBox()
         for key, text, *_ in ENTER:
             self.enter.addItem(text, key)
@@ -687,6 +692,9 @@ class DonateMaker(QDialog):
         for key, colour in (("letters", letters_of(st)), ("outline", st["outline"]), ("glow", st["glow"])):
             c = media_names.qcolor(colour)
             self.swatch[key].setStyleSheet(f"background:rgb({c.red()},{c.green()},{c.blue()});border:1px solid #59617a;border-radius:7px")
+        self.swatch["letters"].setEnabled(st.get("lettering") != "sausage")      # they have their own colour
+        self.soft.setVisible(st.get("lettering") == "sausage")
+        self.soft.setChecked(bool(st.get("move")))
         self._loading = False
 
     def _set(self, **new):
@@ -752,9 +760,20 @@ class DonateMaker(QDialog):
         if self._loading or self.selected < 0:
             return
         st = self.design["styles"][self._now()["style"]]
-        st.pop("lettering", None)
+        for key in ("lettering", "move"):
+            st.pop(key, None)
         if lettering:
             st["lettering"] = lettering
+        self._changed()
+        self._fill()
+
+    def set_soft(self, on: bool):
+        if self._loading or self.selected < 0:
+            return
+        st = self.design["styles"][self._now()["style"]]
+        st.pop("move", None)
+        if on and st.get("lettering") == "sausage":
+            st["move"] = "jelly"
         self._changed()
 
     def _look(self, name: str):

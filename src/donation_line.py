@@ -8,6 +8,9 @@ Somebody paid for each of them, so none may be lost or swallowed by another one:
   mouse) goes on for at most that many seconds in a row, then there is a break of ``rest`` seconds in which donations
   that block nothing still get their turn.
 
+A new follower's video (``later``, see follows.py) stands behind them: it starts only when no donation can, and a
+donation that comes meanwhile is next.
+
 Everything one donation starts begins together.  Chat words are not in this line: they act at once, as always.
 No Qt and no real clock in here: the window calls :meth:`DonationLine.tick`, the tests bring their own time."""
 from __future__ import annotations
@@ -35,7 +38,7 @@ class Turn:
     def __init__(self, triggers: list, who: str, test: bool, amount: str = "", text: str = "", number: int = 0):
         self.number = number                         # in the list of all donations (donation_book.py); 0 = not in it
         self.triggers, self.who, self.test, self.amount, self.text = list(triggers), who, test, amount, text
-        self.began = self.until = 0.0
+        self.began = self.until = self.came = 0.0
 
     @property
     def block(self) -> float:
@@ -50,6 +53,8 @@ class DonationLine:
         self.max_block, self.rest = 0.0, 10.0        # max_block 0 = no breaks: strictly one after the other
         self.now: Optional[Turn] = None
         self.waiting: List[Turn] = []
+        self.later: List[Turn] = []                  # what nobody paid for: only while no donation can start
+        self.patience = 180.0                        # … and forgotten after this many seconds
         self._free_at = 0.0
         self._row = 0.0                              # seconds blocked in a row so far …
         self._block_end = 0.0                        # … and when that ended
@@ -61,8 +66,15 @@ class DonationLine:
             self.waiting.append(Turn(triggers, who, test, amount, text, number))
             self.tick()
 
+    def add_later(self, trigger, who: str = ""):
+        """Behind every donation, those that come after it too."""
+        t = Turn([trigger], who, False)
+        t.came = self._clock()
+        self.later.append(t)
+        self.tick()
+
     def active(self) -> bool:
-        return self.now is not None or bool(self.waiting)
+        return self.now is not None or bool(self.waiting or self.later)
 
     # ── whose turn is it? ──
     def _break_left(self, t: Turn) -> float:
@@ -83,14 +95,18 @@ class DonationLine:
             if t.block:
                 self._block_end = t.began + t.block
             self.now, self._free_at = None, now + GAP
-        if now < self._free_at or not self.waiting:
+        self.later = [w for w in self.later if now - w.came < self.patience]
+        if now < self._free_at or not (self.waiting or self.later):
             return
         if self._row and now - self._block_end >= self.rest:
             self._row = 0.0                          # the last block is long over: a new row starts
         t = next((w for w in self.waiting if self._wait(w) <= 0), None)
-        if t is None:
+        if t is None and not self.later:
             return
-        self.waiting.remove(t)
+        if t is None:
+            t = self.later.pop(0)
+        else:
+            self.waiting.remove(t)
         self.now, t.began = t, now
         t.until = now + max(seconds_of(b) for b in t.triggers)
         self._row += t.block
@@ -130,16 +146,17 @@ class DonationLine:
     def drop(self, triggers=None) -> int:
         """Triggers were switched off or deleted (None = all): their waiting actions are forgotten."""
         if triggers is None:
-            return self.clear()
+            n, self.later = len(self.later), []
+            return n + self.clear()
         gone, n = {id(b) for b in triggers}, 0
-        for t in self.waiting:
+        for t in self.waiting + self.later:
             keep = [b for b in t.triggers if id(b) not in gone]
             n += len(t.triggers) - len(keep)
             t.triggers = keep
-        self.waiting = [t for t in self.waiting if t.triggers]
+        self.waiting, self.later = [t for t in self.waiting if t.triggers], [t for t in self.later if t.triggers]
         return n
 
     def replace(self, old, new):
         """A trigger was edited: donations that wait for it get the new version."""
-        for t in self.waiting:
+        for t in self.waiting + self.later:
             t.triggers = [new if b is old else b for b in t.triggers]

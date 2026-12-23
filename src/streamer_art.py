@@ -644,6 +644,44 @@ _OTOKEX_PM: list = []
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# R3sTivE's cowboy sausage: a 3D figure made for him, logo/cowboy_sausage.png.  Frames 0-71 he stands, tips his hat and looks
+# over his glasses (4.8 s, endless), 72-89 he walks (endless).  He faces right.
+# ══════════════════════════════════════════════════════════════════════════════
+COWBOY_SPRITE = {"file": "cowboy_sausage.png", "w": 140, "h": 234, "cols": 10, "rows": 9, "fps": 15}
+COWBOY_STAND, COWBOY_WALK = 72, 18
+COWBOY_TRIP = 108                                         # steps of his walk along the message, there and back
+COWBOY_LEN = 2 * COWBOY_STAND + COWBOY_TRIP
+_COWBOY_PM: list = []
+
+
+def cowboy_step(now: float, seed: float, walks: bool = True) -> tuple:
+    """(frame, how far out 0..1, how high up 0..1, facing: 1 = the text, -1 = away).  The same in obs_streamer.COWBOY_JS."""
+    t = ((now + seed * 60.0) * COWBOY_SPRITE["fps"]) % (COWBOY_LEN if walks else COWBOY_STAND)
+    k = (t - 2 * COWBOY_STAND) / COWBOY_TRIP
+    if k < 0:
+        return int(t) % COWBOY_STAND, 0.0, 0.0, 1
+    near = min(k, 1 - k)
+    out = max(0.0, min(1.0, (near - 0.07) / 0.41))
+    return COWBOY_STAND + int((t - 2 * COWBOY_STAND) * 1.5) % COWBOY_WALK, out, ease(near / 0.07), 1 if k < 0.5 else -1
+
+
+def draw_cowboy(p: QPainter, frame: int):
+    """One picture of him in a 78 × 130 box."""
+    if not _COWBOY_PM:
+        import sys
+        from pathlib import Path
+        from PyQt6.QtGui import QPixmap
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        _COWBOY_PM.append(QPixmap(str(base / "logo" / COWBOY_SPRITE["file"])))
+    sh, pm = COWBOY_SPRITE, _COWBOY_PM[0]
+    if pm.isNull():
+        return
+    src = QRectF((frame % sh["cols"]) * sh["w"], (frame // sh["cols"]) * sh["h"], sh["w"], sh["h"])
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.drawPixmap(QRectF(0, 0, 78, 130), pm, src)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # Miss Dawn: an elegant portrait of her (drawn for RetChat), 100 frames, logo/dawn_girl.png
 # ══════════════════════════════════════════════════════════════════════════════
 DAWN_SPRITE = {"file": "dawn_girl.png", "w": 180, "h": 234, "cols": 10, "fps": 12}

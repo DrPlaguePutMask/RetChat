@@ -18,7 +18,7 @@ from i18n import T
 MAX_GIFTS = 100
 ORDERS = {"new": "Newest first", "old": "Oldest first", "high": "Highest amount first", "low": "Lowest amount first",
           "file": "File name"}
-FIELDS = ("donate_from", "min_amount", "exact_amount", "name", "enabled", "media_path", "media_size", "media_pos",
+FIELDS = ("donate_from", "min_amount", "exact_amount", "name", "enabled", "media_path", "media_size", "media_pos", "media_x", "media_y",
           "media_volume", "media_screen", "media_obs", "duration", "show_name", "show_amount", "show_text", "group")
 
 

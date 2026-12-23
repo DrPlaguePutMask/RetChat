@@ -1,6 +1,6 @@
 """OBS page parts for the streamer themes (R3sTivE, hamid_scorpion) and their special messages.
 
-obs_server.py puts STREAMER_CSS / STREAMER_JS into the page and uses HOTDOG_SVG for R3sTivE's special message.
+obs_server.py puts STREAMER_CSS / STREAMER_JS into the page and SAUSAGE_CSS / COWBOY_JS for R3sTivE's special message.
 Drawn to match streamer_art.py / streamer_themes.py (the app side); hamid_scorpion's character is the sprite
 sheet logo/hamid_sprite.png cut out of his stream overlay video.
 """
@@ -71,7 +71,6 @@ def hotdog_svg(classes: bool = True, shadow: bool = True) -> str:
             '</g></svg>')
 
 
-HOTDOG_SVG = hotdog_svg(True)
 HOTDOG_IMG = _datauri(hotdog_svg(False, False))          # plain picture: rain, parades, the theme background
 
 
@@ -271,46 +270,43 @@ STREAMER_CSS = f"""
   50%{{inset-inline-start:calc(100% - var(--spw) - 2.6em);transform:none}}96%{{inset-inline-start:6px;transform:none}}100%{{inset-inline-start:6px;transform:scaleX(-1)}}}}
 """
 
-# R3sTivE's special message: the hot dog and its routine (≈19 s, same order as the app): walk, thumbs up, dance,
-# run along the box, float, backflip, rolling on the floor laughing, wave.  --tw: -1 = text on the left, 1 = right
+# R3sTivE's special message: his cowboy sausage (logo/cowboy_sausage.png, 10 × 9 frames), the same look and routine as in the
+# app (special_users._under_sausage, streamer_art.cowboy_step)
+import streamer_art as _art  # noqa: E402
 SAUSAGE_CSS = r"""
-.spc.ss{--tw:-1}[dir=rtl] .spc.ss{--tw:1}
-.spc.ss>svg{transform-origin:50% 86%;animation:ssroutine 18.9s linear infinite;animation-delay:var(--ssd,0s)}
-.ssl{animation:spleg .3s ease-in-out infinite alternate}.ssl.b{animation-delay:-.3s}
-@keyframes spleg{to{transform:translateY(-5px)}}
-.ssa{transform-origin:28px 76px;animation:sparm .5s ease-in-out infinite alternate}
-.ssa.b{transform-origin:72px 76px;animation-delay:-.25s}
-@keyframes sparm{from{transform:rotate(-25deg)}to{transform:rotate(25deg)}}
-.ssr{transform-origin:72px 76px;animation:ssr 18.9s linear infinite;animation-delay:var(--ssd,0s)}
-@keyframes ssr{0%,16.9%{transform:none}18%,25.9%{transform:rotate(-75deg)}26.5%,90.4%{transform:none}91.5%,99%{transform:rotate(-115deg)}100%{transform:none}}
-.sst{opacity:0;animation:sst 18.9s steps(1) infinite;animation-delay:var(--ssd,0s)}
-@keyframes sst{0%{opacity:0}17%{opacity:1}26.4%{opacity:0}}
-.ssp{animation:sslook 1.6s ease-in-out infinite alternate}
-@keyframes sslook{from{transform:translateX(-1.6px)}to{transform:translateX(1.6px)}}
-.sse{animation:sseye 18.9s steps(1) infinite;animation-delay:var(--ssd,0s)}
-@keyframes sseye{0%{opacity:1}26.46%{opacity:0}59.26%{opacity:1}77.78%{opacity:0}100%{opacity:0}}
-.ssx{animation:sslaugh 18.9s steps(1) infinite;animation-delay:var(--ssd,0s)}
-@keyframes sslaugh{0%{opacity:0}26.46%{opacity:1}59.26%{opacity:0}77.78%{opacity:1}100%{opacity:1}}
-.ssm{transform-origin:50px 38.5px;animation:splaugh .24s ease-in-out infinite alternate}
-@keyframes splaugh{from{transform:scaleY(.45)}to{transform:scaleY(1.1)}}
-@keyframes ssroutine{0%{transform:none}8.46%{transform:translate(calc(var(--tw) * 14%),-2%)}16.93%{transform:none}
-  19%{transform:scale(1.06) rotate(calc(var(--tw) * -6deg))}24.5%{transform:scale(1.02) rotate(calc(var(--tw) * -6deg))}26.46%{transform:none}
-  28.5%{transform:translateY(-8%) rotate(-12deg)}30.5%{transform:rotate(12deg)}32.6%{transform:translateY(-8%) rotate(-12deg)}
-  34.7%{transform:rotate(12deg)}36.8%{transform:translateY(-8%) rotate(-12deg)}38.9%{transform:rotate(10deg)}40.21%{transform:none}
-  42.5%{transform:translate(0,var(--runy,0px)) scale(.6)}
-  43.6%{transform:translate(calc(var(--runx,0px) * .1),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * 14deg))}
-  49.5%{transform:translate(var(--runx,0px),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * 14deg))}
-  50.3%{transform:translate(var(--runx,0px),var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * -14deg))}
-  57%{transform:translate(0,var(--runy,0px)) scale(.6) rotate(calc(var(--tw) * -14deg))}59.26%{transform:none}
-  61.5%{transform:translateY(-12%)}64%{transform:translateY(-16%) rotate(5deg)}66.5%{transform:translateY(-11%) rotate(-5deg)}
-  68.8%{transform:translateY(-14%)}70.9%{transform:none}
-  74.3%{transform:translateY(-26%) rotate(calc(var(--tw) * -180deg)) scale(1.06,.88)}77.77%{transform:rotate(calc(var(--tw) * -360deg))}77.78%{transform:none}
-  79.6%{transform:translate(calc(var(--tw) * -39%),0) rotate(calc(var(--tw) * 90deg))}
-  81%,83%,85%,87%{transform:translate(calc(var(--tw) * -39% + 2px),0) rotate(calc(var(--tw) * 90deg))}
-  82%,84%,86%{transform:translate(calc(var(--tw) * -39% - 2px),0) rotate(calc(var(--tw) * 90deg))}
-  88.6%{transform:translate(calc(var(--tw) * -39%),0) rotate(calc(var(--tw) * 90deg))}90.48%{transform:none}
-  92.5%{transform:translateY(-2%) rotate(4deg)}95%{transform:rotate(-4deg)}97.5%{transform:translateY(-2%) rotate(3deg)}100%{transform:none}}
+.sp-sausage .sptint{overflow:hidden;border:none;background:linear-gradient(rgba(255,179,71,.12),rgba(217,72,15,.30))}
+.sp-sausage .sptint::before{content:"";position:absolute;inset:0;background:radial-gradient(circle 7em at var(--cwx) 100%,rgba(255,138,31,.55),transparent)}
+.cwsun{position:absolute;width:4.4em;height:4.4em;left:calc(var(--cwx) - 2.2em);bottom:-1.1em;border-radius:50%;background:linear-gradient(rgba(255,224,138,.85),rgba(255,122,26,.65) 75%)}
+body:not(.bubbles) .cwsun{width:3.4em;height:3.4em;left:calc(var(--cwx) - 1.7em);bottom:-.85em}
+.sp-sausage{--cwx:calc(100% - 2.4em)}[dir=rtl].sp-sausage,[dir=rtl] .sp-sausage{--cwx:2.4em}
+.cwst{position:absolute;inset:0;border:4px solid #7a3b12;border-radius:inherit}.cwst::after{content:'';position:absolute;inset:-2.7px;border:1.3px dashed #ffd27a;border-radius:inherit}
+.cwdu{position:absolute;width:3px;height:2px;border-radius:50%;background:#ffe2b0;opacity:0;animation:cwdu var(--p) linear infinite}
+@keyframes cwdu{0%{inset-inline-end:0;opacity:0}50%{opacity:.5}100%{inset-inline-end:100%;opacity:0}}
+.sp-sausage .spc{aspect-ratio:auto;width:100%;display:flex;justify-content:center;align-items:flex-end}
+.cwm{height:100%;max-height:calc(var(--spw) * 1.667);aspect-ratio:140/234;flex:none;transform-origin:50% 100%;transition:transform .07s linear}
+.cwsp{width:100%;height:100%;background:url(/logo/cowboy_sausage.png) 0% 0%/1000% 900% no-repeat}
+.msg.sp.sp-sausage{--spw:4.21em;--sph:6.75em}                       /* special_users.BIGGER and SLIM */
+body:not(.bubbles) .msg.sp.sp-sausage{--spw:3.02em;--sph:4.59em}
 """
+COWBOY_JS = r"""
+// R3sTivE's cowboy: he tips his hat, looks over his glasses, and in bubbles he walks along the top of the box and back
+function spCowboy(c,tn,box,d,bubbles,rtl){const m=document.createElement('div'),s=document.createElement('div');m.className='cwm';s.className='cwsp';m.append(s);
+  Object.assign(s,{_ph:Math.random()*60,_m:m,_b:bubbles?box:null,_d:d,_r:!!rtl});c.append(m);
+  let h='<div class="cwsun"></div><div class="cwst"></div>';for(let i=0;i<9;i++){const p=(7+6*Math.random()).toFixed(2),y=Math.random();
+    h+=`<i class="cwdu" style="--p:${p}s;bottom:${(2+42*y*y).toFixed(1)}%;animation-delay:-${(Math.random()*p).toFixed(2)}s"></i>`}
+  tn.innerHTML=h}
+// how far he can walk without stepping on the name; 0 = no room, he stays
+function cwFar(s){if(!s._b)return 0;const b=s._b.getBoundingClientRect(),n=s._d.querySelector('.head .name'),r=n&&n.getBoundingClientRect(),sw=s._m.parentNode.offsetWidth;
+  const f=Math.min(b.width*.7,b.width-(r?(s._r?b.right-r.left:r.right-b.left)+10:0)-sw*.8-8);return f>sw*.9?f:0}
+setInterval(()=>{const now=performance.now()/1000,ST=__CWST__,WK=__CWWK__,TR=__CWTR__,ez=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+  for(const s of document.querySelectorAll('.cwsp')){if(s._far==null)s._far=cwFar(s);const w=s._far>0,t=((now+s._ph)*15)%(w?2*ST+TR:ST),k=(t-2*ST)/TR;let i=Math.floor(t)%ST,out=0,up=0,face=1;if(!i&&k<0)s._far=null;
+    if(k>=0){const n=Math.min(k,1-k);out=Math.max(0,Math.min(1,(n-.07)/.41));up=ez(n/.07);face=k<.5?1:-1;i=ST+Math.floor((t-2*ST)*1.5)%WK}
+    s.style.backgroundPosition=(i%10/9*100)+'% '+(Math.floor(i/10)/8*100)+'%';
+    s.style.transform=(face>0)===s._r?'':'scaleX(-1)';                       // the picture faces right
+    let tr='';if(up){
+      tr=`translate(${((s._r?1:-1)*out*s._far).toFixed(1)}px,${((s._b.offsetTop+2-s._d.offsetHeight)*up).toFixed(1)}px) scale(${(1-.52*up).toFixed(3)})`}
+    if(s._t!==tr)s._m.style.transform=s._t=tr}},1000/15);
+""".replace("__CWST__", str(_art.COWBOY_STAND)).replace("__CWWK__", str(_art.COWBOY_WALK)).replace("__CWTR__", str(_art.COWBOY_TRIP))
 
 STREAMER_JS = r"""
 // ── streamer themes (R3sTivE, hamid_scorpion): background flags, big effects, hot-dog rain ──
