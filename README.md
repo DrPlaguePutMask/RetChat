@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.10.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.11.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.10** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.11** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -157,9 +157,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.10.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.11.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.10.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.11.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -290,7 +290,7 @@ One amount gets its own special video. When somebody donates that amount, it pla
 
 #### ⭐ New follower
 
-Somebody follows you, and your video plays with their name on it. The card is above the gift donations: click **+ Add a video for new followers**, choose a file (a `.retgift`, a video, a GIF or a picture) and press **Play it now** to see it with a made-up name. It is off until you add one. On stream it shows in the same OBS link as your other videos (**Rain + media**).
+Somebody follows you, and your video plays with their name on it. The card is above the gift donations: click **+ Add a video for new followers**, choose a file (a `.retgift`, a video, a GIF or a picture) and press **Play it now** to see it with a made-up name. It is off until you add one. On stream it shows in the **Gift donations** link, together with your donation videos (or in **Rain + media** if you don't use that link).
 
 | Site | Does RetChat hear about new followers? |
 |---|---|
@@ -396,7 +396,7 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 
 **Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer). If you open the link in an ordinary browser to try it, click the page once: browsers keep it silent until then, OBS doesn't.
 
-**Gift donations** shows only the videos of your [gift donations](#-gift-donations), with the names on them – no chat, rain, trigger pictures or follower video. As a source of its own you can put it above or below other things, hide it, or change its sound without touching the rest. Add it at your **full canvas size** too. While it is open in OBS, donation videos play only there, so nothing plays twice; if you don't add it (or OBS has closed it), they play on **Rain + media** as before. A hidden source still counts as open, unless you tick *Shutdown source when not visible* in its OBS properties.
+**Gift donations** shows only the videos of your [gift donations](#-gift-donations) and of new followers, with the names on them – no chat, rain or trigger pictures. As a source of its own you can put it above or below other things, hide it, or change its sound without touching the rest. Add it at your **full canvas size** too. While it is open in OBS, these videos play only there, so nothing plays twice; if you don't add it (or OBS has closed it), they play on **Rain + media** as before. A hidden source still counts as open, unless you tick *Shutdown source when not visible* in its OBS properties.
 
 **Viewers** shows only the viewer count (total and per site) on a transparent background. Add `&layout=column` for a column, `&align=right` to put it on the right, or `&size=1.5` to make it bigger. Add `&sites=none` for the total only, or `&total=0&sites=kick,twitch` for just those sites; without these, the *Viewer count* options apply. You can add the Viewers link several times with different options. Colours and effect follow the theme.
 

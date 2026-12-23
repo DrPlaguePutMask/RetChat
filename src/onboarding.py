@@ -653,7 +653,7 @@ class Welcome(QDialog):
             f"<tr><td><b>{T('Chat only')}</b></td><td>{T('just the chat')}</td></tr>"
             f"<tr><td><b>{T('Bars only')}</b></td><td>{T('just the trigger progress bars')}</td></tr>"
             f"<tr><td><b>{T('Rain + media')}</b></td><td>{T('emoji rain and trigger pictures / videos – use your full canvas size')}</td></tr>"
-            f"<tr><td><b>{T('Gift donations')}</b></td><td>{T('only the donation videos, apart from everything else – full canvas size too')}</td></tr>"
+            f"<tr><td><b>{T('Gift donations')}</b></td><td>{T('only the videos for donations and new followers – full canvas size too')}</td></tr>"
             f"<tr><td><b>{T('Viewers')}</b></td><td>{T('the live viewer count')}</td></tr>"
             f"<tr><td><b>{T('Game')}</b></td><td>{T('just the chat game')}</td></tr>"
             "</table>")

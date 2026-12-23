@@ -1,4 +1,4 @@
-"""The "Gift donations" link: only donation videos, and never the same one on two pages.
+"""The "Gift donations" link: only the videos for donations and new followers, and never the same one on two pages.
 
     python tests/test_obs_links.py -v"""
 import asyncio
@@ -12,6 +12,9 @@ import aiohttp
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from bindings import Binding                                            # noqa: E402
+from follows import new_video                                           # noqa: E402
+from gifts import Gift                                                  # noqa: E402
 from obs_server import PAGE, ObsServer                                  # noqa: E402
 
 PORT = 8867
@@ -77,6 +80,10 @@ class DonatePage(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.s.donate_page_open())
         self.play(True)
         self.assertEqual([m["apart"] for m in await events(self.rain, "media")], [False])
+
+    def test_a_new_followers_video_belongs_to_it(self):
+        self.assertIsInstance(new_video(), Gift)                          # app._show_media marks every Gift for that page
+        self.assertNotIsInstance(Binding(word="x", key="", action="media"), Gift)
 
     def test_the_page_knows_the_link(self):
         for bit in ("Q.get('donate')==='only'", "?page=donate", "DONATE?!m.donate:m.apart"):

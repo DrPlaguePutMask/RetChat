@@ -630,7 +630,7 @@ body.viewersonly #viewers{display:flex}
 @keyframes vpulse{70%{box-shadow:0 0 0 .45em transparent}100%{box-shadow:0 0 0 0 transparent}}
 .vchip.bump{transform:scale(1.07)}
 .vchip.in{animation:vin .45s ease both} @keyframes vin{from{opacity:0;transform:translateY(-8px) scale(.9)}}
-/* trigger media (pictures / GIFs / videos) on the "Rain + media" page, donations also on "Gift donations" */
+/* trigger media (pictures / GIFs / videos) on the "Rain + media" page, those for donations and new followers also on "Gift donations" */
 #media{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
 #sndhint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:30;padding:10px 20px;border-radius:999px;cursor:pointer;
   background:#14182af0;color:#fff;border:1px solid #8b6cff;font:600 17px 'Segoe UI',Tahoma,sans-serif}
