@@ -1,7 +1,7 @@
 # Builds RetChat.exe on GitHub's own Windows machine from the tagged code and publishes the release.
-# Push a tag like "v5.9" (it must match VERSION in app.py). The release gets:
+# Push a tag like "v5.10" (it must match VERSION in app.py). The release gets:
 #   RetChat_<version>.exe, RetChat_<version>.exe.sha256, and a signed build-provenance attestation
-#   (check a download with:  gh attestation verify RetChat_5.9.exe --repo DrPlaguePutMask/RetChat)
+#   (check a download with:  gh attestation verify RetChat_5.10.exe --repo DrPlaguePutMask/RetChat)
 name: Release
 
 on:

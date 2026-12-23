@@ -279,7 +279,7 @@ class ObsLink:
                 continue
             st = ((await self._ask("GetInputSettings", inputName=it["name"])) or {}).get("inputSettings") or {}
             url = str(st.get("url") or "")
-            if f":{self._port()}/" in url + "/" and not any(x in url for x in ("rain=only", "viewers=only", "game=only")):
+            if f":{self._port()}/" in url + "/" and not any(x in url for x in ("rain=only", "donate=only", "viewers=only", "game=only")):
                 mine = n
         if mine is None:
             self._status("nochat")

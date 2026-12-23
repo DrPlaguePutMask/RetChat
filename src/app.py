@@ -76,7 +76,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.9"
+VERSION = "5.10"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -1553,6 +1553,7 @@ class MainWindow(QMainWindow):
         self.obs_links = {}
         for key, text, q in (("all", "Chat + bars", ""), ("chat", "Chat only", "?bars=0"),
                              ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only"),
+                             ("donate", "Gift donations", "?donate=only"),
                              ("viewers", "Viewers", "?viewers=only"), ("game", "Game", "?game=only")):
             r = QHBoxLayout()
             l = label(text)
@@ -1562,13 +1563,18 @@ class MainWindow(QMainWindow):
             url.setReadOnly(True)
             url.setMinimumWidth(60)
             r.addWidget(url, 1)
-            r.addWidget(button("Copy", lambda _, u=url: (QApplication.clipboard().setText(u.text()),
-                                                          self.obs_status.setText(T("✓ Copied – in OBS: Sources ▸ + ▸ Browser ▸ paste the URL")))))
+            copied = ("✓ Copied – in OBS: Sources ▸ + ▸ Browser ▸ paste the URL, width 1920, height 1080 (the size of your whole stream)"
+                      if key in ("rain", "donate") else "✓ Copied – in OBS: Sources ▸ + ▸ Browser ▸ paste the URL")
+            r.addWidget(button("Copy", lambda _, u=url, c=copied: (QApplication.clipboard().setText(u.text()), self.obs_status.setText(T(c)))))
+            if key == "donate":
+                for w_ in (l, url):
+                    w_.setToolTip("Only the videos of your gift donations. While it is open in OBS, they play only there and not in \"Rain + media\".")
             v.addLayout(r)
             self.obs_links[key] = (url, q)
         self.obs_status = label("In OBS add a Browser source, paste the URL, size e.g. 400×600. "
-                                "Add &fade=30 to hide messages after 30 s. For \"Rain + media\" use the full "
-                                "canvas size (e.g. 1920×1080) so emoji rain and trigger media cover the whole stream.", muted=True)
+                                "Add &fade=30 to hide messages after 30 s. For \"Rain + media\" and \"Gift donations\" "
+                                "use the full canvas size (e.g. 1920×1080) so they cover the whole stream. While \"Gift donations\" "
+                                "is open in OBS, donation videos play only there.", muted=True)
         self.obs_status.setWordWrap(True)
         v.addWidget(self.obs_status)
         self._refresh_obs_links()
@@ -4152,7 +4158,8 @@ class MainWindow(QMainWindow):
             self.obs.publish("media", {"url": self.obs.media_url(b.media_path), "kind": kind,
                                        "secs": b.duration, "size": b.media_size, "pos": b.media_pos, "x": b.media_x, "y": b.media_y,
                                        "vol": b.media_volume, "gif_ms": gif_length_ms(b.media_path),
-                                       "tag": str(id(b)), "names": names})
+                                       "tag": str(id(b)), "names": names,
+                                       "donate": isinstance(b, gifts.Gift) and not isinstance(b, follows.FollowVideo)})
 
     def move_media(self, b: Binding):
         """*b* plays and was moved or sized meanwhile (in its window): it follows at once, here and on the stream."""

@@ -51,6 +51,7 @@ class ObsServer:
         self.error = ""
         self._runner: Optional[web.AppRunner] = None
         self._clients: Set[asyncio.Queue] = set()
+        self._donate_pages: Dict[asyncio.Queue, web.Request] = {}     # open pages of the "Gift donations" link
         self._recent: deque = deque(maxlen=150)
         self._config: dict = {}
         self._pin, self._pin_at = {}, 0.0              # the pinned message, and when it was sent
@@ -170,13 +171,20 @@ class ObsServer:
                 keep = [m for m in self._recent if m.get("id") not in gone]
                 self._recent.clear()
                 self._recent.extend(keep)
-            line = f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+            out = data
+            if event == "media" and data.get("donate"):     # its own page is open: "Rain + media" leaves it to that one
+                out = {**data, "apart": self.donate_page_open()}
+            line = f"event: {event}\ndata: {json.dumps(out, ensure_ascii=False, default=str)}\n\n"
             for q in list(self._clients):
                 if q.qsize() < 500:
                     q.put_nowait(line)
         self.loop.call_soon_threadsafe(_go)
 
     # ── handlers ──────────────────────────────────────────────────────────────
+    def donate_page_open(self) -> bool:
+        """Is a page of the "Gift donations" link open right now?  (A closed one is still in the list for some seconds.)"""
+        return any(r.transport is not None and not r.transport.is_closing() for r in self._donate_pages.values())
+
     async def _page(self, request):
         return web.Response(text=PAGE, content_type="text/html", charset="utf-8",
                             headers={"Cache-Control": "no-store"})
@@ -187,6 +195,8 @@ class ObsServer:
         await resp.prepare(request)
         q: asyncio.Queue = asyncio.Queue()
         self._clients.add(q)
+        if request.query.get("page") == "donate":
+            self._donate_pages[q] = request
         try:
             def ev(name, data):
                 return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n".encode()
@@ -215,6 +225,7 @@ class ObsServer:
             pass
         finally:
             self._clients.discard(q)
+            self._donate_pages.pop(q, None)
         return resp
 
     async def _img(self, request):
@@ -619,7 +630,7 @@ body.viewersonly #viewers{display:flex}
 @keyframes vpulse{70%{box-shadow:0 0 0 .45em transparent}100%{box-shadow:0 0 0 0 transparent}}
 .vchip.bump{transform:scale(1.07)}
 .vchip.in{animation:vin .45s ease both} @keyframes vin{from{opacity:0;transform:translateY(-8px) scale(.9)}}
-/* trigger media (pictures / GIFs / videos) on the "Rain + media" page */
+/* trigger media (pictures / GIFs / videos) on the "Rain + media" page, donations also on "Gift donations" */
 #media{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
 #sndhint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:30;padding:10px 20px;border-radius:999px;cursor:pointer;
   background:#14182af0;color:#fff;border:1px solid #8b6cff;font:600 17px 'Segoe UI',Tahoma,sans-serif}
@@ -732,7 +743,8 @@ body.bubbles .msg.sp-detective .head{margin-inline-end:calc(var(--spw) + 7.6em)}
 const Q=new URLSearchParams(location.search);
 const showChat=Q.get('chat')!=='0', showBars=Q.get('bars')!=='0';
 const fade=+(Q.get('fade')||0); let maxMsgs=+(Q.get('max')||0)||60;
-const RAINONLY=Q.get('rain')==='only', NORAIN=Q.get('rain')==='0';   // separate full-canvas rain source
+const DONATE=Q.get('donate')==='only';      // only the gift donations: like the rain page, without rain and other media
+const RAINONLY=DONATE||Q.get('rain')==='only', NORAIN=Q.get('rain')==='0';   // separate full-canvas rain source
 if(RAINONLY)document.body.classList.add('rainonly');
 const chat=document.getElementById('chat'), bars=document.getElementById('bars');
 if(!showChat) chat.style.display='none'; if(!showBars) bars.style.display='none';
@@ -932,7 +944,7 @@ function celebrate(id){const el=bars.querySelector(`[data-id="${id}"]`);if(!el)r
   el.classList.remove('glow');void el.offsetWidth;el.classList.add('glow');
   setTimeout(()=>el.classList.remove('glow'),2200)}
 function rain(r){
-  if(NORAIN||BARSONLY||CHATONLY||(!RAINONLY&&cfg.rain_in_chat===false))return;
+  if(DONATE||NORAIN||BARSONLY||CHATONLY||(!RAINONLY&&cfg.rain_in_chat===false))return;
   const big=RAINONLY?Math.max(1,Math.min(3,innerHeight/600)):1;      // bigger drops on a 1080p canvas
   const n=Math.min(220,Math.round((r.amount||28)*(RAINONLY?1.5:1)));
   for(let i=0;i<n;i++){const el=document.createElement('div');el.className='drop';
@@ -977,7 +989,7 @@ function renderViewers(v){if(!VIEWERS)return;const box=document.getElementById('
     else vNum(el,k,(items.find(x=>x.platform===k)||{}).count||0)})}
 // ── trigger media: one at a time, a few more wait in a queue ──
 const mediaQ=[];let mediaBusy=false;
-function showMedia(m){if(!RAINONLY)return; if(mediaBusy){if(mediaQ.length<5)mediaQ.push(m);return} playMedia(m)}
+function showMedia(m){if(!RAINONLY||(DONATE?!m.donate:m.apart))return; if(mediaBusy){if(mediaQ.length<5)mediaQ.push(m);return} playMedia(m)}
 function nextMedia(){mediaBusy=false;const n=mediaQ.shift();if(n)playMedia(n)}
 function dropMedia(d){const t=d&&d.tags;for(let i=mediaQ.length-1;i>=0;i--)if(!t||t.includes(mediaQ[i].tag))mediaQ.splice(i,1)}
 function placeMedia(el,w,h,m){const W=innerWidth,H=innerHeight,mg=H*.04,pos=m.pos||'center';let s;
@@ -1264,7 +1276,7 @@ function addSpecial(m,d,box,bubbles){
   }
   x.prepend(c);d.append(x);
 }
-function connect(){const es=new EventSource('/events');
+function connect(){const es=new EventSource('/events'+(DONATE?'?page=donate':''));
   es.addEventListener('burst',e=>burst(JSON.parse(e.data)));
   es.addEventListener('media',e=>showMedia(JSON.parse(e.data)));
   es.addEventListener('media_place',e=>moveMedia(JSON.parse(e.data)));

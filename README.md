@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.9.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
+<a href="https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.10.exe"><img src="docs/download.png" alt="Download RetChat for Windows" width="560"></a>
 
-**Version 5.9** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
+**Version 5.10** · Windows 10 / 11 · one file, nothing to install · [all versions](../../releases)
 
 <sub>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>.</sub>
 
@@ -157,9 +157,9 @@ Set them up in the **Triggers** tab – see the [Triggers tutorial](#triggers-ta
 
 ## Download and run
 
-> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.9.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
+> Every release since 4.6 is **built by GitHub Actions** straight from this repository's code. Each one comes with a `.sha256` file and a signed build-provenance attestation (`gh attestation verify RetChat_5.10.exe --repo DrPlaguePutMask/RetChat`), and RetChat's own **Update now** checks the file's SHA-256 before starting it.
 
-1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.9.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
+1. Click the **[Download RetChat](https://github.com/DrPlaguePutMask/RetChat/releases/latest/download/RetChat_5.10.exe)** button at the top of this page (or pick any version on the **[Releases](../../releases)** page).
 2. Double-click it. Nothing needs to be installed (Windows 10 / 11).
 3. Windows may show *"Windows protected your PC"* because the app isn't signed: click **More info → Run anyway**.
 
@@ -391,10 +391,12 @@ Viewers play by typing in chat. A round stays open for a while and everyone who 
 ### OBS
 
 1. **OBS** tab: tick **Serve chat as a web page** (it is on from the start).
-2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media**, **Viewers** or **Game** (the game box). **Chat only** and **Bars only** show only that – no emoji rain, game box or theme scenery.
+2. Click **Copy** next to a link: **Chat + bars**, **Chat only**, **Bars only**, **Rain + media**, **Gift donations**, **Viewers** or **Game** (the game box). **Chat only** and **Bars only** show only that – no emoji rain, game box or theme scenery.
 3. In OBS: **Sources → + → Browser**, paste the link, size e.g. 400 × 600.
 
 **Rain + media** shows only the emoji rain and the pictures / GIFs / videos of *Show media* triggers. Add it as its own Browser source at your **full canvas size** (e.g. 1920 × 1080), so they cover the whole stream. To make it rain only there, untick **Rain on the OBS chat page too** under *Emoji rain*. Video sound plays through the browser source (check it isn't muted in OBS's audio mixer). If you open the link in an ordinary browser to try it, click the page once: browsers keep it silent until then, OBS doesn't.
+
+**Gift donations** shows only the videos of your [gift donations](#-gift-donations), with the names on them – no chat, rain, trigger pictures or follower video. As a source of its own you can put it above or below other things, hide it, or change its sound without touching the rest. Add it at your **full canvas size** too. While it is open in OBS, donation videos play only there, so nothing plays twice; if you don't add it (or OBS has closed it), they play on **Rain + media** as before. A hidden source still counts as open, unless you tick *Shutdown source when not visible* in its OBS properties.
 
 **Viewers** shows only the viewer count (total and per site) on a transparent background. Add `&layout=column` for a column, `&align=right` to put it on the right, or `&size=1.5` to make it bigger. Add `&sites=none` for the total only, or `&total=0&sites=kick,twitch` for just those sites; without these, the *Viewer count* options apply. You can add the Viewers link several times with different options. Colours and effect follow the theme.
 

@@ -653,6 +653,7 @@ class Welcome(QDialog):
             f"<tr><td><b>{T('Chat only')}</b></td><td>{T('just the chat')}</td></tr>"
             f"<tr><td><b>{T('Bars only')}</b></td><td>{T('just the trigger progress bars')}</td></tr>"
             f"<tr><td><b>{T('Rain + media')}</b></td><td>{T('emoji rain and trigger pictures / videos – use your full canvas size')}</td></tr>"
+            f"<tr><td><b>{T('Gift donations')}</b></td><td>{T('only the donation videos, apart from everything else – full canvas size too')}</td></tr>"
             f"<tr><td><b>{T('Viewers')}</b></td><td>{T('the live viewer count')}</td></tr>"
             f"<tr><td><b>{T('Game')}</b></td><td>{T('just the chat game')}</td></tr>"
             "</table>")
@@ -660,7 +661,7 @@ class Welcome(QDialog):
         links.setProperty("noTranslate", True)
         links.setStyleSheet("padding:0 6px;color:#c5c9d8;")
         v.addWidget(links)
-        ex = QLabel("http://127.0.0.1:8787/  ·  /?bars=0  ·  /?chat=0  ·  /?rain=only  ·  /?viewers=only  ·  /?game=only")
+        ex = QLabel("http://127.0.0.1:8787/  ·  /?bars=0  ·  /?chat=0  ·  /?rain=only  ·  /?donate=only  ·  /?viewers=only  ·  /?game=only")
         ex.setObjectName("muted")
         ex.setWordWrap(True)
         ex.setProperty("noTranslate", True)

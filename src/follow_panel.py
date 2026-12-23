@@ -126,6 +126,8 @@ class FollowDialog(GiftDialog):
         self.show_amount.hide()
         self.show_text.hide()
         self.show_name.setText("The follower's name")
+        self.on_obs.setText("On stream (OBS \"Rain + media\" page)")
+        self.on_obs.setToolTip("Shows on the OBS page from the \"Rain + media\" link (OBS tab)")
         self.play.setToolTip("Plays it on your screen and / or OBS with a made-up name")
         self.kind["special"].setToolTip("One file that was made for this. It has its own places, moments and colours for the name.")
 
