@@ -8,7 +8,7 @@ Somebody paid for each of them, so none may be lost or swallowed by another one:
   mouse) goes on for at most that many seconds in a row, then there is a break of ``rest`` seconds in which donations
   that block nothing still get their turn.
 
-A new follower's video (``later``, see follows.py) stands behind them: it starts only when no donation can, and a
+A video for a sub, a raid or a new follower (``later``, see follows.py) stands behind them: it starts only when no donation can, and a
 donation that comes meanwhile is next.
 
 Everything one donation starts begins together.  Chat words are not in this line: they act at once, as always.
@@ -39,6 +39,7 @@ class Turn:
         self.number = number                         # in the list of all donations (donation_book.py); 0 = not in it
         self.triggers, self.who, self.test, self.amount, self.text = list(triggers), who, test, amount, text
         self.began = self.until = self.came = 0.0
+        self.rank, self.patience = 0, 0.0            # behind the donations: who goes first, and for how long it waits
 
     @property
     def block(self) -> float:
@@ -66,11 +67,13 @@ class DonationLine:
             self.waiting.append(Turn(triggers, who, test, amount, text, number))
             self.tick()
 
-    def add_later(self, trigger, who: str = ""):
-        """Behind every donation, those that come after it too."""
-        t = Turn([trigger], who, False)
-        t.came = self._clock()
+    def add_later(self, trigger, who: str = "", amount: str = "", text: str = "", rank: int = 2, patience: float = 0.0):
+        """Behind every donation, those that come after it too.  *rank*: a smaller one goes first; *patience*: seconds it
+        may wait (0 = the usual)."""
+        t = Turn([trigger], who, False, amount, text)
+        t.came, t.rank, t.patience = self._clock(), rank, patience or self.patience
         self.later.append(t)
+        self.later.sort(key=lambda x: x.rank)        # those of one rank stay in the order they came
         self.tick()
 
     def active(self) -> bool:
@@ -95,7 +98,7 @@ class DonationLine:
             if t.block:
                 self._block_end = t.began + t.block
             self.now, self._free_at = None, now + GAP
-        self.later = [w for w in self.later if now - w.came < self.patience]
+        self.later = [w for w in self.later if now - w.came < w.patience]
         if now < self._free_at or not (self.waiting or self.later):
             return
         if self._row and now - self._block_end >= self.rest:

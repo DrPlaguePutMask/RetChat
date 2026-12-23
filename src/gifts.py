@@ -151,7 +151,7 @@ def new_gift(**k) -> Gift:
     """What a new one starts with."""
     k = {"min_amount": FIRST_AMOUNT.get(k.get("donate_from", "toman"), 100), **k}
     return Gift(**{**dict(word="", key="", source="donate", action="media", donate_from="toman",
-                          exact_amount=True, duration=0.0, media_pos="fill", media_size=80), **k})
+                          exact_amount=False, duration=0.0, media_pos="fill", media_size=80), **k})
 
 
 def load(items) -> List[Gift]:

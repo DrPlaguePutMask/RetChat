@@ -1,4 +1,4 @@
-"""Gift donations in the Donations tab: the list, and the window that makes or changes one (gifts.py)."""
+"""Gift donations in the Alerts tab: the list, and the window that makes or changes one (gifts.py)."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import media_names
 import placing
 from binding_dialog import _ScrollDialog
 from bindings import DONATE_FROM, MAX_AMOUNT
+from follows import FollowVideo, example as follow_example
 from gifts import MAX_GIFTS, ORDERS, Gift, Groups, clean_name, new_gift, ordered
 from i18n import T, translate_tree
 from media_thumb import Grab, Thumb, Thumbs, checks
@@ -27,7 +28,9 @@ EXAMPLE_TEXT = "Keep going, you are the best!"
 
 
 def example(g: Gift) -> tuple:
-    """(name, amount, text) of a made-up donor."""
+    """(name, amount, text) of a made-up donor (follower, sub …)."""
+    if isinstance(g, FollowVideo):
+        return follow_example(g.event)
     return (*media_names.example(g.donate_from, g.min_amount), T(EXAMPLE_TEXT))
 
 
@@ -85,6 +88,26 @@ class _Line(QLabel):
         self._fit()
 
 
+def title_over(title: QWidget, rest: List[QWidget], buttons: List[QWidget]) -> QVBoxLayout:
+    """A row's words: the title over the whole width, below it the other lines and next to them the buttons."""
+    v = QVBoxLayout()
+    v.setSpacing(1)
+    v.addWidget(title)
+    r = QHBoxLayout()
+    r.setSpacing(2)
+    text = QVBoxLayout()
+    text.setSpacing(1)
+    text.addStretch()
+    for w in rest:
+        text.addWidget(w)
+    text.addStretch()
+    r.addLayout(text, 1)
+    for b in buttons:
+        r.addWidget(b)
+    v.addLayout(r)
+    return v
+
+
 # ── the list ──────────────────────────────────────────────────────────────────
 class GiftRow(QFrame):
     """One gift.  While gifts are being selected: a tick for that, and On / Off in place of the buttons."""
@@ -108,8 +131,6 @@ class GiftRow(QFrame):
         top.addWidget(self.box)
         self.thumb = Thumb(g.media_path, home.thumbs, True)
         top.addWidget(self.thumb)
-        text = QVBoxLayout()
-        text.setSpacing(2)
         found = os.path.isfile(g.media_path)
         self.lines = []
         for s, css in ((g.title(), "font-weight:700;font-size:14px;color:#ffd23c"),
@@ -117,9 +138,13 @@ class GiftRow(QFrame):
                        ("✏  " + g.says(), "color:#8a90a6;font-size:12px")):
             lb = _Line(s, css)
             lb.setToolTip(g.media_path if s == os.path.basename(g.media_path) else s)
-            text.addWidget(lb)
             self.lines.append((lb, css))
-        top.addLayout(text, 1)
+        title, *rest = (lb for lb, _css in self.lines)
+        on, button = home.on, home.button
+        top.addLayout(title_over(title, rest, [] if home.picking else [
+            button("test", "Test", lambda: on["test"](g), "Plays it in 3 s with a made-up name and amount"),
+            button("edit", "Edit", lambda: on["edit"](g), "Change this gift donation (or double-click it)"),
+            button("delete", "Delete", lambda: on["delete"]([g]), "Delete this gift donation")]), 1)
         self.state = QLabel()
         self.state.setProperty("noTranslate", True)
         self.state.setVisible(home.picking)
@@ -127,13 +152,7 @@ class GiftRow(QFrame):
         if home.picking:
             top.setContentsMargins(10, 8, 14, 8)
         else:
-            on, button = home.on, home.button
-            top.setSpacing(2)
-            top.insertSpacing(1, 6)
-            top.insertSpacing(3, 8)
-            top.addWidget(button("test", "Test", lambda: on["test"](g), "Plays it in 3 s with a made-up name and amount"))
-            top.addWidget(button("edit", "Edit", lambda: on["edit"](g), "Change this gift donation (or double-click it)"))
-            top.addWidget(button("delete", "Delete", lambda: on["delete"]([g]), "Delete this gift donation"))
+            top.setSpacing(9)
         translate_tree(self)
         self.refresh()
 
@@ -233,42 +252,33 @@ class GiftList(QWidget):
         v.setSpacing(8)
         v.addWidget(_muted("Give one amount its own special video. When somebody donates that amount, it plays – with the "
                            "donor's name, the amount and their text on it, as you choose."))
-        r = QHBoxLayout()
-        r.setSpacing(8)
-        self.add = self._push("+  Add a gift donation", lambda: on["add"](None))
-        self.add.setObjectName("primary")
-        self.add.setMinimumHeight(36)
-        r.addWidget(self.add, 3)
-        self.more = self._push("+  New group", self.new_group, "Your own group, for example for one stream or event")
-        self.more.setMinimumHeight(36)
-        r.addWidget(self.more, 2)
-        v.addLayout(r)
-
         self.bar = QWidget()
         r = QHBoxLayout(self.bar)
         r.setContentsMargins(0, 0, 0, 0)
         self.select = self._push("☑  Select", lambda: self.set_picking(True), "Switch on or off, move or delete several at once")
         r.addWidget(self.select)
-        r.addStretch(1)
-        r.addWidget(QLabel("Order"))
+        self.more = self._push("+  New group", self.new_group, "Your own group, for example for one stream or event")
+        r.addWidget(self.more)
         self.order = QComboBox()
         for k, t in ORDERS.items():
             self.order.addItem(t, k)
         self.order.setToolTip("Only how the list looks. Which video plays is decided by the amount.")
         self.order.currentIndexChanged.connect(self._reorder)
-        r.addWidget(self.order)
+        self.order.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        r.addWidget(self.order, 1)
         v.addWidget(self.bar)
         v.addWidget(self._pick_bar())
 
         self.empty = QLabel("🎁\n" + T("No gift donations yet"))
         self.empty.setProperty("noTranslate", True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.empty.setStyleSheet("color:#8a90a6;font-size:14px;padding:26px;border:1px dashed #2a3042;border-radius:10px")
+        self.empty.setStyleSheet("color:#8a90a6;font-size:13px;padding:12px;border:1px dashed #2a3042;border-radius:10px")
         v.addWidget(self.empty)
+        self.add = self._push("+  Add a video for a donation", lambda: on["add"](None))     # only while there is none: later "+ Add" is enough
+        v.addWidget(self.add)
         self.box = QVBoxLayout()
         self.box.setSpacing(6)
         v.addLayout(self.box)
-        v.addWidget(_muted("Your triggers still start as always. If you pause the triggers, gift donations pause too."))
         self.rebuild()
 
     @staticmethod
@@ -349,12 +359,14 @@ class GiftList(QWidget):
                     self.rows.append(w)
                 holder = QWidget()                              # rows stand a little in, under their group
                 h = QHBoxLayout(holder)
-                h.setContentsMargins(14, 0, 0, 0)
+                h.setContentsMargins(10, 0, 0, 0)
                 h.addWidget(w)
                 self.box.addWidget(holder)
         self.empty.setVisible(not items and not self.heads)
-        self.add.setEnabled(len(items) < MAX_GIFTS)
-        self.bar.setVisible(len(items) > 1 and not self.picking)
+        self.add.setVisible(not items)
+        self.bar.setVisible(bool(items) and not self.picking)
+        self.select.setVisible(len(items) > 1)
+        self.order.setVisible(len(items) > 1)
         self.pickbar.setVisible(self.picking)
         self._refresh()
         if self.isVisible():                                    # the page gets its new height now, not a moment later:
@@ -780,8 +792,8 @@ class GiftDialog(_ScrollDialog):
         self.amount.setGroupSeparatorShown(True)
         r.addWidget(self.amount, 1)
         self.exact = QComboBox()
+        self.exact.addItem("this amount or more", False)      # what a new one starts with
         self.exact.addItem("exactly this amount", True)
-        self.exact.addItem("this amount or more", False)
         r.addWidget(self.exact, 1)
         v.addLayout(r)
         self.group = QComboBox()
@@ -854,7 +866,7 @@ class GiftDialog(_ScrollDialog):
         self.on_screen = QCheckBox("On my screen")
         self.on_screen.setToolTip("On top of every window on the monitor chosen under Appearance ▸ Emoji rain")
         self.on_obs = QCheckBox("On stream (OBS)")
-        self.on_obs.setToolTip("Shows on the page of the \"Gift donations\" link (OBS tab). If that one isn't in OBS, the \"Rain + media\" page shows it.")
+        self.on_obs.setToolTip("Shows on the page of the \"Alerts\" link (OBS tab). If that one isn't in OBS, the \"Rain + media\" page shows it.")
         r.addWidget(self.on_screen)
         r.addSpacing(10)
         r.addWidget(self.on_obs)
@@ -967,7 +979,7 @@ class GiftDialog(_ScrollDialog):
         self._name, self._words = g.name, g.words
         self.don_from.setCurrentIndex(self.don_from.findData(g.donate_from))
         self.amount.setValue(max(1, g.min_amount))
-        self.exact.setCurrentIndex(0 if g.exact_amount else 1)
+        self.exact.setCurrentIndex(self.exact.findData(bool(g.exact_amount)))
         self.group.setCurrentIndex(max(0, self.group.findData(g.group)))
         self.path.setText(g.media_path)
         self._show_place(g.media_size, g.media_pos, g.media_x, g.media_y)

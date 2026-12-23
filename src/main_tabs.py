@@ -96,7 +96,7 @@ def _other():
 
 
 ICONS = {"Channels": _channels, "Triggers": _triggers, "Appearance": _appearance, "Games": _games,
-         "OBS": _obs, "Donations": _donations}            # by the tab's English name
+         "OBS": _obs, "Alerts": _donations}            # by the tab's English name
 
 
 class MainTabBar(QTabBar):

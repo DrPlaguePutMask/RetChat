@@ -534,13 +534,13 @@ class Welcome(QDialog):
         h.setObjectName("muted")
         cv.addWidget(h)
         for n, text in enumerate((
-                "Donations tab: paste your API key from Donofa, Reymit or Sibmo and press Connect. Under each site it "
+                "Alerts tab ▸ 🔑 Donation sites: paste your API key from Donofa, Reymit or Sibmo and press Connect. Under each site it "
                 "says where to find the key.",
                 "Triggers tab ▸ \"+ Add trigger\" ▸ choose \"A donation\", then set the amount and what happens.",
-                "Donations tab ▸ 🎁 Gift donations: give one amount its own video, with the donor's name on it.",
-                "Same tab ▸ ⭐ New follower: a video that plays when somebody follows you, with their name on it.",
-                "Try it with \"Send a fake donation\" in the Donations tab. Nobody has to pay.",
-                "Every donation is saved in Donations ▸ Test and order. Did one go unnoticed? Click Replay there."), 1):
+                "Alerts tab ▸ 🔔 My alerts ▸ \"+ Add\": give one amount its own video, with the donor's name on it.",
+                "Same \"+ Add\": a video for new followers, subs, gifted subs and raids, with their name on it.",
+                "Try it with \"Send a fake donation\" in Alerts ▸ Test and order. Nobody has to pay.",
+                "Every donation is saved in Alerts ▸ History. Did one go unnoticed? Click Replay there."), 1):
             r = QHBoxLayout()
             r.setSpacing(8)
             num = QLabel(str(n))
@@ -653,7 +653,7 @@ class Welcome(QDialog):
             f"<tr><td><b>{T('Chat only')}</b></td><td>{T('just the chat')}</td></tr>"
             f"<tr><td><b>{T('Bars only')}</b></td><td>{T('just the trigger progress bars')}</td></tr>"
             f"<tr><td><b>{T('Rain + media')}</b></td><td>{T('emoji rain and trigger pictures / videos – use your full canvas size')}</td></tr>"
-            f"<tr><td><b>{T('Gift donations')}</b></td><td>{T('only the videos for donations and new followers – full canvas size too')}</td></tr>"
+            f"<tr><td><b>{T('Alerts')}</b></td><td>{T('only the videos for donations, followers, subs and raids – full canvas size too')}</td></tr>"
             f"<tr><td><b>{T('Viewers')}</b></td><td>{T('the live viewer count')}</td></tr>"
             f"<tr><td><b>{T('Game')}</b></td><td>{T('just the chat game')}</td></tr>"
             "</table>")
@@ -679,9 +679,12 @@ class Welcome(QDialog):
         item("🛡", "For your moderators",
              "Moderators can pin messages and run the games from chat. The button \"What moderators can type\" in the Games tab "
              "explains every command piece by piece, and copies the whole guide so you can send it to them.")
+        item("🔔", "Alerts",
+             "Your video plays when somebody donates, follows, subscribes, gifts subs or raids: Alerts tab ▸ \"+ Add\". "
+             "In OBS all of them need one link: \"Alerts\".")
         item("💰", "Donation triggers",
-             "Donations tab: paste your key from Donofa, Reymit or Sibmo and press Connect. Then add a trigger and choose "
-             "\"A donation\" as what starts it. Until a site is connected, its donations can't start anything.")
+             "A donation can press a key or block your mouse too. Connect your site first (Alerts ▸ Donation sites), then add a "
+             "trigger in the Triggers tab and choose \"A donation\" as what starts it.")
         item("📌", "Pin a message",
              "Right-click a message ▸ \"Pin this message\" keeps it above the chat, in the overlay and in OBS. "
              "Moderators answer a message with !pin 5m. Its look: Appearance ▸ Pin.")
@@ -689,8 +692,8 @@ class Welcome(QDialog):
              "Bot messages (Nightbot, StreamElements…) are hidden. If your stream has another bot, right-click one "
              "of its messages ▸ \"Mark as a bot\". The list is in Appearance ▸ Bots.")
         item("💾", "Back up your settings",
-             "Appearance ▸ Backup ▸ \"Export settings…\" saves them to a file you can keep anywhere. RetChat also "
-             "keeps a copy of them every day, so they can come back if they are ever deleted.")
+             "Appearance ▸ Backup ▸ \"Export settings…\" saves everything to a file you can keep anywhere, with your videos and "
+             "themes if you want. RetChat also keeps a copy of the settings every day, so they can come back if they are ever deleted.")
         item("❔", "This tutorial",
              "The ❔ button at the top of the window opens this tutorial again any time.")
 

@@ -63,6 +63,7 @@ import follows
 import gift_file
 import gifts
 import media_names
+import settings_backup
 from media_view import MediaWindow, gif_length_ms, media_kind
 from viewers_view import ViewerBar, ViewerTheme, ViewerWindow
 from obs_server import ObsServer
@@ -76,7 +77,7 @@ from games_ui import GamesController
 from main_tabs import MainTabs
 
 APP_NAME = "RetChat"
-VERSION = "5.11"
+VERSION = "5.12"
 SETTINGS = Path.home() / ".retchat2_settings.json"
 # Theme presets (Appearance ▸ Theme): message text, name, message box, name tab, border, chat area
 def _theme(text, user, bubble, name_bg, border, bg="#12131a", alpha=0.88, fx="none", font=""):
@@ -447,16 +448,7 @@ def label(text="", obj=None, muted=False) -> QLabel:
 
 
 # ── settings backup / export ─────────────────────────────────────────────────
-# What an export can hold, and which settings keys belong to each part.
-SETTING_PARTS = (
-    ("style", "Appearance (theme, colours, layout, effects, viewer counters)",
-     ("style", "animate", "viewer_windows", "overlay_geo", "look_section")),
-    ("triggers", "Triggers and groups", ("bindings", "groups", "exclusive_groups", "scancode", "count_bots", "donation_line", "gifts", "gift_order", "gift_groups",
-                                           "follow_video")),
-    ("channels", "Channels and proxy", ("targets", "connected", "routes", "proxy", "add_route")),
-    ("bots", "Bot names", ("bots", "not_bots", "bots_hidden_v43")),
-    ("other", "OBS, language and updates", ("obs", "lang", "check_updates", "check_packs", "games")),
-)
+# What an export can hold, and which settings belong to each part: settings_backup.PARTS
 BACKUP_KEEP = 7                                   # daily backup copies to keep
 
 
@@ -534,19 +526,21 @@ def blocked_text(e: Exception) -> str:
     return T("Could not save the file ({e}).").format(e=e)
 
 
-def read_settings_file(path) -> Optional[dict]:
-    """A RetChat export or settings file → its settings (None if it isn't one)."""
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    if not isinstance(data, dict):
-        return None
-    return data if parts_in(data) else None
+def bring_files(path, data: dict, picked: List[str]) -> int:
+    """The videos, pictures and themes of a .retbackup → how many videos and pictures are missing here."""
+    if "files" not in picked or not data.get("files"):
+        return sum(not os.path.isfile(str(d["media_path"])) for d in settings_backup._holders(settings_backup.pick(data, picked)))
+    if not settings_backup.room_for(path):
+        raise OSError(T("not enough free space on the disk"))
+    import pack_hub
+    lost = settings_backup.take_media(path, data)
+    settings_backup.take_packs(path, lambda folder: pack_hub.install_from(folder, VERSION))
+    return lost
 
 
-def parts_in(data: dict) -> List[str]:
-    return [key for key, _t, keys in SETTING_PARTS if any(k in data for k in keys)]
+def extra_files() -> Dict[str, Path]:
+    """What is kept in files of its own and belongs into a backup too."""
+    return {"x_points": Path.home() / ".retchat2_points.json", "x_followers": SETTINGS.with_name(".retchat2_followers.json")}
 
 
 def split_names(text) -> List[str]:
@@ -1117,6 +1111,8 @@ class MainWindow(QMainWindow):
         self.gift_groups = gifts.Groups()                     # their groups: by platform, and the streamer's own
         self.gift_order = "new"                               # how their list is sorted (gifts.ORDERS)
         self.follow_video = follows.new_video()               # a new follower's own video (follows.py)
+        self.event_videos = {ev: follows.new_video(ev) for ev in follows.EVENTS if ev != "follow"}      # subs, gifted subs, raids
+        self.supporters = follows.Supporters()
         self.followers = follows.Followers(SETTINGS.with_name(".retchat2_followers.json"))
         self.line.patience = follows.STALE
         self.book = donation_book.DonationBook(SETTINGS.with_name(".retchat2_donation_list.db"))     # every donation
@@ -1273,7 +1269,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._tab_look(), "Appearance")
         self.tabs.addTab(self.games.tab, "Games")
         self.tabs.addTab(self._tab_obs(), "OBS")
-        self.donation_tab = self.tabs.addTab(self._tab_donations(), "Donations")     # last: the saved tab number of older versions stays right
+        self.donation_tab = self.tabs.addTab(self._tab_donations(), "Alerts")     # last: the saved tab number of older versions stays right
         sv.addWidget(self.tabs, 1)
         split.addWidget(side)
 
@@ -1553,7 +1549,7 @@ class MainWindow(QMainWindow):
         self.obs_links = {}
         for key, text, q in (("all", "Chat + bars", ""), ("chat", "Chat only", "?bars=0"),
                              ("bars", "Bars only", "?chat=0"), ("rain", "Rain + media", "?rain=only"),
-                             ("donate", "Gift donations", "?donate=only"),
+                             ("donate", "Alerts", "?donate=only"),
                              ("viewers", "Viewers", "?viewers=only"), ("game", "Game", "?game=only")):
             r = QHBoxLayout()
             l = label(text)
@@ -1568,13 +1564,13 @@ class MainWindow(QMainWindow):
             r.addWidget(button("Copy", lambda _, u=url, c=copied: (QApplication.clipboard().setText(u.text()), self.obs_status.setText(T(c)))))
             if key == "donate":
                 for w_ in (l, url):
-                    w_.setToolTip("Only the videos of your gift donations and of new followers. While it is open in OBS, they play only there and not in \"Rain + media\".")
+                    w_.setToolTip("Only the videos of the Alerts tab: for donations, followers, subs and raids. While it is open in OBS, they play only there and not in \"Rain + media\".")
             v.addLayout(r)
             self.obs_links[key] = (url, q)
         self.obs_status = label("In OBS add a Browser source, paste the URL, size e.g. 400×600. "
-                                "Add &fade=30 to hide messages after 30 s. For \"Rain + media\" and \"Gift donations\" "
-                                "use the full canvas size (e.g. 1920×1080) so they cover the whole stream. While \"Gift donations\" "
-                                "is open in OBS, the videos for donations and new followers play only there.", muted=True)
+                                "Add &fade=30 to hide messages after 30 s. For \"Rain + media\" and \"Alerts\" "
+                                "use the full canvas size (e.g. 1920×1080) so they cover the whole stream. While \"Alerts\" "
+                                "is open in OBS, the videos of the Alerts tab play only there.", muted=True)
         self.obs_status.setWordWrap(True)
         v.addWidget(self.obs_status)
         self._refresh_obs_links()
@@ -1610,21 +1606,34 @@ class MainWindow(QMainWindow):
         self.donation_panel = DonationPanel(self.donations, self.donation_states, self.donation_lasts,
                                             self.test_donation, on_line=self._line_limits, show_log=TEST_BUILD,
                                             scroll=self._scroll)
+        from alerts_panel import AlertsPage
+        from follow_panel import EventCard
         from gift_panel import GiftList
         self.gift_list = GiftList(lambda: self.gifts, lambda: self.gift_groups, {
             "add": self.add_gift, "edit": self.edit_gift, "delete": self.delete_gifts, "test": self.test_gift,
             "order": self._gift_order_chosen, "changed": self._gifts_kept, "log": self.log_activity}, action_button)
-        self.donation_panel.add_gifts(self.gift_list)
-        from follow_panel import FollowCard
-        self.follow_card = FollowCard(lambda: self.follow_video, {
-            "edit": self.edit_follow, "delete": self.delete_follow, "test": lambda: self.test_gift(self.follow_video),
-            "changed": self._follow_kept}, action_button)
-        self.donation_panel.add_follower(self.follow_card)
+        on = {"edit": self.edit_event, "delete": self.delete_event, "test": lambda ev: self.test_gift(self.event_video(ev)),
+              "changed": self._event_kept}
+        self.event_cards = [EventCard("New followers", "⭐", ("follow",), self.event_video, on, action_button),
+                            EventCard("Subs, gifted subs and raids", "🎉", ("sub", "gift", "raid"), self.event_video, on, action_button)]
+        self.alerts = AlertsPage(self.gift_list, self.event_cards, lambda ev: bool(self.event_video(ev).media_path), {
+            "gift": self.add_gift, "event": self.edit_event,
+            "resume": self.toggle_triggers, "copy": self._copy_alerts_link})
+        self.donation_panel.put("alerts", self.alerts)
         from donation_list import DonationList
         self.donation_list = DonationList(self.book, lambda: self.gifts, self._gift_again, self.line.places, {
             "replay": self.replay_donation, "cancel": self._cancel_turn, "card": self._card_again})
-        self.donation_panel.add_list(self.donation_list)
+        self.donation_panel.put("list", self.donation_list)
         return self.donation_panel
+
+    def _copy_alerts_link(self):
+        QApplication.clipboard().setText(self.obs_links["donate"][0].text())
+        self.alerts.copy.setText(T("✓ Copied"))
+        QTimer.singleShot(2500, lambda: self.alerts.copy.setText(T("Copy")))
+
+    def show_alerts(self, section: str = "alerts"):
+        self.donation_panel.show_section(section)
+        self.tabs.setCurrentIndex(self.donation_tab)
 
     # ── a donation once more (donation_book.py, donation_list.py) ──
     def _gift_again(self, e) -> Optional[gifts.Gift]:
@@ -1712,40 +1721,55 @@ class MainWindow(QMainWindow):
 
     def _forget_file(self, g: gifts.Gift):
         """*g* is gone: RetChat's own copy of its file goes too, unless something else plays it."""
-        gift_file.forget(g.media_path, [x.media_path for x in (*self.gifts, self.follow_video)])
+        gift_file.forget(g.media_path, [x.media_path for x in (*self.gifts, self.follow_video, *self.event_videos.values(), *self.bm.bindings)])
 
-    # ── a new follower's video (follows.py, follow_panel.py) ──
-    def edit_follow(self):
+    # ── videos for followers, subs, gifted subs and raids (follows.py, follow_panel.py) ──
+    def event_video(self, ev: str) -> follows.FollowVideo:
+        return self.follow_video if ev == "follow" else self.event_videos[ev]
+
+    def _set_event_video(self, ev: str, video: follows.FollowVideo):
+        if ev == "follow":
+            self.follow_video = video
+        else:
+            self.event_videos[ev] = video
+
+    def _events_changed(self):
+        for c in self.event_cards:
+            c.rebuild()
+
+    def edit_event(self, ev: str):
         from follow_panel import FollowDialog
-        old = self.follow_video
+        old = self.event_video(ev)
         # a new one is on after Save: that is why it was made
-        d = FollowDialog(old if old.media_path else follows.new_video(enabled=True), self, play=self.play_gift, live=self.move_media)
+        d = FollowDialog(old if old.media_path else follows.new_video(ev, enabled=True), self, play=self.play_gift, live=self.move_media)
         ok, new = bool(d.exec()), d.gift()
         d.deleteLater()
         if ok:
-            self.follow_video = new
+            self._set_event_video(ev, new)
             self.line.replace(old, new)
             self._forget_file(old)
-            self.follow_card.rebuild()
-            self._follow_kept()
+            self._events_changed()
+            self._event_kept(ev)
 
-    def delete_follow(self):
-        if QMessageBox.question(self, T("New follower"), T("Take the video for new followers away? The file you chose stays on your PC.")
+    def delete_event(self, ev: str):
+        if QMessageBox.question(self, T(follows.EVENTS[ev][1]), T("Take this video away? The file you chose stays on your PC.")
                                 ) == QMessageBox.StandardButton.Yes:
-            old, self.follow_video = self.follow_video, follows.new_video()
+            old = self.event_video(ev)
+            self._set_event_video(ev, follows.new_video(ev))
             self.drop_pending([old])
             self._forget_file(old)
-            self.follow_card.rebuild()
-            self._follow_kept()
+            self._events_changed()
+            self._event_kept(ev)
 
-    def _follow_kept(self):
-        if not self.follow_video.works():
-            self.drop_pending([self.follow_video])
+    def _event_kept(self, ev: str):
+        if not self.event_video(ev).works():
+            self.drop_pending([self.event_video(ev)])
         self.save_settings()
 
     def _on_follow(self, msg: dict):
         """Somebody follows: their video waits behind the donations."""
-        who, why = self.followers.welcome(msg, len(self.line.later))
+        who, why = self.followers.welcome(msg, sum(isinstance(t.triggers[0], follows.FollowVideo) and t.triggers[0].event == "follow"
+                                                   for t in self.line.later))
         if not who:
             return
         QTimer.singleShot(3000, self.followers.save)
@@ -1755,6 +1779,19 @@ class MainWindow(QMainWindow):
             return
         self.line.add_later(self.follow_video, who)
         self._line_tick()
+
+    def _on_support(self, msg: dict):
+        """A sub, a gifted sub or a raid: the same, but before the followers."""
+        news = self.supporters.news(msg)
+        if news is None or not self.triggers_on:
+            return
+        ev, who, number, text = news
+        video = self.event_video(ev)
+        if video.works() and len(self.line.later) < self.MOST_LATER:
+            self.line.add_later(video, who, number, text, rank=follows.EVENTS[ev][4], patience=follows.PAID_PATIENCE)
+            self._line_tick()
+
+    MOST_LATER = 60                    # subs and raids that wait; more would play for hours
 
     def test_gift(self, g: gifts.Gift):
         self.log_activity(T("Test: {key} in 3 s – switch to your game now").format(key=g.action_text()))
@@ -2787,6 +2824,8 @@ class MainWindow(QMainWindow):
         for url, q in self.obs_links.values():
             url.setText(base + q)
             url.setCursorPosition(0)            # show the start of the link, not the end
+        if hasattr(self, "alerts"):
+            self.alerts.show_link(self.obs_links["donate"][0].text())
         if self.obs_ip.lineEdit():
             self.obs_ip.lineEdit().setCursorPosition(0)
 
@@ -3250,6 +3289,7 @@ class MainWindow(QMainWindow):
             msg.setdefault("_why", []).append((gift.title(), "gift donation plays"))
         if self.triggers_on and self.follow_video.works():
             self._on_follow(msg)
+        self._on_support(msg)
         number = 0
         if msg.get("event") == "donate":
             self._log_donation(msg)
@@ -3295,11 +3335,12 @@ class MainWindow(QMainWindow):
             f"'{b.title()}' → {b.action_text()}" for b in t.triggers) + f" – {len(self.line.waiting)} still waiting")
         for b in t.triggers:
             if isinstance(b, gifts.Gift):
-                new_follower = isinstance(b, follows.FollowVideo)
-                self._media_first = not new_follower
+                event = follows.EVENTS[b.event] if isinstance(b, follows.FollowVideo) else None
+                self._media_first = event is None
                 self._show_media(b, (t.who, t.amount, t.text))
                 self._media_first = False
-                self.log_activity(T("⭐ New follower {who} → {file}" if new_follower else "🎁 {gift} → {file}  (from {who})").format(gift=b.title(), file=b.action_text(), who=t.who))
+                self.log_activity(f"{event[0]} {T(event[1])}: {t.who} → {b.action_text()}" if event else
+                                  T("🎁 {gift} → {file}  (from {who})").format(gift=b.title(), file=b.action_text(), who=t.who))
             else:
                 self._fire(b, t.who, t.test, first=True, name=t.who if self.style_.don_name else "")
             if b.action == "media" and not b.duration and not b.media_screen:
@@ -3515,13 +3556,13 @@ class MainWindow(QMainWindow):
             self.obs.publish("delete", {"ids": [f"{m.get('source', '')}|{m.get('id', '')}" for m in hit]})
 
     # ── settings backup / export / import ─────────────────────────────────────
-    def _write_backup(self, text: str):
+    def _write_backup(self):
         """One copy a day in backup_dir(); the oldest are removed after BACKUP_KEEP days."""
         try:
             d = backup_dir()
             d.mkdir(parents=True, exist_ok=True)
             f = d / time.strftime("RetChat-settings-%Y-%m-%d.json")
-            f.write_text(text, encoding="utf-8")
+            settings_backup.safe_write(f, json.dumps(self._everything(), ensure_ascii=False, indent=2))
             mine = sorted(d.glob("RetChat-settings-*.json"), reverse=True)
             for old in mine[BACKUP_KEEP:]:
                 old.unlink(missing_ok=True)
@@ -3561,89 +3602,124 @@ class MainWindow(QMainWindow):
         from PyQt6.QtCore import QUrl
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(d)))
 
-    def _parts_dialog(self, title: str, intro: str, parts: List[str], ok_text: str) -> Optional[List[str]]:
-        """Tick boxes for the setting parts → the ticked ones (None = cancelled)."""
+    def _parts_dialog(self, title: str, intro: str, parts: List[str], ok_text: str, size: int = 0, note: str = "") -> Optional[List[str]]:
+        """Tick boxes for the setting parts → the ticked ones (None = cancelled).  *size*: bytes of the files."""
         from PyQt6.QtWidgets import QDialog, QDialogButtonBox
         dlg = QDialog(self)
         dlg.setWindowTitle(T(title))
         lay = QVBoxLayout(dlg)
         lay.setContentsMargins(18, 16, 18, 14)
         lay.setSpacing(8)
-        t = label(T(intro))
-        t.setWordWrap(True)
-        t.setProperty("noTranslate", True)
-        lay.addWidget(t)
+
+        def text_line(s: str, muted: bool = False):
+            t = label(s, muted=muted)
+            t.setWordWrap(True)
+            t.setProperty("noTranslate", True)
+            lay.addWidget(t)
+        text_line(T(intro))
         boxes = {}
-        for key, text, _keys in SETTING_PARTS:
+        for key, text, _keys in settings_backup.PARTS:
             if key in parts:
-                c = QCheckBox(T(text))
+                c = QCheckBox(T(text) + (f"  ·  {max(1, round(size / 1e6)):,} MB" if key == "files" and size else ""))
                 c.setProperty("noTranslate", True)
-                c.setChecked(True)
+                c.setChecked(key not in settings_backup.QUIET)
                 boxes[key] = c
                 lay.addWidget(c)
+        if note:
+            text_line(T(note), muted=True)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.button(QDialogButtonBox.StandardButton.Ok).setText(T(ok_text))
         bb.button(QDialogButtonBox.StandardButton.Cancel).setText(T("Cancel"))
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
-        dlg.setMinimumWidth(420)
+        dlg.setMinimumWidth(440)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return None
         picked = [k for k, c in boxes.items() if c.isChecked()]
         return picked or None
 
+    def _everything(self) -> dict:
+        """All settings, also those that have files of their own.  Never the keys of the donation sites."""
+        data = self._settings_data()
+        self.followers.save()
+        data.update(settings_backup.extras(extra_files()))
+        data["x_sites"] = {p: {"on": self.donations.is_on(p), "mode": self.donations.cfg(p)["mode"]} for p in DONATION_SITES}
+        return data
+
     def export_settings(self):
-        picked = self._parts_dialog("Export settings", "What should the file contain?",
-                                    [k for k, _t, _k in SETTING_PARTS], "Export…")
+        data = self._everything()
+        size = settings_backup.files_size(data)
+        parts = [k for k, _t, _k in settings_backup.PARTS if (k != "files" or size) and (k != "donations" or self.book.count())]
+        picked = self._parts_dialog("Export settings", "What should the file contain?", parts, "Export…", size,
+                                    "The keys of your donation sites are never in the file: on another PC you enter them again.")
         if not picked:
             return
-        start = downloads_dir() / time.strftime("RetChat-settings-%Y-%m-%d.json")
-        path, _ = QFileDialog.getSaveFileName(self, T("Export settings"), str(start),
-                                              T("RetChat settings") + " (*.json)")
+        files = "files" in picked
+        ext = settings_backup.EXT if files else ".json"
+        start = downloads_dir() / (time.strftime("RetChat-settings-%Y-%m-%d") + ext)
+        path, _ = QFileDialog.getSaveFileName(self, T("Export settings"), str(start), T("RetChat settings") + f" (*{ext})")
         if not path:
             return
-        data = self._settings_data()
-        out = {"retchat_settings": 1, "app_version": VERSION, "exported": time.strftime("%Y-%m-%d %H:%M"),
-               "parts": picked}
-        for key, _t, keys in SETTING_PARTS:
-            if key in picked:
-                out.update({k: data[k] for k in keys if k in data})
+        if "donations" in picked:
+            data["x_donations"] = self.book.dump()
         try:
-            Path(path).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.write_export(path, data, picked)
         except Exception as e:
             QMessageBox.warning(self, "RetChat", blocked_text(e))
             return
         self.log_activity(T("📤 Settings exported to {f}").format(f=path))
         QMessageBox.information(self, "RetChat", T("Your settings were saved to:\n{f}").format(f=path))
 
+    def write_export(self, path, data: dict, picked: List[str]):
+        out = {"retchat_settings": 1, "app_version": VERSION, "exported": time.strftime("%Y-%m-%d %H:%M"), "parts": picked,
+               **settings_backup.pick(data, picked)}
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            settings_backup.write(path, out, "files" in picked)
+        finally:
+            QApplication.restoreOverrideCursor()
+
     def import_settings(self):
         path, _ = QFileDialog.getOpenFileName(self, T("Import settings"), str(backup_dir()),
-                                              T("RetChat settings") + " (*.json)")
+                                              T("RetChat settings") + f" (*.json *{settings_backup.EXT})")
         if not path:
             return
-        data = read_settings_file(path)
+        data = settings_backup.read(path)
         if data is None:
             QMessageBox.warning(self, "RetChat", T("This file doesn't contain RetChat settings."))
             return
         picked = self._parts_dialog("Import settings",
                                     T("Which parts should RetChat use from this file? Parts you don't tick stay as "
-                                      "they are. RetChat restarts to use them."), parts_in(data), "Import and restart")
+                                      "they are. RetChat restarts to use them."), settings_backup.parts_in(data), "Import and restart")
         if not picked:
             return
-        cur = self._settings_data()
-        for key, _t, keys in SETTING_PARTS:
-            if key in picked:
-                for k in keys:
-                    if k in data:
-                        cur[k] = data[k]
         try:
-            SETTINGS.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+            lost = self.take_import(path, data, picked)
         except Exception as e:
             QMessageBox.warning(self, "RetChat", T("Could not save the file ({e}).").format(e=e))
             return
-        self._settings_locked = True                  # closing must not overwrite what was just imported
+        if lost:
+            QMessageBox.information(self, "RetChat", T("{n} video(s) or picture(s) of your alerts and triggers are not on this PC and not in "
+                                                       "the file. Choose them again in RetChat.").format(n=lost))
         self._restart()
+
+    def take_import(self, path, data: dict, picked: List[str]) -> int:
+        """Use the *picked* parts of a file from the next start on.  → how many videos and pictures are missing."""
+        lost = bring_files(path, data, picked)
+        new = settings_backup.pick(data, picked)
+        cur = {**self._settings_data(), **{k: v for k, v in new.items() if not k.startswith("x_")}}
+        settings_backup.safe_write(SETTINGS, json.dumps(cur, ensure_ascii=False, indent=2))
+        self._settings_locked = True                  # closing must not overwrite what was just imported …
+        self.followers.forget_changes()               # … nor these
+        self.games.gm.points.dirty = False
+        settings_backup.put_extras(new, extra_files())
+        self.book.merge(new.get("x_donations"))
+        for p, c in (new.get("x_sites") or {}).items() if isinstance(new.get("x_sites"), dict) else ():
+            if p in DONATION_SITES and isinstance(c, dict):       # its key is here or not: a file never has it
+                tool = p == "sibmo" and c.get("mode") == "tool"
+                self.donations.set(p, mode="tool" if tool else "key", on=bool(c.get("on")) and (tool or bool(self.donations.cfg(p)["key"])))
+        return lost
 
     def _restart(self):
         import subprocess
@@ -3859,6 +3935,8 @@ class MainWindow(QMainWindow):
         else:
             self.master.setText(T("⏸  Triggers PAUSED – click to resume"))
             self.master.setObjectName("")
+        if hasattr(self, "alerts"):
+            self.alerts.show_paused(not self.triggers_on)
         self.master.style().unpolish(self.master)
         self.master.style().polish(self.master)
 
@@ -4014,7 +4092,7 @@ class MainWindow(QMainWindow):
 
     def _open_editor(self, b: Optional[Binding], old: Optional[Binding], group: str = "") -> Optional[Binding]:
         """The trigger editor for a new trigger (*old* None) or for *old*; *b*: what it starts with.  → the saved
-        trigger, or None.  "Go to Donations" keeps the unfinished trigger as a draft (see resume_draft)."""
+        trigger, or None.  "Go to Donation sites" keeps the unfinished trigger as a draft (see resume_draft)."""
         self._draft = None
         self.donation_panel.show_back(None)
         d = BindingDialog(b, self.sender, self, groups=list(self.bm.groups), group=group, run_action=self.run_action,
@@ -4025,14 +4103,13 @@ class MainWindow(QMainWindow):
         d.deleteLater()
         if go:
             self._draft = (nb, old)
-            self.donation_panel.show_section("keys")
             self.donation_panel.show_back(self.resume_draft)
-            self.tabs.setCurrentIndex(self.donation_tab)
+            self.show_alerts("keys")
             return None
         return nb if ok else None
 
     def resume_draft(self):
-        """Back from the Donations tab to the trigger that was being made."""
+        """Back from the donation sites to the trigger that was being made."""
         draft = getattr(self, "_draft", None)
         if not draft:
             return
@@ -4080,6 +4157,7 @@ class MainWindow(QMainWindow):
             self.drop_pending([row.b])
         row.refresh()
         self.refresh_bars()
+        self.save_settings()
 
     def test_binding(self, row: BindingRow):
         b = row.b
@@ -4159,7 +4237,7 @@ class MainWindow(QMainWindow):
                                        "secs": b.duration, "size": b.media_size, "pos": b.media_pos, "x": b.media_x, "y": b.media_y,
                                        "vol": b.media_volume, "gif_ms": gif_length_ms(b.media_path),
                                        "tag": str(id(b)), "names": names,
-                                       "donate": isinstance(b, gifts.Gift)})      # a new follower's video is one too
+                                       "donate": isinstance(b, gifts.Gift)})      # the videos of the Alerts tab, a new follower's too
 
     def move_media(self, b: Binding):
         """*b* plays and was moved or sized meanwhile (in its window): it follows at once, here and on the stream."""
@@ -4263,6 +4341,9 @@ class MainWindow(QMainWindow):
     # ── periodic ──────────────────────────────────────────────────────────────
     def _periodic(self):
         now = time.time()
+        self._save_look = getattr(self, "_save_look", 0) + 1
+        if self._save_look % 10 == 0:                  # every 5 s
+            self.save_if_changed()
         n = sum(1 for t in self._rate if now - t < 60)
         live = sum(1 for r in self.rows.values() if r.state == "live")
         self.rate_lbl.setText(T("{live} connected · {n} msg/min").format(live=live, n=n))
@@ -4807,10 +4888,18 @@ class MainWindow(QMainWindow):
             return
         text = json.dumps(self._settings_data(), ensure_ascii=False, indent=2)
         try:
-            SETTINGS.write_text(text, encoding="utf-8")
+            settings_backup.safe_write(SETTINGS, text)
         except Exception as e:
             self.view.log(f"Could not save settings: {e}", "#ff8a8a")
-        self._write_backup(text)
+        self._saved_text = text
+        self._write_backup()
+
+    def save_if_changed(self):
+        """Some switches only change a value: looked at every few seconds, so nothing is lost when the PC goes off."""
+        if not self._settings_locked and not self._quitting:
+            text = json.dumps(self._settings_data(), ensure_ascii=False, indent=2)
+            if text != getattr(self, "_saved_text", ""):
+                self.save_settings()
 
     def _settings_data(self) -> dict:
         return {
@@ -4828,6 +4917,7 @@ class MainWindow(QMainWindow):
             "gift_order": self.gift_order,
             "gift_groups": self.gift_groups.to_list(),
             "follow_video": self.follow_video.to_dict(),
+            "event_videos": {ev: v.to_dict() for ev, v in self.event_videos.items() if v.media_path},
             "groups": [{"name": k, **v} for k, v in self.bm.groups.items()],
             "exclusive_groups": self.exclusive_groups,
             "check_updates": self.check_updates,
@@ -4851,6 +4941,19 @@ class MainWindow(QMainWindow):
             "lang": getattr(self, "_lang_next", i18n.LANG),
         }
 
+    def _from_backup(self) -> dict:
+        """The settings file can't be read: it is kept aside, and the newest copy that can be read is used."""
+        try:
+            shutil.copyfile(SETTINGS, SETTINGS.with_suffix(".broken.json"))
+        except OSError:
+            pass
+        for f in backups():
+            data = settings_backup.read(f)
+            if data:
+                self.view.log(T("Your settings file was damaged. RetChat uses the backup of {d}.").format(d=f.stem.replace("RetChat-settings-", "")))
+                return data
+        return {}
+
     def load_settings(self):
         data, migrated = {}, False
         try:
@@ -4869,6 +4972,7 @@ class MainWindow(QMainWindow):
                 }
         except Exception as e:
             self.view.log(f"Could not read settings: {e}", "#ff8a8a")
+            data = self._from_backup()
         if data.get("geometry"):
             from PyQt6.QtCore import QByteArray
             self.restoreGeometry(QByteArray.fromBase64(data["geometry"].encode()))
@@ -4932,7 +5036,9 @@ class MainWindow(QMainWindow):
         self.gift_order = data.get("gift_order") if data.get("gift_order") in gifts.ORDERS else "new"
         self.gift_list.set_order(self.gift_order)
         self.follow_video = follows.load(data.get("follow_video"))
-        self.follow_card.rebuild()
+        ev_ = data.get("event_videos") if isinstance(data.get("event_videos"), dict) else {}
+        self.event_videos = {ev: follows.load(ev_.get(ev), ev) for ev in self.event_videos}
+        self._events_changed()
         self.bm.groups = {}
         for g in data.get("groups") or []:
             if g.get("name"):
@@ -5048,6 +5154,7 @@ def main():
     if i18n.LANG == "fa":
         app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
     app.setStyle("Fusion")
+    theme.make_dark(app)
     app.setStyleSheet(theme.STYLE + theme.checkbox_css())
     if app_logo():
         app.setWindowIcon(QIcon(app_logo()))
@@ -5061,7 +5168,7 @@ def main():
 
     if first_run and backups():                     # the settings file is gone, but a backup copy exists
         newest = backups()[0]
-        data = read_settings_file(newest)
+        data = settings_backup.read(newest)
         if data:
             i18n.LANG = data.get("lang", i18n.LANG)
             use_language()
@@ -5075,6 +5182,7 @@ def main():
             if ask.clickedButton() is yes:
                 try:
                     shutil.copyfile(newest, SETTINGS)
+                    settings_backup.put_extras(data, extra_files(), only_missing=True)
                     first_run = False
                     use_language()
                 except Exception:
@@ -5082,17 +5190,23 @@ def main():
 
     def import_first_run(parent) -> bool:
         path, _ = QFileDialog.getOpenFileName(parent, T("Import settings"), str(backup_dir()),
-                                              T("RetChat settings") + " (*.json)")
+                                              T("RetChat settings") + f" (*.json *{settings_backup.EXT})")
         if not path:
             return False
-        data = read_settings_file(path)
+        data = settings_backup.read(path)
         if data is None:
             QMessageBox.warning(parent, "RetChat", T("This file doesn't contain RetChat settings."))
             return False
-        for k in ("retchat_settings", "app_version", "exported", "parts"):
-            data.pop(k, None)
         try:
-            SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            parts = settings_backup.parts_in(data)
+            bring_files(path, data, parts)
+            use = settings_backup.pick(data, parts)
+            settings_backup.put_extras(use, extra_files())
+            if use.get("x_donations"):
+                book = donation_book.DonationBook(SETTINGS.with_name(".retchat2_donation_list.db"))
+                book.merge(use["x_donations"])
+                book.close()
+            settings_backup.safe_write(SETTINGS, json.dumps({k: v for k, v in use.items() if not k.startswith("x_")}, ensure_ascii=False, indent=2))
         except Exception as e:
             QMessageBox.warning(parent, "RetChat", T("Could not save the file ({e}).").format(e=e))
             return False

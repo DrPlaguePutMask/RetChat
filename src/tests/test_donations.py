@@ -784,6 +784,12 @@ class Gifts(unittest.TestCase):
         self.g = gifts
         self.don = lambda n, kind="toman", **k: {"event": "donate", "platform": "donofa", "ev": {"provider": "donofa", kind: n}, **k}
 
+    def test_a_new_one_is_for_this_amount_or_more(self):
+        g = self.g.new_gift(min_amount=50_000, media_path="x.webm")
+        self.assertFalse(g.exact_amount)
+        saved = self.g.new_gift(min_amount=50_000, exact_amount=True, media_path="x.webm").to_dict()
+        self.assertTrue(self.g.load([saved])[0].exact_amount)              # the ones people have stay as they set them
+
     def test_which_one_plays(self):
         new = lambda n, exact=True, **k: self.g.new_gift(min_amount=n, exact_amount=exact, media_path="x.webm", **k)
         a, b, c, r = new(500_000), new(200_000, False), new(400_000, False), new(30, donate_from="ruby")

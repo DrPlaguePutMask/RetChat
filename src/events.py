@@ -39,7 +39,7 @@ def from_bot(msg: dict, kind: str):
     """Turn a bot's announcement into an event: "Thanks for the follow @x" → x followed the channel."""
     text = msg.get("text", "")
     mention = re.search(r"@([\w.\-]{2,40})", text)
-    msg["event"] = kind
+    msg["event"], msg["by_bot"] = kind, True
     if kind == "follow" and mention:
         msg["username"] = mention.group(1)
         msg["ev"] = {"via": msg.get("username")}

@@ -1,6 +1,6 @@
-"""The Donations tab in three parts: the keys for Donofa, Reymit and Sibmo (and whether each one is connected), the gift
-donations (gift_panel.py), and trying it out: a fake donation, what several at once do – and, in test versions, the log of
-everything the sites answer."""
+"""The Alerts tab in four parts: everything that plays or happens (alerts_panel.py), the list of all donations
+(donation_list.py), the keys for Donofa, Reymit and Sibmo (and whether each one is connected), and trying it out: a fake
+donation, what several at once do – and, in test versions, the log of everything the sites answer."""
 from __future__ import annotations
 
 from typing import Optional
@@ -40,8 +40,8 @@ def money(last: dict) -> str:
 
 
 class DonationPanel(QWidget):
-    """The contents of the Donations tab.  *scroll(widget)* puts a page into the app's scroll area."""
-    SECTIONS = (("keys", "🔑", "Keys"), ("gifts", "🎁", "Gift donations"), ("test", "🧪", "Test and order"))
+    """The contents of the Alerts tab.  *scroll(widget)* puts a page into the app's scroll area."""
+    SECTIONS = (("alerts", "🔔", "My alerts"), ("list", "📜", "History"), ("keys", "🔑", "Donation sites"), ("test", "🧪", "Test and order"))
 
     def __init__(self, donations: Donations, states: dict, lasts: dict, on_test, on_line=None, show_log: bool = False,
                  scroll=lambda w: w):
@@ -71,7 +71,7 @@ class DonationPanel(QWidget):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _, k=key: self.show_section(k))
             group.addButton(b)
-            nav.addWidget(b, 1)
+            nav.addWidget(b, max(4, len(T(text))))          # a long name gets more room
             self.nav[key] = b
             page = QWidget()
             lay = QVBoxLayout(page)
@@ -79,7 +79,7 @@ class DonationPanel(QWidget):
             lay.setSpacing(8)
             self._pages[key] = lay
             self.stack.addWidget(scroll(page))
-        self.show_section("keys")
+        self.show_section("alerts")
         root = self._pages["keys"]
         self.back = QPushButton("←  Back to your trigger")
         self.back.setObjectName("primary")
@@ -129,15 +129,9 @@ class DonationPanel(QWidget):
                 w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
                 w.installEventFilter(self)
 
-    def add_gifts(self, w: QWidget):
-        self._pages["gifts"].insertWidget(0, w)
-        self._tame(w)
-
-    def add_follower(self, w: QWidget):
-        self._pages["gifts"].insertWidget(0, w)
-
-    def add_list(self, w: QWidget):
-        self._pages["test"].insertWidget(0, w)
+    def put(self, key: str, w: QWidget):
+        """*w* goes on top of the page *key*."""
+        self._pages[key].insertWidget(0, w)
         self._tame(w)
 
     def show_back(self, cb):

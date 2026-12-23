@@ -1,9 +1,9 @@
 # The donor's name inside your donation video
 
-> The easy way: **🎨 Design the words…** in a gift donation makes all of this with the mouse, and **💾 Save as a file…** gives
+> The easy way: **🎨 Design the words…** in the editor of an alert makes all of this with the mouse, and **💾 Save as a file…** gives
 > you the finished file. This page is for writing one by hand.
 
-A **gift donation** (Donations ▸ 🎁 Gift donations) can write the donor's name, the amount and their text on its video. On a
+A **video for a donation** (Alerts ▸ 🔔 My alerts) can write the donor's name, the amount and their text on its video. On a
 simple file they stand at the lower edge. To choose the places and moments yourself, put a small text file next to the
 video, with the same name:
 
@@ -41,7 +41,7 @@ the words go to the lower edge.
 | Key | Meaning |
 |---|---|
 | `size` | The canvas the places are written for – use the video's own size. |
-| `lines` | Up to 40. A line with `{name}`, `{amount}` or `{message}` is left out when that is switched off in the gift donation or the donor gave none. |
+| `lines` | Up to 40. A line with `{name}`, `{amount}` or `{message}` is left out when that is switched off in the alert or the donor gave none. |
 | `text` | `{name}`, `{amount}`, `{message}` (the donor's text), or your own words (up to 80 letters), also per language (`en`, `fa`). |
 | `{message}` | Stands on a line of its own: up to 120 letters in up to three rows, around `y`. Without such a line it shows at the top while the name stands at the bottom for 3 seconds or longer. |
 | `x`, `y` | Middle of the words, and the line they stand on. |

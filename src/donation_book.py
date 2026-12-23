@@ -100,6 +100,26 @@ class DonationBook:
         """What happened with it; *played*: the video's title."""
         self._do("UPDATE donations SET state=?, played=?, times=times+? WHERE n=?", (state, played, int(state == PLAYED), n))
 
+    def dump(self, most: int = 20_000) -> List[list]:
+        """All of them for a backup file, the newest first (without tests)."""
+        cur = self._do(f"SELECT uid, ts, platform, who, ev, note, state, played, times FROM donations WHERE test=0 ORDER BY ts DESC LIMIT {int(most)}")
+        return [list(r) for r in cur] if cur is not None else []
+
+    def merge(self, rows) -> int:
+        """Put the donations of a backup file back; one that is here already stays as it is.  → how many are new."""
+        n = 0
+        for r in rows if isinstance(rows, list) else []:
+            try:
+                uid, ts, plat, who, ev, note, state, played, times = r
+                if not isinstance(json.loads(ev), dict):
+                    continue
+                cur = self._do("INSERT OR IGNORE INTO donations (uid, ts, platform, who, ev, note, state, played, times, low) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                               (str(uid), float(ts), str(plat), str(who), str(ev), str(note), str(state), str(played), int(times), f"{who}\n{note}".casefold()))
+            except (TypeError, ValueError):
+                continue
+            n += cur is not None and cur.rowcount > 0
+        return n
+
     def remove(self, n: int):
         self._do("DELETE FROM donations WHERE n=?", (n,))
 

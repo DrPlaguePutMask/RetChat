@@ -685,8 +685,10 @@ class TwitchConnector(BaseConnector):
             text, note = note, ""
         if not text and not note:
             return
+        n = lambda tag: int(tags[tag]) if str(tags.get(tag) or "").isdigit() else None
         self.emit_event(kind, user, eid=tags.get("id"), text=text, note=note,
-                        color=tags.get("color") or None)
+                        color=tags.get("color") or None, months=n("msg-param-cumulative-months"),
+                        count=n("msg-param-mass-gift-count"), viewers=n("msg-param-viewerCount") if kind == "raid" else None)
 
     def _on_privmsg(self, line: str):
         tags: Dict[str, str] = {}
@@ -1262,6 +1264,11 @@ def _yt_text(t) -> str:
     return "".join(r.get("text") or ((r.get("emoji") or {}).get("emojiId") or "") for r in t.get("runs") or [])
 
 
+def _first_number(text: str) -> Optional[int]:
+    m = re.search(r"\d+", text or "")
+    return int(m[0]) if m else None
+
+
 def _yt_event_of(item: dict):
     """(kind, renderer, details) for YouTube's special chat items, else None."""
     if "liveChatPaidMessageRenderer" in item:
@@ -1272,16 +1279,17 @@ def _yt_event_of(item: dict):
         return "donate", r, {"amount": _yt_text(r.get("purchaseAmountText")), "gift": "Super Sticker"}
     if "liveChatMembershipItemRenderer" in item:
         r = item["liveChatMembershipItemRenderer"]
-        head = _yt_text(r.get("headerPrimaryText")) or _yt_text(r.get("headerSubtext"))
-        return "sub", r, {"text": head, "note": _yt_text(r.get("message"))}
+        since = _yt_text(r.get("headerPrimaryText"))         # "Member for 6 months"; a new member has none
+        return "sub", r, {"text": since or _yt_text(r.get("headerSubtext")), "note": _yt_text(r.get("message")),
+                          "months": _first_number(since)}
     if "liveChatSponsorshipsGiftPurchaseAnnouncementRenderer" in item:
         r = item["liveChatSponsorshipsGiftPurchaseAnnouncementRenderer"]
         h = ((r.get("header") or {}).get("liveChatSponsorshipsHeaderRenderer") or {})
         return "gift", {**h, "id": r.get("id"), "authorExternalChannelId": r.get("authorExternalChannelId")}, \
-            {"text": _yt_text(h.get("primaryText"))}
+            {"text": _yt_text(h.get("primaryText")), "count": _first_number(_yt_text(h.get("primaryText")))}
     if "liveChatSponsorshipsGiftRedemptionAnnouncementRenderer" in item:
         r = item["liveChatSponsorshipsGiftRedemptionAnnouncementRenderer"]
-        return "gift", r, {"text": _yt_text(r.get("message"))}
+        return "gift", r, {"text": _yt_text(r.get("message")), "received": True}      # who got one, not who gave it
     return None
 
 

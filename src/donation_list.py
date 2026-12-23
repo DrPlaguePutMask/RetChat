@@ -1,4 +1,4 @@
-"""The list of all donations in the Donations tab (donation_book.py keeps them): who, how much, what happened, and Replay."""
+"""The list of all donations in the Alerts tab (donation_book.py keeps them): who, how much, what happened, and Replay."""
 from __future__ import annotations
 
 import os

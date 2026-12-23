@@ -51,7 +51,7 @@ class ObsServer:
         self.error = ""
         self._runner: Optional[web.AppRunner] = None
         self._clients: Set[asyncio.Queue] = set()
-        self._donate_pages: Dict[asyncio.Queue, web.Request] = {}     # open pages of the "Gift donations" link
+        self._donate_pages: Dict[asyncio.Queue, web.Request] = {}     # open pages of the "Alerts" link
         self._recent: deque = deque(maxlen=150)
         self._config: dict = {}
         self._pin, self._pin_at = {}, 0.0              # the pinned message, and when it was sent
@@ -182,7 +182,7 @@ class ObsServer:
 
     # ── handlers ──────────────────────────────────────────────────────────────
     def donate_page_open(self) -> bool:
-        """Is a page of the "Gift donations" link open right now?  (A closed one is still in the list for some seconds.)"""
+        """Is a page of the "Alerts" link open right now?  (A closed one is still in the list for some seconds.)"""
         return any(r.transport is not None and not r.transport.is_closing() for r in self._donate_pages.values())
 
     async def _page(self, request):
@@ -630,7 +630,7 @@ body.viewersonly #viewers{display:flex}
 @keyframes vpulse{70%{box-shadow:0 0 0 .45em transparent}100%{box-shadow:0 0 0 0 transparent}}
 .vchip.bump{transform:scale(1.07)}
 .vchip.in{animation:vin .45s ease both} @keyframes vin{from{opacity:0;transform:translateY(-8px) scale(.9)}}
-/* trigger media (pictures / GIFs / videos) on the "Rain + media" page, those for donations and new followers also on "Gift donations" */
+/* trigger media (pictures / GIFs / videos) on the "Rain + media" page, those of the Alerts tab also on "Alerts" */
 #media{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
 #sndhint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:30;padding:10px 20px;border-radius:999px;cursor:pointer;
   background:#14182af0;color:#fff;border:1px solid #8b6cff;font:600 17px 'Segoe UI',Tahoma,sans-serif}

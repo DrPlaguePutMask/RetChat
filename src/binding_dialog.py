@@ -974,10 +974,10 @@ class BindingDialog(_ScrollDialog):
         self.don_hint.setProperty("noTranslate", True)
         self.don_hint.setObjectName("muted")
         v.addWidget(self.don_hint)
-        self.don_go = QPushButton("Go to Donations  →")
+        self.don_go = QPushButton("Go to Donation sites  →")
         self.don_go.setAutoDefault(False)
         self.don_go.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.don_go.setToolTip("Opens the Donations tab to enter a key or connect. Your trigger is kept: "
+        self.don_go.setToolTip("Opens Alerts ▸ Donation sites to enter a key or connect. Your trigger is kept: "
                                "a button there brings you back to it.")
         self.don_go.clicked.connect(self._go_donations)
         v.addWidget(self.don_go)
@@ -1016,8 +1016,8 @@ class BindingDialog(_ScrollDialog):
                      "error": "✗  " + T("Not connected"), "stopped": "○  " + T("Not connected")}
             lines = [f"{marks[st]}: {n}" + (f" – {why}" if why and st == "error" else "") for n, st, why in rows]
             if not rows:
-                lines = [T("No donation site has a key yet, so no donation can start this trigger. Add a key in the "
-                           "Donations tab.") if kind == "toman" else
+                lines = [T("No donation site has a key yet, so no donation can start this trigger. Add a key in "
+                           "Alerts ▸ Donation sites.") if kind == "toman" else
                          T("No donation site has a key yet, so only gifts on the streaming sites count.")]
             text, go = "\n".join(lines), not live
         colour = "#8b90a5" if not go else "#f59e0b"

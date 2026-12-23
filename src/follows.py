@@ -1,9 +1,11 @@
-"""A new follower gets a video of their own, with their name on it.
+"""A new follower gets a video of their own, with their name on it – and so do subs, gifted subs and raids (EVENTS).
 
 The video is a gift donation (gifts.py) without an amount, so everything that plays and shows one works for it too.  It
-waits behind the donations (donation_line.py: ``later``), because nobody paid for it.
+waits behind the donations (donation_line.py: ``later``), subs and gifted subs first, then raids, then followers.
 
-Who gets one is decided here.  Following is free and can be repeated, so:
+Subs, gifted subs and raids are only believed when the site itself tells of them, not a bot (:class:`Supporters`).
+
+Which follower gets one is decided here.  Following is free and can be repeated, so:
 
 * the same person gets it once in AGAIN days – also when the site and a bot both tell of the follow, or when somebody
   unfollows and follows again to see it once more;
@@ -33,33 +35,93 @@ KEEP = 5000                        # people remembered
 _NAME = re.compile(r"@([\w.\-]{2,40})")
 
 
+# event → icon, title, what the number on the video is (""= it has none), its text, place in the line
+EVENTS = {"follow": ("⭐", "New follower", "", "", 2),
+          "sub": ("🎉", "New sub", "How many months", "Their message", 0),
+          "gift": ("🎁", "Gifted subs", "How many subs", "", 0),
+          "raid": ("🚀", "Raid", "How many viewers", "", 1)}
+UNITS = {"sub": "{n} months", "gift": "{n} subs", "raid": "{n} viewers"}
+PAID_PATIENCE = 900.0              # subs and raids wait this long for a gap between the donations
+
+
 @dataclass(eq=False)
 class FollowVideo(Gift):
-    """The one video for new followers; off until it is switched on."""
+    """The one video for new followers (or for another one of EVENTS); off until it is switched on."""
+    event: str = "follow"
 
     def auto_title(self) -> str:
-        return T("New follower")
+        return T(EVENTS[self.event][1])
+
+    def says(self) -> str:
+        _icon, _title, number, text, _rank = EVENTS[self.event]
+        parts = [T(t) for on, t in ((self.show_name, "Name"), (self.show_amount and number, number), (self.show_text and text, text)) if on]
+        return " · ".join(parts) or T("Nothing written on it")
 
     def works(self) -> bool:
         return self.enabled and bool(self.media_path)
 
 
-def new_video(**k) -> FollowVideo:
-    return FollowVideo(**{**dict(word="", key="", source="donate", action="media", donate_from="any", min_amount=0,
-                                 exact_amount=False, enabled=False, duration=0.0, media_pos="fill", media_size=80),
-                          **k, "show_amount": False, "show_text": False})
+def new_video(event: str = "follow", **k) -> FollowVideo:
+    _icon, _title, number, text, _rank = EVENTS[event]
+    k = {**dict(word="", key="", source="donate", action="media", donate_from="any", min_amount=0, exact_amount=False, enabled=False,
+                duration=0.0, media_pos="fill", media_size=80, show_amount=True, show_text=False), **k}
+    return FollowVideo(event=event, **{**k, "show_amount": bool(number) and k["show_amount"], "show_text": bool(text) and k["show_text"]})
 
 
-def load(d) -> FollowVideo:
+def load(d, event: str = "follow") -> FollowVideo:
     """The saved one; a new one (off) when there is none or it is broken."""
     try:
         g = Gift.from_dict({**d, "donate_from": "any"}) if isinstance(d, dict) and d.get("media_path") else None
     except (TypeError, ValueError, AttributeError):
         g = None
     if g is None:
-        return new_video()
-    return new_video(**{k: getattr(g, k) for k in ("name", "enabled", "media_path", "media_size", "media_pos", "media_x", "media_y", "media_volume",
-                                                   "media_screen", "media_obs", "duration", "show_name", "words")})
+        return new_video(event)
+    return new_video(event, **{k: getattr(g, k) for k in ("name", "enabled", "media_path", "media_size", "media_pos", "media_x", "media_y", "media_volume",
+                                                   "media_screen", "media_obs", "duration", "show_name", "show_amount", "show_text", "words")})
+
+
+def number_of(event: str, n) -> str:
+    """"5 subs", "120 viewers"; "" when it says nothing ("1 month" of a new sub, an unknown number)."""
+    try:
+        n = int(n or 0)
+    except (TypeError, ValueError):
+        return ""
+    return T(UNITS[event]).format(n=f"{n:,}") if event in UNITS and n > (1 if event != "raid" else 0) else ""
+
+
+def example(event: str) -> tuple:
+    """(name, number, text) of a made-up one."""
+    return T("Ali"), number_of(event, {"sub": 6, "gift": 5, "raid": 120}.get(event)), T("I love this stream!") if event == "sub" else ""
+
+
+class Supporters:
+    """Subs, gifted subs and raids: which of them gets a video.  Only for as long as RetChat runs, so nothing is saved."""
+    AGAIN = {"sub": 600.0, "raid": 3600.0}      # some sites tell of the same one twice; a gift can really come twice
+    AFTER_GIFT = 20.0                           # the people who were given a sub show up as new subs: the giver had the video
+
+    def __init__(self, clock: Callable[[], float] = time.time):
+        self._clock, self._seen, self._gift = clock, {}, {}
+
+    def news(self, msg: dict) -> Optional[tuple]:
+        """(event, name, number, text) when it is one, else None."""
+        kind, ev = msg.get("event"), msg.get("ev") or {}
+        if kind not in ("sub", "gift", "raid") or msg.get("history") or msg.get("late") or msg.get("by_bot") or ev.get("received"):
+            return None
+        now, site = self._clock(), str(msg.get("source") or msg.get("platform") or "")
+        name = (msg.get("username") or "").strip()
+        if kind == "gift":
+            self._gift[site] = now
+        elif kind == "sub" and now - self._gift.get(site, -1e9) < self.AFTER_GIFT and int(ev.get("months") or 0) < 2:
+            return None
+        if name and kind in self.AGAIN:
+            key = (kind, site, _same(name))
+            before, self._seen[key] = self._seen.get(key, -1e9), now
+            if now - before < self.AGAIN[kind]:
+                return None
+            if len(self._seen) > 2000:
+                self._seen = {k: t for k, t in self._seen.items() if now - t < 3600}
+        n = {"sub": ev.get("months"), "gift": ev.get("count") or 1, "raid": ev.get("viewers")}[kind]
+        return kind, name or T("Someone"), number_of(kind, n), str(ev.get("note") or "") if kind == "sub" else ""
 
 
 def follower_of(msg: dict) -> str:
@@ -116,6 +178,10 @@ class Followers:
             return name, "flood"
         self._starts.append(now)
         return name, ""
+
+    def forget_changes(self):
+        """Its file was just replaced (settings were imported): closing must not write over it."""
+        self._changed = False
 
     def save(self):
         if not self._file or not self._changed:

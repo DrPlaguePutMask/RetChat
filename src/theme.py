@@ -112,10 +112,36 @@ QScrollBar:horizontal {{ height: 0; }}
 QListWidget {{ background: transparent; border: none; outline: none; }}
 QListWidget::item {{ border: none; padding: 0; }}
 QListWidget::item:selected {{ background: transparent; }}
+QMenu {{ background: {CARD}; border: 1px solid #3a4158; padding: 5px; }}
+QMenu::item {{ background: transparent; color: {TEXT}; padding: 8px 18px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {ACCENT}; color: white; }}
+QMenu::item:disabled {{ background: transparent; color: #7a8096; }}
+QMenu::separator {{ height: 1px; background: {BORDER}; margin: 5px 6px; }}
 QToolTip {{ background: {CARD_HI}; color: {TEXT}; border: 1px solid {BORDER}; padding: 4px 8px; }}
 QGroupBox {{ border: 1px solid {BORDER}; border-radius: 10px; margin-top: 14px; padding: 10px; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; color: {MUTED}; }}
 """
+
+
+def make_dark(app):
+    """RetChat is dark, whatever Windows is set to.  In the light mode of Windows everything the style sheet leaves out would
+    be white – with RetChat's light text on it."""
+    from PyQt6.QtGui import QColor, QPalette
+    from PyQt6.QtCore import Qt
+    try:
+        app.styleHints().setColorScheme(Qt.ColorScheme.Dark)          # the window frames too (Qt 6.8 and newer)
+    except (AttributeError, TypeError):
+        pass
+    pal, R = QPalette(), QPalette.ColorRole
+    for role, colour in ((R.Window, BG), (R.WindowText, TEXT), (R.Base, CARD), (R.AlternateBase, PANEL), (R.Text, TEXT),
+                         (R.Button, CARD_HI), (R.ButtonText, TEXT), (R.BrightText, "#ffffff"), (R.ToolTipBase, CARD_HI),
+                         (R.ToolTipText, TEXT), (R.Highlight, ACCENT), (R.HighlightedText, "#ffffff"), (R.Link, ACCENT_HI),
+                         (R.PlaceholderText, "#767c91"), (R.Light, "#3a4158"), (R.Midlight, BORDER), (R.Mid, BORDER),
+                         (R.Dark, "#0a0c11"), (R.Shadow, "#000000")):
+        pal.setColor(role, QColor(colour))
+    for role in (R.Text, R.WindowText, R.ButtonText):
+        pal.setColor(QPalette.ColorGroup.Disabled, role, QColor("#565c70"))
+    app.setPalette(pal)
 
 
 def fit_number_boxes(root) -> None:
